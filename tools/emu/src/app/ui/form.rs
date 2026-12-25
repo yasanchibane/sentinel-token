@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
+mod device;
+
 use super::*;
 use dialogs::Kind;
 
@@ -25,10 +27,20 @@ enum Completion {
     Checked(Value),
     Built(Value),
     Preview(editor::Preview),
-    Edit(editor::Editor),
+    Edit(Box<editor::Editor>),
     Chosen(File, Option<String>),
 }
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+enum Pane {
+    #[default]
+    Device,
+    State,
+    Input,
+}
+
 pub(super) struct Draft {
+    pub(super) pico: Option<bool>,
+    pane: Pane,
     pub(super) created: Option<String>,
     pub(super) browse: Option<library::Kind>,
     available: Option<profile::cache::Features>,
@@ -61,6 +73,8 @@ impl From<NewKey> for Draft {
     fn from(k: NewKey) -> Self {
         Self {
             created: None,
+            pico: None,
+            pane: Pane::Device,
             browse: None,
             available: None,
             name: k.target.name.clone().unwrap_or_else(|| "default".into()),
@@ -89,44 +103,58 @@ impl From<NewKey> for Draft {
     }
 }
 
-fn section(ui: &mut Ui, name: &str, optional: bool) {
-    let r = ui.available_rect_before_wrap();
-    label(
-        ui,
-        row(r, 0., 30.),
-        name,
-        egui::FontId::proportional(16.),
-        INK,
-    );
-    if optional {
-        label(ui, row(r, 28., 20.), "Optional", small(), MUTED);
-    }
-}
-fn separator(ui: &mut Ui) {
-    ui.add_space(12.);
-    let r = band(ui, 1.);
-    line(ui, r.expand2(vec2(24., 0.)));
-    ui.add_space(20.);
-}
 fn field_row(ui: &mut Ui, name: &str, h: f32) -> Rect {
     let r = band(ui, h);
-    let r = rest(r, if r.width() > 860. { 216. } else { 166. });
-    let width = if r.width() > 640. { 116. } else { 88. };
-    label(ui, cell(r, 0., width - 6.), name, body(), SUB);
-    rest(r, width)
-}
-fn left(ui: &mut Ui, r: Rect, name: &str, widget: impl egui::Widget) -> egui::Response {
-    let mut group = child(ui, name, r);
-    group
-        .with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.add(widget)
-        })
-        .inner
+    if name.is_empty() {
+        return r;
+    }
+    label(ui, cell(r, 0., 108.), name, small(), INK);
+    rest(r, 112.)
 }
 fn toggle(ui: &mut Ui, r: Rect, value: &mut bool, name: &str) {
-    left(ui, r, name, egui::Checkbox::new(value, name));
+    switch(ui, r, name, value);
 }
 impl Draft {
+    pub(super) fn apply_defaults(&mut self, old: Preferences, new: Preferences) {
+        if self.busy() {
+            return;
+        }
+        if old.keep != new.keep {
+            self.persistent = new.keep;
+        }
+        if old.picoem != new.picoem && self.key.image.is_none() {
+            self.key.backend = if new.picoem {
+                Backend::Picoem
+            } else {
+                Backend::Native
+            };
+            self.reset_build();
+        }
+    }
+    pub(super) fn new_key(prefs: Preferences) -> Self {
+        let mut draft = Self {
+            persistent: prefs.keep,
+            ..Self::default()
+        };
+        if prefs.picoem {
+            draft.key.backend = Backend::Picoem;
+        }
+        draft
+    }
+    pub(super) fn for_board(prefs: Preferences, board: board::Kind) -> Self {
+        let mut draft = Self::new_key(prefs);
+        draft.key.board = (board == board::Kind::Display).then(|| "display".into());
+        draft.pico = Some(board == board::Kind::Pico);
+        draft
+    }
+    pub(super) fn choose_profile(&mut self, id: Option<&str>, preview: editor::Preview) {
+        self.restore.clear();
+        self.secrets.clear();
+        self.profile = id.map_or_else(String::new, |id| format!("@{id}"));
+        self.changed(File::Profile);
+        self.key.board = preview.display.then(|| "display".into());
+        self.preview = id.map(|_| preview);
+    }
     pub(super) fn from_profile(id: &str, name: &str) -> Self {
         Self {
             profile: format!("@{id}"),
@@ -192,7 +220,7 @@ impl Draft {
                 self.details = data;
             }
             Ok(Completion::Preview(p)) => self.preview = Some(p),
-            Ok(Completion::Edit(editor)) => self.editor = Some(editor),
+            Ok(Completion::Edit(editor)) => self.editor = Some(*editor),
             Ok(Completion::Chosen(which, Some(p))) => {
                 *self.value(which) = p;
                 self.changed(which);
@@ -258,81 +286,6 @@ impl Draft {
         );
         Ok(k)
     }
-    fn device(&mut self, ui: &mut Ui) {
-        section(ui, "Device", false);
-        let r = field_row(ui, "Name", 32.);
-        if let Some(p) = &self.key.target.control {
-            label(ui, r, p.display().to_string(), mono(), INK);
-        } else {
-            if input(ui, r, &mut self.name, "default").changed() {
-                self.error.clear();
-            }
-        }
-        ui.add_space(8.);
-        if self.key.target.control.is_none() && self.store.is_empty() {
-            let r = field_row(ui, "Storage", 30.);
-            toggle(
-                ui,
-                r,
-                &mut self.persistent,
-                "Keep in library after stopping",
-            );
-            ui.add_space(8.);
-        }
-        let r = field_row(ui, "Backend", 32.);
-        let old = self.key.backend;
-        for (x, b, name) in [
-            (0., Backend::Native, "Native"),
-            (86., Backend::Picoem, "Picoem"),
-        ] {
-            let res = left(
-                ui,
-                cell(r, x, 82.),
-                name,
-                egui::RadioButton::new(self.key.backend == b, name),
-            );
-            if res.clicked() {
-                self.key.backend = b;
-            }
-        }
-        if old != self.key.backend {
-            self.reset_build();
-        }
-        let r = field_row(ui, "", 30.);
-        let mut lcd = self.display();
-        let hint = if self.profile.is_empty() && self.restore.is_empty() {
-            if left(
-                ui,
-                r,
-                "display",
-                egui::Checkbox::new(&mut lcd, "Touchscreen board"),
-            )
-            .changed()
-            {
-                self.key.board = lcd.then(|| "display".into());
-                self.reset_build();
-            }
-            "Show the firmware display and available touch controls."
-        } else {
-            label(
-                ui,
-                r,
-                if lcd {
-                    "Touchscreen board"
-                } else if self.preview.is_some() {
-                    "Button-only board"
-                } else {
-                    "Board from profile or snapshot"
-                },
-                body(),
-                INK,
-            );
-            "The selected configuration determines the board."
-        };
-        let r = field_row(ui, "", 24.);
-        label(ui, rest(r, 21.), hint, small(), MUTED);
-        ui.add_space(4.);
-    }
     fn file(&mut self, ui: &mut Ui, which: File, name: &str, hint: &str) {
         let r = field_row(ui, name, 32.);
         let mut line = child(ui, name, r);
@@ -359,83 +312,45 @@ impl Draft {
         }
         ui.add_space(8.);
     }
-    fn profiles(&mut self, ui: &mut Ui) {
-        section(ui, "Profile & state", true);
-        let r = field_row(ui, "Library", 30.);
-        for (x, w, name, kind) in [
-            (0., 90., "Profiles", library::Kind::Profile),
-            (98., 102., "Snapshots", library::Kind::Snapshot),
-            (208., 108., "Import…", library::Kind::Device),
-        ] {
-            if button(ui, cell(r, x, w), name, Icon::None).clicked() {
-                self.browse = Some(kind);
-            }
+    fn state(&mut self, ui: &mut Ui) {
+        if self.key.target.control.is_none() && self.store.is_empty() {
+            let a = band(ui, 46.);
+            switch(ui, a, "Keep in library", &mut self.persistent);
+            line(ui, a);
         }
-        ui.add_space(8.);
-        self.file(
-            ui,
-            File::Profile,
-            "Profile",
-            "Choose a profile file or @name",
-        );
-        let r = field_row(ui, "", 28.);
-        for (op, x, w, name) in [
-            (ProfileAction::Preview, 0., 108., "Preview profile"),
-            (ProfileAction::Create, 116., 104., "Create profile"),
-            (ProfileAction::Copy, 228., 88., "Edit a copy"),
-        ] {
-            let source = if op == ProfileAction::Create {
-                None
-            } else {
-                path(&self.profile)
-            };
-            let mut action = child(ui, name, cell(r, x, w));
-            if op != ProfileAction::Create && source.is_none() {
-                action.disable();
-            }
-            if button(&mut action, cell(r, x, w), name, Icon::None).clicked() {
-                self.submit(
-                    "Opening profile…",
-                    Job::spawn(ui.ctx(), move || {
-                        let form = editor::Editor::load(source.as_deref())?;
-                        Ok(if op == ProfileAction::Preview {
-                            Completion::Preview(form.preview())
-                        } else {
-                            Completion::Edit(form)
-                        })
-                    }),
-                );
-            }
+        let r = band(ui, 46.);
+        label(ui, r, "Restore snapshot", body(), INK);
+        if link(ui, cell(r, r.width() - 225., 108.), "Snapshots") {
+            self.browse = Some(library::Kind::Snapshot);
         }
-        if let Some(p) = &self.preview {
-            let r = field_row(ui, "", 32.);
-            label(ui, r, &p.summary, small(), SUB);
-            ui.interact(r, ui.id().with("preview"), egui::Sense::hover())
-                .on_hover_text(&p.summary);
+        if link(ui, tail(r, 100.), "Import…") {
+            self.browse = Some(library::Kind::Device);
         }
-        ui.add_space(8.);
-        if !self.profile.is_empty() {
-            let r = field_row(ui, "", 26.);
-            label(
-                ui,
-                r,
-                "Use a new name to apply an updated profile. Saved keys keep their state.",
-                small(),
-                SUB,
-            );
-        }
-        self.file(ui, File::Secrets, "Secrets", "Optional secrets file");
         self.file(ui, File::Restore, "Restore", "Optional snapshot directory");
         self.file(ui, File::Store, "Store", "Leave empty for a temporary key");
         self.file(ui, File::Record, "Record", "Optional recording directory");
+        self.file(ui, File::Secrets, "Secrets", "Optional secrets file");
+        let fw = band(ui, 48.);
+        line(ui, fw);
+        label(ui, fw, "Firmware", body(), INK);
+        right(
+            ui,
+            fw,
+            if !self.profile.is_empty() {
+                "From profile"
+            } else if self.revision.is_empty() && self.source.is_empty() && self.build_id.is_empty()
+            {
+                "Bundled"
+            } else {
+                "Custom build"
+            },
+            SUB,
+        );
+        ui.add_space(12.);
+        self.advanced(ui);
     }
     fn interaction(&mut self, ui: &mut Ui) {
-        section(ui, "Interaction & USB", false);
-        let x = if ui.available_width() > 860. {
-            216.
-        } else {
-            166.
-        };
+        let x = 0.;
         if self.display() {
             let r = rest(band(ui, 28.), x);
             label(ui, r, "Confirm on the firmware touchscreen.", body(), SUB);
@@ -631,12 +546,15 @@ impl Draft {
                         });
                     }
                     for issue in row["issues"].as_array().into_iter().flatten() {
-                        ui.colored_label(AMBER, issue["detail"].as_str().unwrap_or_default());
+                        ui.colored_label(
+                            tone(ui, AMBER),
+                            issue["detail"].as_str().unwrap_or_default(),
+                        );
                     }
                 }
             } else {
                 if let Some(old) = self.details["previous_revision"].as_str() {
-                    ui.colored_label(AMBER, format!("Revision moved from {old}"));
+                    ui.colored_label(tone(ui, AMBER), format!("Revision moved from {old}"));
                 }
                 ui.label(format!(
                     "Built {} at {}",
@@ -647,44 +565,106 @@ impl Draft {
             metadata::raw(ui, "Details", &self.details);
         }
     }
-    pub fn show(&mut self, ui: &mut Ui, r: Rect, doctor: &Value) -> bool {
+    pub fn show(&mut self, ui: &mut Ui, r: Rect, doctor: &Value, pico: bool) -> bool {
         if let Some(editor) = &mut self.editor {
             let before = self.profile.clone();
             if !editor.show(ui.ctx(), &mut self.profile) {
+                let preview = editor.preview();
                 self.editor = None;
-            }
-            if self.profile != before {
-                self.changed(File::Profile);
+                if self.profile != before {
+                    self.changed(File::Profile);
+                    self.preview = Some(preview);
+                }
             }
         }
         let busy = self.busy();
+        let size = vec2((r.width() - 40.).min(950.), (r.height() - 26.).min(676.));
+        let center = egui::pos2(
+            r.center().x,
+            ui.ctx().screen_rect().center().y.max(r.top() + size.y / 2.),
+        );
+        let r = Rect::from_center_size(center, size);
+        ui.painter().rect_filled(r, 16, tone(ui, BG));
+        ui.painter().rect_stroke(
+            r,
+            16,
+            egui::Stroke::new(1_f32, tone(ui, BORDER)),
+            egui::StrokeKind::Inside,
+        );
+        let r = r.shrink(1.);
         let mut page = child(ui, "draft", r);
         if busy {
             page.disable();
         }
-        let top = row(r, 0., 76.);
-        label(&page, inset(top, 24.), "New key", title(), INK);
+        let short = r.height() < 640.;
+        let top = row(r, 0., if short { 52. } else { 69. });
+        label(&page, inset(top, 25.), "New virtual key", strong(20.), INK);
+        let close = tool(
+            &mut page,
+            tail(inset(top, 16.), 34.).shrink2(vec2(0., 16.)),
+            "Close",
+            Icon::Close,
+        )
+        .clicked();
         line(&page, top);
-        let area = row(r, 76., r.height() - 132.);
-        let mut body_ui = child(&mut page, "form", cell(area, 0., area.width().min(1040.)));
+        let foot = if short { 54. } else { 66. };
+        let area = row(r, top.height(), r.height() - top.height() - foot);
+        let width = (area.width() * 0.42).min(area.width() - 518.);
+        let picture = cell(area, 0., width);
+        if self.preview.is_some() || self.profile.is_empty() && self.restore.is_empty() {
+            board::preview(
+                &page,
+                picture,
+                self.display(),
+                self.pico.unwrap_or(pico),
+                backend(&json!({"backend":self.key.backend.name()})),
+            );
+        } else {
+            fill(&page, picture, SIDE);
+            vertical(&page, picture);
+            label(
+                &page,
+                inset(picture, 25.),
+                if self.restore.is_empty() {
+                    "Preview profile to see the board"
+                } else {
+                    "Board from snapshot"
+                },
+                small(),
+                SUB,
+            );
+        }
+        let fields = inset(rest(area, width), 28.);
+        tabs(
+            &mut page,
+            row(
+                fields,
+                if short { 0. } else { 7. },
+                if short { 40. } else { 47. },
+            ),
+            &mut self.pane,
+            &[
+                (Pane::Device, "Device"),
+                (Pane::State, "State & build"),
+                (Pane::Input, "Input & USB"),
+            ],
+        );
+        let mut body_ui = child(
+            &mut page,
+            ("form", self.pane),
+            below(fields, if short { 45. } else { 66. }),
+        );
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(&mut body_ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.;
-                ui.add_space(20.);
-                let padding = if ui.available_width() < 860. { 16 } else { 24 };
-                egui::Frame::NONE
-                    .inner_margin(egui::Margin::symmetric(padding, 0))
-                    .show(ui, |ui| {
-                        self.device(ui);
-                        separator(ui);
-                        self.profiles(ui);
-                        separator(ui);
-                        self.interaction(ui);
-                        separator(ui);
-                        self.advanced(ui);
-                        separator(ui);
-                    });
+                ui.visuals_mut().extreme_bg_color = tone(ui, EDIT);
+                match self.pane {
+                    Pane::Device => self.device(ui, pico),
+                    Pane::State => self.state(ui),
+                    Pane::Input => self.interaction(ui),
+                }
+                ui.add_space(12.);
             });
         let plan = self.plan().and_then(|k| {
             ensure!(
@@ -709,16 +689,16 @@ impl Draft {
                 .into();
         }
         line(ui, area);
-        let bar = inset(footer(r, 56.), 24.);
+        let bar = inset(footer(r, foot), 20.);
         let save = self.persistent && self.store.is_empty();
         let width = if save { 316. } else { 188. };
-        let actions = tail(row(bar, 12., 32.), width);
+        let actions = tail(row(bar, (foot - 35.) / 2., 35.), width);
         let cancel = control(
             &mut page,
             cell(actions, 0., 72.),
             "Cancel",
             Icon::None,
-            egui::Color32::TRANSPARENT,
+            RAISED,
         )
         .clicked();
         let mut start_ui = child(&mut page, "start", rest(actions, 80.));
@@ -735,7 +715,7 @@ impl Draft {
             } else {
                 "Start key"
             },
-            Icon::Run,
+            Icon::Add,
             PRIMARY,
         )
         .clicked();
@@ -755,7 +735,10 @@ impl Draft {
         if self.task.is_some() {
             label(ui, summary, self.activity, body(), SUB);
         } else if !error.is_empty() {
-            warning(ui, summary, &error);
+            icon(ui, summary.left_center() + vec2(8., 0.), Icon::Alert, AMBER);
+            label(ui, rest(summary, 24.), &error, small(), AMBER);
+            ui.interact(summary, ui.id().with("launch-status"), egui::Sense::hover())
+                .on_hover_text(&error);
         } else {
             let board = if self.display() {
                 "Touchscreen"
@@ -785,7 +768,7 @@ impl Draft {
                 INK,
             );
         }
-        cancel
+        cancel || close
     }
 }
 fn finish(mut key: NewKey, save: bool, launch: bool) -> Result<Completion> {
@@ -828,8 +811,9 @@ fn finish(mut key: NewKey, save: bool, launch: bool) -> Result<Completion> {
 }
 
 fn toggle_row(ui: &mut Ui, x: f32, value: &mut bool, name: &str) {
-    let r = rest(band(ui, 28.), x);
+    let r = rest(band(ui, 52.), x);
     toggle(ui, r, value, name);
+    line(ui, r);
 }
 
 #[cfg(test)]

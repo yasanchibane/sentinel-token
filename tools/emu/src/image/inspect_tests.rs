@@ -15,7 +15,7 @@ fn panel_input_is_bounded_to_physical_pixels_and_a_finite_image_time_hold() {
         Ok(Command::PanelTouch {
             x: 239,
             y: 319,
-            hold_ms: 60_000
+            finger: crate::commands::Finger::Press(60_000),
         })
     );
     for bad in [

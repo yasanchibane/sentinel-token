@@ -246,14 +246,15 @@ Choose one method. A browser needs the
 
 ### In the desktop app
 
-1. Open `rsk-emu` and click **Check USB client**.
+1. Open `rsk-emu` and open **Settings → USB/IP → Open**.
+   Check for **USB client detected**, then close diagnostics.
 2. Click **New key**. Give the key an unused name such as `alice`.
-   Select **Native** and leave **Touchscreen board**, **Keep in library
-   after stopping**, **Confirm presence automatically** and **Export only**
-   unchecked.
-3. Click **Start key**. Wait for **Connected** and **USB/IP attached**.
+   Select **RP2350-One** and **Native**. Leave **Keep in library** off
+   in **State & build**. In **Input & USB**, leave **Confirm presence
+   automatically** and **Export only** off.
+3. Click **Start key**. Wait for **Connected**.
 
-[![New key in an empty library with Native and manual presence selected](../images/emulator/mac-start.png)](../images/emulator/mac-start.png)
+[![New key with the RP2350-One and Native selected before configuring the host USB client](../images/emulator/native-new.png)](../images/emulator/native-new.png)
 
 The site's account is always Alice. The name in the emulator identifies
 the device. If yours is `default`, use `default` in place of `alice` in
@@ -284,23 +285,22 @@ request elsewhere.
 [![Chrome for Testing on Linux asking for a security key for localhost](../images/emulator/chooser.png)](../images/emulator/chooser.png)
 
 The browser can show this dialog before it finds a device. Switch to
-the emulator and look for **User presence requested**. Under **Events**,
+the emulator and look for **Press BOOT**. Under **Workbench → Events**,
 open `MakeCredential` and check that the relying party is `localhost`.
 `GetInfo` alone means the browser has queried the key's capabilities.
 
-[![The selected key alice shows MakeCredential followed by a prompt, with Deny and Confirm above the workspace](../images/emulator/workspace.png)](../images/emulator/workspace.png)
+[![Workbench showing two keys awaiting input. Deny and Press BOOT apply to the selected button key.](../images/emulator/workspace.png)](../images/emulator/workspace.png)
 
-This capture uses [a library with two keys](../images/emulator/new.png).
-Only [the connected key](../images/emulator/connected.png), `alice`,
-receives the browser request. The idle export `observer` illustrates
-[working with two keys](desktop/workspace.md#work-with-two-keys).
-You only need one for this exercise.
+This capture shows a separate sign-in test with [two keys](desktop/workspace.md#work-with-two-keys).
+Both are waiting. The controls apply to the selected key, `button-lab`.
+For the registration exercise you only need `alice`. Check the name
+above the prompt before answering.
 
 ## Exercise both outcomes
 
 ### Finish registration
 
-Click **Confirm** in the emulator **or** use the following commands
+Click **Press BOOT** in the emulator **or** use the following commands
 to inspect and answer the pending prompt from the terminal.
 
 ```sh

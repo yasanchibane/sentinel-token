@@ -9,7 +9,63 @@ image, the boot sequence or the way the board handles USB and input.
 Both expose a USB device to the same application. You can switch
 backends without changing the application or installing another SDK.
 
+When you start a bundled Picoem key over USB/IP, the firmware runs
+through boot ROM and flash setup on the virtual clock. Live timing
+starts when the display turns on, input arrives or the USB export
+becomes available, whichever happens first. The first local USB
+connection uses the running board, so it only resets the USB port.
+An external client importing an `--export-only` key still power cycles
+the board. Use the [raw image interface](protocol-tests.md) with
+`--clock cycles` to study boot timing.
+
 [![GetInfo through both engines. Native routes USB through an owner bridge to host code. Picoem runs the firmware and its USB controller model inside the worker.](../images/emulator/engines.svg)](../images/emulator/engines.svg)
+
+## Use picotool with Picoem
+
+Select a running Picoem key. Choose **Enter BOOTSEL** next to the
+firmware in **Focus**, or use **Actions → Enter BOOTSEL** in
+Workbench. Confirm the key name.
+The emulator cancels pending requests and reboots the virtual RP2350
+with BOOTSEL held. The ROM exposes PICOBOOT and mass storage
+(`2e8a:000f`) in place of the authenticator. The owner, USB/IP port
+and virtual flash stay with the same key.
+
+[![Focus shows a Picoem key in BOOTSEL with its local export and Restart firmware](../images/emulator/bootsel-focus.png)](../images/emulator/bootsel-focus.png)
+
+In BOOTSEL, **Focus** and **Workbench** keep the board at the same
+zoom. You can rotate it or inspect the back. The display stays blank
+and the board accepts no button or touch input. **Restart firmware** appears once a restart
+is available. Detach an external USB/IP client before restarting.
+
+For a local USB connection, use a test key and disconnect physical
+boards in BOOTSEL first. The key name selects the emulator session.
+`picotool` selects a USB device independently.
+
+```sh
+rsk-emu start --backend picoem --name lab
+rsk-emu bootsel lab
+picotool info -a
+rsk-emu restart lab
+rsk-emu stop lab
+```
+
+Finish any disk transfers and unmount the virtual drive before a reset
+or disconnect. In Linux guests, wait for device discovery to finish.
+The [PICOBOOT test](protocol-tests.md#picoboot-through-usbip) releases
+the virtual storage driver before using picotool. Detaching during a
+disk read crashed our ARM64 Linux 6.18.59 guest.
+
+In the desktop, **Restart** boots the current virtual flash. A fresh
+worker loads the configured ELF again. Keep a separate copy of a test
+image if you need it after stopping the key.
+
+With `--export-only`, detach the external USB/IP client before switching
+modes. Import `rsk-emu` on the same `export_port` after the switch.
+Run `picotool` on the importing host. After `picotool reboot`, detach
+the old import and wait for `bootloader: false` and `listening: true`
+before importing the firmware. A display key may first need
+[onboarding](desktop/input.md#touchscreen). Native and usbredir have
+no BOOTSEL action.
 
 ## Ask both keys the same question
 

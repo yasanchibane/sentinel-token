@@ -7,8 +7,9 @@ use super::*;
 fn observation(row: &Value) -> Option<Value> {
     let name = row["event"].as_str()?;
     match name {
-        "connected" | "disconnected" | "restore" | "power-cycle" | "confirmed" | "denied"
-        | "cancelled" | "timeout" | "step" | "prompt-closed" => Some(json!({"event":name})),
+        "connected" | "disconnected" | "restore" | "power-cycle" | "bootsel"
+        | "bootloader-reboot" | "confirmed" | "denied" | "cancelled" | "timeout" | "step"
+        | "prompt-closed" => Some(json!({"event":name})),
         "input" => Some(json!({"event":name,"action":row["action"]})),
         "button" => Some(json!({"event":name,"down":row["down"]})),
         "prompt" => Some(json!({"event":name,"kind":row["kind"],"purpose":row["purpose"]})),
@@ -34,6 +35,8 @@ fn hint(step: &Value, next: Option<&Value>) -> &'static str {
         Some("input" | "button") => "Use the device window or another terminal for input.",
         Some("step") => "Repeat the application step and mark it with rsk-emu step.",
         Some("disconnected") if next.is_some_and(|e| e["event"] == "restore") => "rsk-emu restore",
+        Some("disconnected") if next.is_some_and(|e| e["event"] == "bootsel") => "rsk-emu bootsel",
+        Some("bootloader-reboot") => "Reboot the virtual key with picotool.",
         Some("disconnected") if next.is_some_and(|e| e["event"] == "power-cycle") => {
             "rsk-emu restart"
         }

@@ -51,7 +51,8 @@ Keep the path so you can stop that owner.
 | `status`, `capabilities` | Current [status and action names](events.md) |
 | `inspect` | Status, up to 32 recent events and prompt, read in sequence |
 | `connect`, `disconnect` | Import or unplug. For local USB connections |
-| `restart` | API `power-cycle`. Restart the local worker and refresh interface paths |
+| `bootsel` | Enter the [Picoem USB bootloader](../backends.md#use-picotool-with-picoem) for picotool and mass storage |
+| `restart` | API `power-cycle`. Boot from flash in BOOTSEL, otherwise restart the local worker and refresh interface paths |
 | `stop` | Finalize recording, release the lock and shut down |
 | `raw --help` | Separate [protocol and firmware test mode](../protocol-tests.md) |
 
@@ -65,8 +66,8 @@ rsk-emu serve --name demo --export-only
 
 `attach` opens the desktop for a running key. To give an existing
 application access over local USB, launch without `--export-only` or
-`--usbredir`. A healthy external export does not offer `connect`,
-`disconnect`, `restart` or `cycle`.
+`--usbredir`. An external export has no local `connect`, `disconnect`
+or `cycle`. A detached USB/IP export in BOOTSEL also offers `restart`.
 
 ## Startup options
 

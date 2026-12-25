@@ -60,12 +60,29 @@ try the controls and profiles. For a VM on a Unix host, see the
 
 </details>
 
+## Desktop
+
+[Focus](../../docs/emulator/desktop/input.md) opens a key with its
+button or touchscreen facing you. **Rotate** unlocks the model for
+inspection and suspends board input. Use **Lock** to go back.
+**Board view** offers a flat screen or a choice of two button boards.
+
+[Workbench](../../docs/emulator/desktop/workspace.md) keeps the board
+beside the event stream. **Timeline** reviews the same session or a
+[saved recording](../../docs/emulator/recordings.md). Playback never
+submits USB traffic. Use **Return to live** before answering a prompt.
+
+Open **Settings → USB/IP diagnostics** to check the local client.
+[Profiles](../../docs/emulator/profiles.md) autosaves named, valid
+configurations with secret references. Export TOML to share a setup.
+Literal credentials require an explicit file export.
+
 ## Register and sign in
 
 1. Choose **New key → Native → Start key**. Wait for **Connected**.
-2. Open **Events**. In your test application, register a security key.
+2. Open **Workbench → Events**. In your test application, register a security key.
    Choose the USB security key if the browser offers several options.
-3. When **User presence requested** appears, click **Confirm**. Sign out,
+3. When **User presence requested** appears, click **Press BOOT**. Sign out,
    then sign in with the same key and confirm again.
 4. Select **MakeCredential** for registration or **GetAssertion** for
    sign-in. Each request opens alongside its response. Compare the site ID,
@@ -240,6 +257,10 @@ measurements and simulated power cuts. The [display runner](scripts/image_displa
 drives the touchscreen.
 
 ### PICOBOOT through USB/IP
+
+Choose **Actions → Enter BOOTSEL** or run `rsk-emu bootsel NAME` on
+a Picoem key. See [Use picotool with Picoem](../../docs/emulator/backends.md#use-picotool-with-picoem)
+for local and external USB/IP clients.
 
 The [ROM and USB tests](../../scripts/testing/usbip-suites.sh)
 use a disposable Linux guest to exercise the emulated bootloader with

@@ -10,6 +10,7 @@ fn only_panel_commands_reach_the_device() {
         "panel-read",
         "panel-release",
         "panel-touch 239 319 1",
+        "panel-extend 239 319 1",
         "panel-wake up",
     ] {
         assert!(panel_command(s).is_ok(), "{s}");
@@ -20,11 +21,52 @@ fn only_panel_commands_reach_the_device() {
         "status",
         "begin",
         "panel-touch 240 0 1",
+        "panel-extend 240 0 1",
+        "panel-extend 10 10 0",
+        "panel-touch 10 10 lift",
         "panel-touch 1 1 0",
         "panel-touch 0 320 2",
     ] {
         assert!(panel_command(s).is_err(), "{s}");
     }
+}
+
+#[test]
+fn renewal_never_starts_or_moves_a_contact() {
+    let (tx, pending) = mpsc::channel();
+    let mut panel = Remote {
+        start: Instant::now(),
+        pending,
+        point: None,
+        contact: Contact::Fresh,
+        wake: Rc::new(Cell::new(false)),
+        published: Default::default(),
+    };
+    let submit = |panel: &mut Remote, cmd| {
+        let (reply, rx) = mpsc::channel();
+        tx.send((Instant::now(), parse(cmd).unwrap(), reply))
+            .unwrap();
+        panel.refresh(0, None);
+        rx.recv().unwrap().unwrap()
+    };
+    assert_eq!(submit(&mut panel, "panel-extend 8 9 500"), "expired=touch");
+    assert!(panel.sample().is_none());
+    submit(&mut panel, "panel-touch 8 9 500");
+    assert_eq!(submit(&mut panel, "panel-extend 8 9 600"), "held=touch");
+    assert_eq!(submit(&mut panel, "panel-extend 9 9 600"), "expired=touch");
+    assert_eq!(panel.sample().unwrap().x, 8);
+    submit(&mut panel, "panel-release");
+    assert!(panel.sample().is_none());
+    submit(&mut panel, "panel-touch 8 9 500");
+    assert_eq!(submit(&mut panel, "panel-extend 8 9 lift"), "held=touch");
+    assert_eq!(submit(&mut panel, "panel-extend 8 9 600"), "expired=touch");
+    assert_eq!(panel.sample().unwrap().y, 9);
+    assert!(panel.sample().is_none());
+    submit(&mut panel, "panel-touch 8 9 500");
+    assert!(panel.sample().is_some());
+    assert_eq!(submit(&mut panel, "panel-extend 8 9 lift"), "held=touch");
+    assert_eq!(submit(&mut panel, "panel-extend 8 9 600"), "expired=touch");
+    assert!(panel.sample().is_none());
 }
 
 #[test]

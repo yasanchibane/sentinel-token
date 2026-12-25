@@ -15,7 +15,7 @@ fn restores_the_same_saved_id_after_a_rename_without_starting_it() {
     };
     desk.update_saved(json!([{"id":ID,"name":"renamed"}]));
     assert_eq!(desk.selected_id(), Some(ID));
-    assert!(matches!(desk.page, Page::Library));
+    assert!(matches!(desk.page, Page::Focus));
     assert!(desk.devices.is_empty());
 
     let mut replaced = Desktop {
@@ -23,7 +23,7 @@ fn restores_the_same_saved_id_after_a_rename_without_starting_it() {
         ..Default::default()
     };
     replaced.update_saved(json!([{"id":"different","name":"renamed"}]));
-    assert!(matches!(replaced.page, Page::New));
+    assert!(matches!(replaced.page, Page::Focus));
     assert!(replaced.selected_id().is_none());
     assert!(remember(dir.path(), "renamed").is_err());
     assert_eq!(previous(dir.path()).as_deref(), Some(ID));

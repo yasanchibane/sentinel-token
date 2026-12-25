@@ -11,7 +11,7 @@ fn board() -> Board {
 fn live_display_paces_usb_without_advancing_panel_time() {
     let mut b = board_with_taps(vec![crate::taps::Tap::at(10, 10)]);
     let chip = b.chip.now_ns();
-    b.origin = Instant::now() - Duration::from_secs(2);
+    b.pacing = Pacing::live(2_000_000_000);
     b.opts.clock = Clock::Usb;
     assert_eq!(b.bus_ns(), chip);
     let (rets, _) = mpsc::channel();
@@ -72,15 +72,22 @@ fn board_with_taps(taps: Vec<crate::taps::Tap>) -> Board {
 }
 
 #[test]
-fn local_display_first_attach_keeps_the_boot_but_detach_still_cycles_power() {
-    let mut b = board_with_taps(vec![crate::taps::Tap::at(10, 10)]);
+fn local_first_attach_keeps_the_boot_but_detach_still_cycles_power() {
+    for mut b in [board(), board_with_taps(vec![crate::taps::Tap::at(10, 10)])] {
+        first_attach(&mut b);
+    }
+}
+
+fn first_attach(b: &mut Board) {
     b.opts.clock = Clock::Usb;
-    b.local_display = true;
+    b.local_usb = true;
+    b.pacing = Pacing::Startup;
     let mut descriptor = vec![0; 18];
     descriptor[..2].copy_from_slice(&[18, 1]);
     let dev = Device::new(descriptor, vec![9, 2, 9, 0, 0, 1, 0, 128, 50]).unwrap();
     b.configure = b.next_report(dev.clone(), Vec::new(), 0);
     assert!(matches!(b.configure, Configure::AwaitingHost));
+    assert!(matches!(b.pacing, Pacing::Live { .. }));
     assert!(b.fido_in.is_none());
     let (rets, _) = mpsc::channel();
     assert_eq!(b.request(Request::UsbipAttach { rets }, false), None);
@@ -92,11 +99,66 @@ fn local_display_first_attach_keeps_the_boot_but_detach_still_cycles_power() {
         Some(End::PowerCycle)
     );
     b.power_up(None).unwrap();
+    assert!(matches!(b.pacing, Pacing::Live { base_ns: 0, .. }));
     b.configure = b.next_report(dev, Vec::new(), 0);
     assert!(matches!(b.configure, Configure::SetConfig { .. }));
     let (rets, _) = mpsc::channel();
     assert_eq!(
         b.request(Request::UsbipAttach { rets }, false),
+        Some(End::PowerCycle)
+    );
+}
+
+#[test]
+fn startup_uses_chip_time_until_display_on_and_never_resets_the_live_clock() {
+    let mut b = board_with_taps(vec![crate::taps::Tap::at(10, 10)]);
+    b.pacing = Pacing::Startup;
+    b.chip.step(64).unwrap();
+    let now = b.chip.now_ns();
+    assert!(now > 0);
+    assert_eq!(b.wall_ns(), now);
+    b.chip.panel.as_mut().unwrap().enabled = true;
+    assert_eq!(b.ahead_ns(), 0);
+    assert!(matches!(b.pacing, Pacing::Live { base_ns, .. } if base_ns == now));
+    b.chip.step(64).unwrap();
+    b.start_live_clock();
+    assert!(matches!(b.pacing, Pacing::Live { base_ns, .. } if base_ns == now));
+}
+
+#[test]
+fn early_input_and_bootloader_entry_end_accelerated_startup() {
+    let mut b = board();
+    b.pacing = Pacing::Startup;
+    b.request(Request::Touch(String::new()), false);
+    assert!(matches!(b.pacing, Pacing::Live { .. }));
+    b.pacing = Pacing::Startup;
+    b.stopped(Stop::Nsboot(String::new()));
+    assert!(matches!(b.pacing, Pacing::Live { .. }));
+}
+
+#[test]
+fn owner_bootsel_keeps_a_delayed_rom_reboot_alive_after_detach() {
+    let mut b = board();
+    assert_eq!(b.chip.rom_serial(), 0x0100_554D_454B_5352);
+    assert_eq!(b.request(Request::Boot { bootsel: true }, false), None);
+    b.managed_usb = true;
+    assert_eq!(
+        b.request(Request::Boot { bootsel: true }, false),
+        Some(End::Warm { bootsel: true })
+    );
+    assert!(std::mem::take(&mut b.boot_reply));
+    b.boot_mode = BootMode::UsbBootloader;
+    let (rets, _) = mpsc::channel();
+    assert_eq!(
+        b.request(Request::UsbipAttach { rets }, false),
+        Some(End::Warm { bootsel: true })
+    );
+    assert_eq!(b.request(Request::Boot { bootsel: false }, false), None);
+    assert!(!b.boot_reply);
+    assert_eq!(b.request(Request::UsbipDetach, false), None);
+    assert!(matches!(b.owner, Owner::Sockets));
+    assert_eq!(
+        b.request(Request::Boot { bootsel: false }, false),
         Some(End::PowerCycle)
     );
 }
@@ -138,6 +200,40 @@ fn transport_handover_preserves_bootloader_but_a_replug_cold_boots() {
 }
 
 #[test]
+fn an_expired_panel_contact_cannot_be_extended() {
+    let mut board = board_with_taps(vec![crate::taps::Tap::at(10, 10)]);
+    let input = board.display_input.clone().unwrap();
+    input.lock().unwrap().pad = None;
+    let touch = |x, extend| Command::PanelTouch {
+        x,
+        y: 10,
+        finger: if extend {
+            Finger::Extend(50)
+        } else {
+            Finger::Press(50)
+        },
+    };
+    assert_eq!(
+        board.inspect(touch(10, true), false).unwrap(),
+        "expired=touch"
+    );
+    assert_eq!(
+        board.inspect(touch(10, false), false).unwrap(),
+        "held=touch"
+    );
+    assert_eq!(board.inspect(touch(10, true), false).unwrap(), "held=touch");
+    assert_eq!(
+        board.inspect(touch(11, true), false).unwrap(),
+        "expired=touch"
+    );
+    board.inspect(Command::PanelRelease, false).unwrap();
+    assert_eq!(
+        board.inspect(touch(10, true), false).unwrap(),
+        "expired=touch"
+    );
+}
+
+#[test]
 fn a_tap_script_owns_the_finger_across_an_image_reboot() {
     let mut board = board_with_taps(vec![crate::taps::Tap::at(10, 10)]);
     let input = board.display_input.clone().unwrap();
@@ -147,7 +243,7 @@ fn a_tap_script_owns_the_finger_across_an_image_reboot() {
             Command::PanelTouch {
                 x: 10,
                 y: 10,
-                hold_ms: 800
+                finger: Finger::Press(800),
             },
             false
         ),

@@ -15,6 +15,39 @@ cleanly and leave the user signed out.
 | Measure repeated disconnects | [Run a reconnect test](#measure-two-reconnects) |
 | Repeat a sign-in with the same credential | [Save the starting state before recording](reproduction.md#prepare-a-registered-key) |
 
+## Inspect a recording in Timeline
+
+Choose **Workbench → Recordings** or **Timeline → Open recording**.
+With no running key, choose **Open recording** in **Focus**.
+Select the session directory,
+`report.json` or `trace.zip`. Use **Previous** and **Next** for individual
+observations. **Play** follows their timestamps at 0.5×, 1× or 2×.
+Selecting a marker opens the corresponding event. Narrow the view to
+CTAPHID, CCID or OTP HID, or pick an applet from **All applets**.
+
+[![Timeline with USB, CTAPHID, CCID, OTP HID, input and session activity](../images/emulator/timeline.png)](../images/emulator/timeline.png)
+
+An interval needs both ends of a matching exchange. Playback stops at
+a gap or missing time. Check the [event details](desktop/events.md)
+before drawing conclusions from an unfinished recording. Version 2
+stores changes in state without a historical screen video.
+
+The connection bar spans observations of the same USB attachment.
+A gap ends the bar. Selecting a protocol keeps the other lanes visible
+and limits **Previous**, **Next** and **Play** to that protocol.
+
+Press **3** on a running key to review its recent history.
+**Event view** on the right follows the selected command, reply or
+input. The board highlights a requested touch and shows the result
+reported by the key. **Reconstructed** uses the recorded tab or prompt
+to draw a [read-only preview](desktop/events.md). Older recordings can
+still identify onboarding and some confirmations through their prompt
+events. The archive contains no LCD images, tap coordinates or LED pin
+samples. Clear filters and choose **Follow live** for the current display.
+Expand the details pane to hide the board.
+**Follow live** tracks new events. **Return to live** refreshes the key and its
+current prompt. Playback never sends packets or answers a prompt.
+
 ## Record a marker without USB
 
 Work in a new directory. Launch a temporary key and start recording at
@@ -94,7 +127,7 @@ leaves attachment to the external consumer.
 
 ### In the desktop
 
-1. Open a running key and select **Tests & recordings**. Choose a
+1. Open a running key and select **Workbench → Tests**. Choose a
    **Report directory** with **Browse**. Set **Cycles** to `2`,
    **Interval (ms)** to `3000` and **Time limit (seconds)** to `120`.
 

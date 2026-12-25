@@ -35,15 +35,21 @@ features = ["strict-up"]
 ### In the desktop
 
 1. Open **New key → Create profile → Firmware**. Leave **RS-Key revision**
-   empty for the bundled sources. Expand [**Cargo features**](../images/emulator/features.png).
-2. Under **Verification**, select **strict-up**. The **Review** line
-   should list `strict-up`. Save the profile as `strict.toml`.
-3. In **New key**, select the backend and expand **Device version & build**.
+   empty for the bundled sources. Search for `strict-up`.
+2. Select **strict-up** under **Verification**. Use **Show active**
+   to check the selection and any required features. For a reusable
+   file, enter `strict.toml` under **Export to** and click **Export .toml**.
+3. In **New key**, select the backend on **Device**. Switch to
+   **State & build** and expand **Device version & build**.
    Choose **Check prerequisites**, then **Build from source**.
    A successful build fills **Build ID**. Start the key and check
    **Device & build**.
 
-[![The Firmware tab with strict-up checked under Verification and strict-up named in Review](../images/emulator/strict-up.png)](../images/emulator/strict-up.png)
+[![Firmware with a feature search field, active filter and grouped options](../images/emulator/profile-firmware.png)](../images/emulator/profile-firmware.png)
+
+**Edit as text** accepts a comma-separated list. **Show list** returns
+to the checkboxes. An implied feature stays checked until you remove
+the feature that requires it.
 
 If you already selected a profile, use **Edit a copy** to change its
 features. Without a profile the feature picker appears directly in

@@ -157,6 +157,16 @@ pub(super) fn sample(row: &Value, previous: Option<&Value>, ms: u128) -> Value {
             item[key] = value.clone();
         }
     }
+    if matches!(
+        row["event"].as_str(),
+        Some("display" | "input" | "recording")
+    ) && let Some(tab) = panel::Tab::from_event(row)
+    {
+        item["tab"] = json!(tab);
+    }
+    if row["light_panel"] == true {
+        item["light_panel"] = json!(true);
+    }
     let before = previous
         .map(|r| r["after"].clone())
         .unwrap_or_else(|| json!({"usb":false,"attachment":0,"waiting":false}));
@@ -388,6 +398,7 @@ pub enum Language {
 
 fn template(event: &str, lang: Language) -> Option<&'static str> {
     let lines = match event {
+        "bootsel" if matches!(lang, Language::Cli) => return Some("rsk-emu bootsel"),
         "connected" => ["rsk-emu connect", "key.connect()", "await key.connect()"],
         "disconnected" => [
             "rsk-emu disconnect",

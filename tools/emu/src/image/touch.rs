@@ -57,6 +57,7 @@ pub struct Touch {
     pub now_ns: u64,
     pub reports: u64,
     pub pending: bool,
+    pub contact: crate::surface::Contact,
     pub normal: bool,
     pub reset: bool,
     latched: Option<Option<(u16, u16)>>,
@@ -64,6 +65,7 @@ pub struct Touch {
 
 impl Touch {
     pub fn hold(&mut self, x: u16, y: u16, until_ns: u64) {
+        self.contact = crate::surface::Contact::Fresh;
         self.point = Some((x, y));
         self.until_ns = until_ns;
         self.pending = true;
@@ -94,6 +96,9 @@ impl Touch {
                 })
                 .map(|p| (p.x, p.y))
         } else if self.now_ns < self.until_ns {
+            if self.contact.sample() {
+                self.until_ns = self.now_ns;
+            }
             self.point
         } else {
             None

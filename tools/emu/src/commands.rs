@@ -14,10 +14,17 @@
 pub const SRAM_BASE: u32 = 0x2000_0000;
 pub const SRAM_LEN: u32 = 520 * 1024;
 #[derive(Debug, PartialEq, Eq)]
+pub enum Finger {
+    Press(u64),
+    Extend(u64),
+    Lift,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Panel,
     PanelRead,
-    PanelTouch { x: u16, y: u16, hold_ms: u64 },
+    PanelTouch { x: u16, y: u16, finger: Finger },
     PanelRelease,
     PanelWake(bool),
     Status,
@@ -47,14 +54,23 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["panel-release"] => Ok(Command::PanelRelease),
         ["panel-wake", "down"] => Ok(Command::PanelWake(true)),
         ["panel-wake", "up"] => Ok(Command::PanelWake(false)),
-        ["panel-touch", x, y, hold] => {
+        [action @ ("panel-touch" | "panel-extend"), x, y, hold] => {
             let x = u16::try_from(number(x)?).map_err(|_| "touch X leaves panel")?;
             let y = u16::try_from(number(y)?).map_err(|_| "touch Y leaves panel")?;
-            let hold_ms = number(hold)?;
-            if usize::from(x) >= rsk_ui::PANEL_W as usize || usize::from(y) >= rsk_ui::PANEL_H as usize || hold_ms == 0 || hold_ms > 60_000 {
-                return Err("touch leaves panel or hold is outside 1..60000 ms".into());
+            if usize::from(x) >= rsk_ui::PANEL_W as usize || usize::from(y) >= rsk_ui::PANEL_H as usize {
+                return Err("touch leaves panel".into());
             }
-            Ok(Command::PanelTouch { x, y, hold_ms })
+            let finger = match (*action, *hold) {
+                ("panel-extend", "lift") => Finger::Lift,
+                (action, hold) => {
+                    let ms = number(hold)?;
+                    if !(1..=60_000).contains(&ms) {
+                        return Err("hold is outside 1..60000 ms".into());
+                    }
+                    if action == "panel-touch" { Finger::Press(ms) } else { Finger::Extend(ms) }
+                }
+            };
+            Ok(Command::PanelTouch { x, y, finger })
         }
         ["status"] => Ok(Command::Status),
         ["where"] => Ok(Command::Where),
@@ -96,7 +112,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         ["cut-cycles", n] => Ok(Command::CutCycles(number(n)?)),
         ["cut-program", n] => Ok(Command::CutProgram(number(n)?)),
         ["cut-program-cycles", n] => Ok(Command::CutProgramCycles(number(n)?)),
-        _ => Err("expected panel, panel-read, panel-touch X Y HOLD_MS, panel-release, panel-wake up|down, status, where, begin, end, transport-begin, transport-end, usb-reset, usb-disconnect, usb-connect, usb-control SETUP_HEX, scan HEX, read ADDRESS N, plant ADDRESS HEX, cut-cycles N, cut-program N or cut-program-cycles N".into()),
+        _ => Err("expected panel, panel-read, panel-touch X Y HOLD_MS, panel-extend X Y (HOLD_MS|lift), panel-release, panel-wake up|down, status, where, begin, end, transport-begin, transport-end, usb-reset, usb-disconnect, usb-connect, usb-control SETUP_HEX, scan HEX, read ADDRESS N, plant ADDRESS HEX, cut-cycles N, cut-program N or cut-program-cycles N".into()),
     }
 }
 

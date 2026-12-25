@@ -259,6 +259,23 @@ def test_an_extension_nobody_has_classified(tree):
     assert only(tree.problems(), "is a `.unknown` this guard has never")
 
 
+@pytest.mark.parametrize(("filename", "notice"), [
+    ("Geist.ttf", "geist-LICENSE.txt"),
+    ("Geist-SemiBold.ttf", "geist-LICENSE.txt"),
+    ("GeistMono.ttf", "geist-mono-LICENSE.txt"),
+    ("boards.zip", "README.md"),
+    ("mark.rgba", "README.md"),
+])
+def test_desktop_assets_require_their_own_notice(tree, filename, notice):
+    directory = "tools/emu/src/app/ui/assets/"
+    tree.write(directory + filename, "binary fixture")
+    assert only(tree.problems(), notice)
+    tree.write(directory + notice, HEADER)
+    assert tree.problems() == []
+    tree.write(directory + "other-" + filename, "unknown")
+    assert only(tree.problems(), "this guard has never")
+
+
 def test_the_two_sets_do_not_overlap():
     assert not spdx_gate.CHECKED & set(spdx_gate.UNCHECKED)
 

@@ -96,6 +96,18 @@ Use `"request":null` to require an idle key, or send the exact current
 token. Supplying a token cannot turn a physical gesture into a semantic
 confirmation. Check the resulting [exchange](events.md#read-a-sign-in).
 
+When `press` replies with `extendable:true`, repeat `press` with the same coordinates
+and `"extend":true` before expiry. This updates the timer only while
+that point is held. A late or mismatched extension returns
+`{"delivered":false}` and cannot start another tap. Only the initial
+press adds an input event. Include the observed `control_epoch` to
+reject a gesture after input control changes.
+
+On pointer up, repeat the extension with `"lift":true`. The duration
+field stays required but cannot prolong a lifted contact. If the controller
+has yet to sample this tap, it can read the point once before the existing
+deadline. Further extensions fail. Use `release` to cancel immediately.
+
 ### Read a frame
 
 1. Request offset 0 with `safe:true`. This requires two identical reads
@@ -111,6 +123,16 @@ confirmation. Check the resulting [exchange](events.md#read-a-sign-in).
    On `stale`, discard partial data and start over at zero. A viewer can
    keep a separate capture with `preview:true` on every read.
 
+For a live preview only, send `"if_frame":"F"` at offset zero with
+`preview:true` and the previous preview ID. An identical screen returns
+`unchanged:true` and that ID without pixel data. A changed or expired
+preview starts a full capture. Safe reads always use the full check.
+
+For desktop previews, add `"coherent":true` at offset zero. A
+`painting:true` reply means the display is starting or still updating.
+Keep the last complete frame and retry at offset zero. This option
+leaves ordinary SDK captures unchanged.
+
 Keep unrestricted screen pixels private. Do not fall back to an
 unrestricted capture when a safe read fails.
 
@@ -120,7 +142,8 @@ unrestricted capture when a safe read fails.
 | --- | --- |
 | `{"action":"disconnect"}` | Status. Unplug the local key while leaving its owner running |
 | `{"action":"connect"}` | Status. Reopen local interfaces using the returned paths |
-| `{"action":"power-cycle"}` | Status. Reboot the worker and refresh USB. The CLI calls this `restart` |
+| `{"action":"bootsel"}` | Status with `bootloader` true. [Picoem on USB/IP](../backends.md#use-picotool-with-picoem) only. Detach external importers first |
+| `{"action":"power-cycle"}` | Status. Leave BOOTSEL by booting virtual flash, otherwise reboot the worker and refresh USB. The CLI calls this `restart` |
 | `{"action":"cycle","count":2,"interval":500,"timeout":90}` | Final status after reconnects. Requires a connected local key. Count 1–1000, interval 0–60000 ms, total timeout 1–86400 seconds. Defaults 1, 0 and 3600 |
 | `{"action":"cancel-cycle"}` | Status. Request cancellation on a second connection. The original call can end with `cancelled` |
 | `{"action":"snapshot","name":"registered"}` | Named snapshot information. Requires a saved key, unused name, no external importer, pending input or held button. Restarts the worker |

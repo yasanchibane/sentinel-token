@@ -13,9 +13,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(super) const DISPLAY: &str = "waveshare-rp2350-touch-lcd-2.8";
 pub(super) const DISPLAY_V2: &str = "waveshare-rp2350-touch-lcd-2.8-v2";
-pub const ELF: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/RSK_EMU_ELF"));
-pub const SCREEN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/RSK_EMU_DISPLAY_ELF"));
+pub(super) const BOOTSEL_IDS: (u16, u16) = (0x2e8a, 0x000f);
+// The launcher and the board both need these images. Keep one copy of each.
+pub static ELF: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/RSK_EMU_ELF"));
+pub static SCREEN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/RSK_EMU_DISPLAY_ELF"));
 pub const ROM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/RSK_EMU_ROM"));
+
+pub fn bundled_image(display: bool) -> &'static [u8] {
+    if display { SCREEN } else { ELF }
+}
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -283,8 +289,59 @@ fn settings(p: &mut Profile, source: Option<&Path>, validate_only: bool) -> Resu
 pub(super) fn resolve(args: &NewKey) -> Result<Build> {
     resolve_build(args, false, None)
 }
+pub(super) fn literals(doc: &Value) -> bool {
+    ["device", "fido", "piv", "openpgp", "oath", "otp"]
+        .iter()
+        .any(|&app| {
+            doc[app]
+                .as_object()
+                .is_some_and(|fields| fields.values().any(Value::is_string))
+        })
+}
+
+pub(super) struct Template {
+    pub id: &'static str,
+    pub name: &'static str,
+    fields: fn() -> Value,
+}
+
+// Library names cannot contain '/'. A template reference stays read-only
+// across the desktop, the spawned owner and the profile validator.
+pub(super) const TEMPLATES: &[Template] = &[
+    Template {
+        id: "builtin/everyday",
+        name: "Everyday",
+        fields: || json!({"version":1}),
+    },
+    Template {
+        id: "builtin/touchscreen",
+        name: "Touchscreen",
+        fields: || json!({"version":1,"build":{"board":DISPLAY}}),
+    },
+    Template {
+        id: "builtin/fido-only",
+        name: "FIDO only",
+        fields: || json!({"version":1,"usb":{"interfaces":["fido"]}}),
+    },
+    Template {
+        id: "builtin/strict-sign-in",
+        name: "Strict sign-in",
+        fields: || {
+            json!({
+                "version":1,
+                "build":{"board":DISPLAY,"features":["strict-up"]},
+                "device":{"pin":{"secret":"screen_pin"}},
+                "fido":{"pin":{"secret":"client_pin"},"min_pin_length":6,"always_uv":true}
+            })
+        },
+    },
+];
+
 pub(super) fn read_profile(path: &Path) -> Result<String> {
     let path = if let Some(name) = path.to_str().and_then(|s| s.strip_prefix('@')) {
+        if let Some(template) = TEMPLATES.iter().find(|t| t.id == name) {
+            return Ok(toml::to_string(&(template.fields)())?);
+        }
         super::library::commands::profile_path(name)?
     } else {
         path.to_owned()
@@ -604,7 +661,7 @@ fn resolve_build(
             } else if let Some(ref entry) = cached {
                 entry.path.clone()
             } else {
-                let bytes = if display { SCREEN } else { ELF };
+                let bytes = bundled_image(display);
                 ensure!(
                     !bytes.is_empty(),
                     "no bundled firmware, use --image <combined.elf>"

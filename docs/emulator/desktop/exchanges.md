@@ -19,11 +19,29 @@ Select a row to compare the decoded operation with **Raw · hex** and
 padding. Some fields are masked. If all you see is a command number
 and a length, check the status before assuming the key supports it.
 
+In a live session, **JSON** shows the event after masking. **Hex**
+shows the bytes the inspector retained. **Base64URL** requires a
+complete unmasked message. **HID frames** splits a visible CTAPHID
+payload by report capacity. It cannot recover original USB packets
+or padding. **CBOR diagnostic** shows the complete visible body when
+available. A masked operation can show a labeled summary of public
+fields. A saved report keeps the event metadata only.
+
+[![CCID exchanges for PIV, OpenPGP and OATH with a selected OATH response](../../images/emulator/timeline-ccid.png)](../../images/emulator/timeline-ccid.png)
+
 ## CTAPHID and FIDO
 
 Search for `GetInfo`. You can usually find it near the start of a
 [registration](../first-key.md). You can also [read the capabilities
 directly](../integrations.md#read-fido-capabilities).
+
+Choose **CTAPHID log**, select a `GetInfo` response and open
+**CBOR diagnostic**. Here only the public fields are visible.
+Choose **Details** to compare request and response.
+
+[![CTAPHID log with the public GetInfo fields in CBOR diagnostic notation](../../images/emulator/timeline-cbor.png)](../../images/emulator/timeline-cbor.png)
+
+The following capture shows the expanded fields in the earlier inspector.
 
 [![GetInfo replies with versions, algorithm IDs, extensions and separate enabled and disabled options](../../images/emulator/info.png)](../../images/emulator/info.png)
 
@@ -112,6 +130,12 @@ Expand **Assembled CTAP · hex** for the joined reply. To also see the
 two intermediate requests on the left, [filter by FIDO](../../images/emulator/continuation.png).
 
 ## OTP HID
+
+In **Timeline → OTP HID**, select a row to compare both directions.
+This capture shows a serial number request. The configuration
+example below uses an earlier version of the inspector.
+
+[![OTP HID serial request and response in Timeline](../../images/emulator/timeline-otp.png)](../../images/emulator/timeline-otp.png)
 
 [![OTP HID configuration command 13 in request 41 and the completed 29-byte response 42](../../images/emulator/otp.png)](../../images/emulator/otp.png)
 

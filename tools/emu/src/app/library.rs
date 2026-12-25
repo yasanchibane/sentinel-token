@@ -5,6 +5,10 @@ use super::*;
 use std::fs::{self, File};
 use tempfile::NamedTempFile;
 
+#[cfg(test)]
+#[path = "profile_draft_tests.rs"]
+mod profile_draft_tests;
+
 pub(super) mod archive;
 pub(super) mod commands;
 pub(super) use commands::{Operation, SnapArgs, snapshots};
@@ -307,6 +311,46 @@ impl Catalog {
         entry.save()?;
         fs::rename(stage.path(), dir.join(key))?;
         Ok(entry.info)
+    }
+    pub fn save_profile(
+        &self,
+        name: &str,
+        text: &str,
+        previous: Option<(&str, &str, &str)>,
+    ) -> Result<String> {
+        use std::io::Write;
+        let document = profile::document(text)?;
+        ensure!(
+            !profile::literals(&document),
+            "Automatic saving needs secret references"
+        );
+        if let Some((id, original_name, last)) = previous {
+            ensure!(object_id(id), "Invalid profile ID");
+            let mut entry = self.find(Kind::Profile, id)?;
+            let path = entry.dir.join("profile.toml");
+            ensure!(
+                entry.name() == original_name
+                    && path.symlink_metadata()?.is_file()
+                    && fs::read_to_string(&path)? == last,
+                "This profile changed in another editor. Export a copy or reopen it."
+            );
+            if name != entry.name() {
+                self.available(Kind::Profile, name)?;
+                entry.info["name"] = json!(name);
+                entry.save()?;
+            }
+            if text != last {
+                let mut file = NamedTempFile::new_in(&entry.dir)?;
+                file.write_all(text.as_bytes())?;
+                file.as_file().sync_all()?;
+                file.persist(&path)?;
+            }
+            return Ok(id.into());
+        }
+        let stage = store::temporary().tempdir_in(&self.path)?;
+        fs::write(stage.path().join("profile.toml"), text)?;
+        let info = self.publish(Kind::Profile, name, None, stage, "")?;
+        Ok(info["id"].as_str().context("missing profile ID")?.into())
     }
     pub(super) fn copy(
         &self,

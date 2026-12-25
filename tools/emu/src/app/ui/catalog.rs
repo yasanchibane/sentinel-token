@@ -5,6 +5,7 @@ use super::*;
 use library::{Catalog, Kind, commands};
 #[derive(Default)]
 pub(super) struct Browser {
+    pub(super) profiles: Option<profiles::Picker>,
     pub(super) draft: Option<form::Draft>,
     data: Value,
     tab: usize,
@@ -92,6 +93,9 @@ impl Browser {
                     self.reset_selection();
                 }
             }
+            if self.tab == 2 && ui.button("New profile").clicked() {
+                self.profiles = Some(profiles::Picker::direct(ui.ctx(), None));
+            }
             if ui.button("Refresh").clicked() {
                 self.next = None;
             }
@@ -164,10 +168,13 @@ impl Browser {
             });
             metadata::raw(ui, "Details", row);
             if row["unavailable"] == true {
-                ui.colored_label(AMBER, "Check the device directory and access permissions.");
+                ui.colored_label(
+                    tone(ui, AMBER),
+                    "Check the device directory and access permissions.",
+                );
             }
             if row["interrupted"] == true {
-                ui.colored_label(AMBER, "Previous session interrupted. Check the key before continuing or restore a known snapshot.");
+                ui.colored_label(tone(ui, AMBER), "Previous session interrupted. Check the key before continuing or restore a known snapshot.");
             }
             if row["reserved"] == true && row["process"] != true {
                 ui.weak("The key is in use. Waiting for the control endpoint.");
@@ -213,6 +220,9 @@ impl Browser {
                     && ui.button("Related snapshots").clicked()
                 {
                     self.related(id.clone());
+                }
+                if kind == Kind::Profile && ui.button("Edit / export").clicked() {
+                    self.profiles = Some(profiles::Picker::direct(ui.ctx(), Some(id.clone())));
                 }
                 if kind == Kind::Profile && ui.button("Configure new key").clicked() {
                     self.draft = Some(form::Draft::from_profile(&id, &self.name));

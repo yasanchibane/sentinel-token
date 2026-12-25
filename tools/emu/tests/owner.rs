@@ -116,6 +116,83 @@ fn owner_delivers_stop_to_a_slow_pipe_reader() {
 
 #[test]
 #[cfg(unix)]
+#[ignore = "requires a combined RP2350 firmware ELF"]
+fn picoem_bootsel_replaces_the_device_on_the_same_export() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let app = Labless::new();
+    let image = std::env::var_os("RSK_EMU_ELF")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/trustzone/combined.elf")
+        });
+    let key = app.ok(&[
+        "start",
+        "--name",
+        "one",
+        "--backend",
+        "picoem",
+        "--export-only",
+        "--image",
+        image.canonicalize().unwrap().to_str().unwrap(),
+    ]);
+    assert_eq!(key["bootloader"], false);
+    let lease = app.ok(&["claim", "one"]);
+    app.fails(&["bootsel", "one"], "busy");
+    app.ok(&["yield", "one", "--lease", lease["lease"].as_str().unwrap()]);
+
+    let rom = app.ok(&["bootsel", "one"]);
+    assert_eq!(rom["bootloader"], true);
+    assert_eq!(rom["interfaces"], serde_json::json!(["msc", "picoboot"]));
+    assert_eq!(rom["panel"], false);
+    let inspect = app.ok(&["inspect", "one"]);
+    assert!(inspect["prompt"].is_null());
+    assert!(
+        inspect["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|event| event["event"] == "bootsel")
+    );
+    app.fails(&["bootsel", "one"], "unsupported");
+    app.fails(&["touch", "one", "--request", "old"], "unsupported");
+    let port = u16::try_from(key["export_port"].as_u64().unwrap()).unwrap();
+    let mut socket = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    socket
+        .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+        .unwrap();
+    socket.write_all(&[1, 17, 128, 5, 0, 0, 0, 0]).unwrap();
+    let mut list = [0; 332];
+    socket.read_exact(&mut list).unwrap();
+    assert_eq!(&list[312..316], &[0x2e, 0x8a, 0, 0x0f]);
+    assert_eq!(&list[323..], &[2, 8, 6, 80, 0, 255, 0, 0, 0]);
+    drop(socket);
+    let firmware = app.ok(&["restart", "one"]);
+    assert_eq!(firmware["bootloader"], false);
+    for row in [rom, firmware] {
+        assert_eq!(row["session"], key["session"]);
+        assert_eq!(row["export_port"], key["export_port"]);
+        assert_eq!(row["listening"], true);
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn native_has_no_boot_rom() {
+    let app = Labless::new();
+    let status = app.ok(&["start", "--name", "one", "--export-only"]);
+    assert!(
+        !status["actions"]
+            .as_array()
+            .unwrap()
+            .contains(&"bootsel".into())
+    );
+    app.fails(&["bootsel", "one"], "unsupported");
+}
+
+#[test]
+#[cfg(unix)]
 fn independent_owners_record_and_restore_without_claiming_host_usb() {
     let app = Labless::new();
     let first = app.ok(&[
@@ -982,14 +1059,34 @@ fn display_contact_stays_pending_until_the_controller_reports_release() {
         serde_json::json!({"action":"press","duration":60000,"x":1,"y":1}),
     );
     assert_eq!(result["result"]["delivered"], true, "{result}");
+    assert_eq!(result["result"]["extendable"], true);
+    let renew = |x| {
+        display_request(
+            &app,
+            serde_json::json!({"action":"press","duration":60000,"x":x,"y":1,"extend":true}),
+        )
+    };
+    assert_eq!(renew(1)["result"]["delivered"], true);
+    assert_eq!(renew(2)["result"]["delivered"], false);
+    let lift = |x| {
+        display_request(
+            &app,
+            serde_json::json!({"action":"press","duration":180,"x":x,"y":1,"extend":true,"lift":true}),
+        )
+    };
+    assert_eq!(lift(2)["result"]["delivered"], false);
     let pending = || app.ok(&["status", "--name", "one"])["touch_pending"].clone();
     assert_eq!(pending(), true);
+    assert_eq!(lift(1)["result"]["delivered"], true);
+    assert_eq!(renew(1)["result"]["delivered"], false);
     display_request(&app, serde_json::json!({"action":"release"}));
     let start = std::time::Instant::now();
     while pending() != false {
         assert!(start.elapsed().as_secs() < 5, "contact never lifted");
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
+    assert_eq!(renew(1)["result"]["delivered"], false);
+    assert_eq!(pending(), false);
 }
 
 #[test]
@@ -1009,6 +1106,19 @@ fn display_rejects_a_contact_for_a_previous_prompt() {
         serde_json::json!({"action":"press","duration":130,"x":1,"y":1,"request":"expired"}),
     );
     assert_eq!(result["error"]["code"], "stale", "{result}");
+    for lift in [false, true] {
+        let late = display_request(
+            &app,
+            serde_json::json!({"action":"press","duration":130,"x":1,"y":1,"request":"expired","extend":true,"lift":lift}),
+        );
+        assert_eq!(late["result"]["delivered"], false, "{late}");
+        assert_eq!(app.ok(&["status", "--name", "one"])["touch_pending"], false);
+    }
+    let stale = display_request(
+        &app,
+        serde_json::json!({"action":"press","duration":100,"x":1,"y":1,"control_epoch":65535}),
+    );
+    assert_eq!(stale["error"]["code"], "stale");
 }
 
 #[test]
@@ -1034,9 +1144,42 @@ fn display_gui_refresh_does_not_invalidate_an_sdk_frame() {
     let id = &sdk["result"]["frame"];
     assert!(id.is_string());
     assert_ne!(id, &gui["result"]["frame"]);
+    // A changed screen may need one or more full previews before it settles.
+    let mut last = gui["result"]["frame"].clone();
+    let mut unchanged = false;
+    for _ in 0..15 {
+        let reply = display_request(
+            &app,
+            serde_json::json!({"action":"frame","preview":true,"if_frame":last}),
+        );
+        let result = &reply["result"];
+        assert!(result["frame"].is_string(), "{reply}");
+        if result["unchanged"] == true {
+            assert_eq!(last, result["frame"]);
+            assert!(result.get("data").is_none());
+            unchanged = true;
+            break;
+        }
+        last = result["frame"].clone();
+    }
+    assert!(unchanged);
     let part = read(false, 32768, id);
     assert_eq!(part["result"]["frame"], *id, "{}", part["error"]);
     assert_eq!(read(true, 32768, id)["error"]["code"], "stale");
+
+    // A touch in the margin leaves this screen unchanged.
+    let tap = display_request(
+        &app,
+        serde_json::json!({"action":"press","duration":100,"x":1,"y":1}),
+    );
+    assert_eq!(tap["result"]["delivered"], true, "{tap}");
+    let reply = display_request(
+        &app,
+        serde_json::json!({"action":"frame","preview":true,"if_frame":last}),
+    );
+    assert_eq!(reply["result"]["unchanged"], true);
+    assert_eq!(reply["result"]["frame"], last);
+    assert!(reply["result"].get("data").is_none());
 }
 
 #[test]

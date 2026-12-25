@@ -3,21 +3,31 @@
 
 # Answer a prompt
 
-First check the selected key in the [sidebar](workspace.md#work-with-two-keys).
-Then look at the board in the header. On a **Button-only** key you
-answer the banner. On a **Touchscreen** key you can operate the
-firmware screen directly.
+Check the selected key in **Focus** or the [Workbench sidebar](workspace.md#work-with-two-keys).
+The display faces forward and button boards face up. Click **Rotate**
+or press **R** to inspect the model. Drag to turn it. Flick to keep it
+turning and grab it again to stop. **Lock** or
+**Escape** returns to the front. Open **Board view** with the **…** button
+next to **Rotate**. It offers a rear view, zoom and **Fit**. The rear view and rotation both disable input.
+Turn off **Interface animations and rotation inertia** in **Settings →
+Appearance** to stop on release and keep the desktop lights steady.
 
 ## Button
 
 Register once on the [local site](../first-key.md), then start a
 sign-in. Compare the [idle workspace](../first-key.md#open-a-key) with
-the banner that appears when the client asks for a touch.
+the controls that appear below the board during a request.
 
-[![Request 2 on alice with Deny and Confirm above the pending localhost GetAssertion exchange](../../images/emulator/request-wait.png)](../../images/emulator/request-wait.png)
+[![Focus with a pending GetAssertion on a button key and the Press BOOT and Deny controls](../../images/emulator/focus-button.png)](../../images/emulator/focus-button.png)
 
-With **User presence requested** visible, check the operation
-and relying party in **Events**. Choose **Confirm** once and wait for
+The selected key here is named `button-lab`. Click its outlined BOOT
+switch, choose **Press BOOT** below it or press **Space** with
+shortcuts enabled. Check the key name first if more than one key
+is waiting.
+
+Choose **Inspect request** to open the event list. Check the
+operation and relying party on the corresponding request before
+answering. Answer once and wait for
 the application. To test a refusal on Native, choose **Deny** and
 [follow the response](events.md#after-deny). On a Picoem button key,
 cancel in the client or wait for its deadline. Run
@@ -46,7 +56,7 @@ Start a temporary key with an unused name and a local USB connection.
 rsk-emu start --name alice --free-button
 ```
 
-In **Workspace → Physical button**, try **Click** or **Hold**. While
+In **Focus** or **Workbench → Board**, try **Click BOOT** or **Hold**. While
 the key is waiting for presence these controls are disabled. Use the
 prompt above them. To control timing from a terminal, send the same
 gestures by name.
@@ -81,11 +91,39 @@ If `button click` reports `key is disconnected`, check for an attached
 USB consumer. A listening export alone is insufficient. Stop the
 practice key with `rsk-emu stop alice`.
 
+## Button board and LED
+
+On a waiting key you can press the highlighted BOOT switch on the
+model. **Space** answers a matching presence request on the selected
+button key when shortcuts are enabled and the desktop has focus.
+A free button gesture requires **Enable physical button gestures**.
+
+Choose **Board view → Token2 Pico** for the narrow board with a
+white indicator. **RP2350-One** has a color indicator. Both use the
+same virtual button. Choosing a model changes the artwork only.
+
+[![Token2 Pico unlocked for inspection](../../images/emulator/token2-rotate.png)](../../images/emulator/token2-rotate.png)
+
+**LED** previews Idle, Processing, Touch and Boot for this session.
+The preview uses desktop observations and does not read the LED pin.
+Touch reserves a color and has a minimum brightness of 8. To set
+idle brightness on a new key, use **Device profile → Apps & LED**
+with CCID enabled.
+
+[![Touch preview on RP2350-One with a reserved color, brightness and effect](../../images/emulator/board-led.png)](../../images/emulator/board-led.png)
+
 ## Touchscreen
 
-Start a new key with **Touchscreen board** selected. What you see in
-**Workspace** is the firmware framebuffer. The desktop forwards
-touches at the position you choose.
+Choose **Touch LCD 2.8″** in **New key → Device**. The preview shows
+the firmware splash until the first complete, interactive frame. What you see in
+**Focus** or **Workbench → Board** is the 240 × 320 firmware
+framebuffer. Select **Screen only** to hide the housing. The desktop maps
+each touch to a pixel in the displayed frame and sends it on pointer down.
+Keep the pointer inside the screen to hold that point. Leaving the screen,
+switching keys or losing focus ends the hold. A tap already sent to the
+key can still take effect.
+
+[![Focus with a live firmware screen](../../images/emulator/focus-display.png)](../../images/emulator/focus-display.png)
 
 ![Protect device menus offers Set device PIN or Continue without PIN](../../images/display-onboard.png)
 
@@ -107,10 +145,11 @@ sign-in.
 [![The localhost sign-in screen offers Deny and Hold to approve](../../images/emulator/screen-hold.png)](../../images/emulator/screen-hold.png)
 
 **Sign-in.** Check the domain again. Keep the pointer down on
-**Hold to approve** until the firmware accepts the hold, then lift.
-Watch the footer change from **Holding** through **Releasing…** to
-**RGB565**. Wait for release to finish before the next tap. The key
-can discard an early tap.
+**Hold to approve** for the required time, then lift. The desktop renews a held contact
+for up to ten seconds while the same prompt remains active.
+Follow the fill on the button. Lifting early or sliding off the button
+cancels the hold. A completed hold cannot carry over to another prompt.
+Wait for the next screen before tapping again.
 
 ## Distinguish a sleeping panel from a lost connection
 

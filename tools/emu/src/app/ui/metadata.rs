@@ -20,7 +20,9 @@ pub(super) fn transport(s: &Value) -> String {
     }
 }
 pub(super) fn board(s: &Value) -> &'static str {
-    if s["panel"] == true {
+    if s["bootloader"] == true {
+        "BOOTSEL"
+    } else if s["panel"] == true {
         "Touchscreen"
     } else if s["panel"] == false {
         "Button-only"
@@ -29,16 +31,52 @@ pub(super) fn board(s: &Value) -> &'static str {
     }
 }
 pub(super) fn raw(ui: &mut Ui, name: &str, v: &Value) {
-    ui.collapsing(name, |ui| {
-        if ui.button("Copy JSON").clicked() {
-            ui.ctx().copy_text(format!("{v:#}"));
-        }
-        ui.add(
-            egui::Label::new(egui::RichText::new(format!("{v:#}")).monospace())
-                .selectable(true)
-                .wrap(),
-        );
-    });
+    let id = ui.id().with(("raw", name));
+    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or_default();
+    let head = band(ui, 36.);
+    let toggle = cell(head, 0., head.width() - 38.);
+    let res = click(ui, toggle, id, name);
+    if res.clicked() {
+        open = !open;
+        ui.data_mut(|d| d.insert_temp(id, open));
+    }
+    let color = if res.hovered() || res.has_focus() {
+        BLUE
+    } else {
+        SUB
+    };
+    icon(
+        ui,
+        toggle.left_center() + vec2(9., 0.),
+        if open { Icon::Down } else { Icon::Next },
+        color,
+    );
+    label(ui, rest(toggle, 25.), name, small(), color);
+    if tool(
+        &mut child(ui, id, head),
+        tail(head, 34.),
+        "Copy JSON",
+        Icon::Copy,
+    )
+    .clicked()
+    {
+        ui.ctx().copy_text(format!("{v:#}"));
+    }
+    if open {
+        egui::Frame::new()
+            .inner_margin(13)
+            .corner_radius(8)
+            .fill(tone(ui, FIELD))
+            .stroke(egui::Stroke::new(1_f32, tone(ui, LINE)))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(
+                    egui::Label::new(egui::RichText::new(format!("{v:#}")).font(mono()))
+                        .selectable(true)
+                        .wrap(),
+                );
+            });
+    }
 }
 fn pair(ui: &mut Ui, name: &str, data: &str, small_row: bool) {
     let r = inset(band(ui, if small_row { 27. } else { 36. }), 16.);
@@ -75,7 +113,12 @@ fn pair(ui: &mut Ui, name: &str, data: &str, small_row: bool) {
     }
 }
 fn interfaces(s: &Value) -> String {
-    value(&s["build"]["interfaces"])
+    let active = if s["bootloader"] == true {
+        s
+    } else {
+        &s["build"]
+    };
+    value(&active["interfaces"])
         .replace("  ·  ", " · ")
         .to_uppercase()
 }
@@ -113,11 +156,18 @@ pub(super) fn show(ui: &mut Ui, s: &Value, r: Rect) {
         pair(ui, "Session", &value(&s["session"]), false);
         pair(ui, "Backend", backend(s), false);
         pair(ui, "Board", &value(&b["board"]), false);
-        pair(ui, "Presence", &value(&b["presence"]), false);
+        if s["bootloader"] == true {
+            pair(ui, "Mode", "BOOTSEL", false);
+        } else {
+            pair(ui, "Presence", &value(&b["presence"]), false);
+        }
         pair(ui, "Transport", &transport(s), false);
         pair(ui, "USB interfaces", &interfaces(s), false);
         pair(ui, "Attachment", &value(&s["attachment"]), false);
-        if let (Some(vid), Some(pid)) = (b["vid"].as_u64(), b["pid"].as_u64()) {
+        if s["bootloader"] == true {
+            let (vid, pid) = profile::BOOTSEL_IDS;
+            pair(ui, "VID / PID", &format!("{vid:04x} / {pid:04x}"), false);
+        } else if let (Some(vid), Some(pid)) = (b["vid"].as_u64(), b["pid"].as_u64()) {
             pair(ui, "VID / PID", &format!("{vid:04x} / {pid:04x}"), false);
         }
         let (hid, otp) = if cfg!(target_os = "macos") {
@@ -160,4 +210,145 @@ pub(super) fn show(ui: &mut Ui, s: &Value, r: Rect) {
             .show(ui, |ui| raw(ui, "Raw build metadata", b));
     });
     vertical(ui, left);
+}
+
+impl Desktop {
+    pub(super) fn key_settings(&mut self, ctx: &egui::Context) {
+        let Some(d) = self
+            .last
+            .as_ref()
+            .and_then(|path| self.devices.get_mut(path))
+        else {
+            return;
+        };
+        if !d.settings {
+            return;
+        }
+        let mut library = None;
+        let mut build = false;
+        let modal = dialog(ctx, ("key-settings", &d.path)).show(ctx, |ui| {
+            ui.set_width(562.);
+            if modal_title(ui, &format!("Key settings · {}", d.name())) {
+                d.settings = false;
+            }
+            let connection = band(ui, 38.);
+            workspace::connection(ui, d, connection);
+            ui.spacing_mut().item_spacing.y = 0.;
+            egui::ScrollArea::vertical()
+                .max_height((ctx.screen_rect().height() - 260.).min(380.))
+                .show(ui, |ui| {
+                    let s = &d.status;
+                    for (field, val) in [
+                        ("Board", board(s).to_owned()),
+                        ("USB", interfaces(s)),
+                        ("Transport", transport(s)),
+                        ("Firmware", value(&s["build"]["revision"])),
+                        ("Source", value(&s["build"]["source"])),
+                        (
+                            "Input",
+                            if s["bootloader"] == true {
+                                "Disabled in BOOTSEL".into()
+                            } else if s["panel"] == true {
+                                "Touchscreen".into()
+                            } else if s["build"]["presence"] == "auto" {
+                                "Auto-confirm (test only)".into()
+                            } else {
+                                "Manual BOOT".into()
+                            },
+                        ),
+                    ] {
+                        pair(ui, field, &val, true);
+                    }
+                    ui.add_space(12.);
+                    let edge = band(ui, 1.);
+                    line(ui, edge);
+                    if s["panel"] == false && !super::board::display_model(s) {
+                        let a = band(ui, 56.);
+                        label(ui, a, "Button board", body(), INK);
+                        let mut pico = d.board.pico.unwrap_or(self.prefs.pico);
+                        let old = pico;
+                        dropdown(
+                            ui,
+                            field_rect(a, 208.),
+                            "button-board",
+                            if pico { "Token2 Pico" } else { "RP2350-One" },
+                            |ui| {
+                                ui.selectable_value(&mut pico, false, "RP2350-One");
+                                ui.selectable_value(&mut pico, true, "Token2 Pico");
+                            },
+                        );
+                        if old != pico {
+                            d.board.lock();
+                            d.board.pico = Some(pico);
+                        }
+                        line(ui, a);
+                        if d.status["bootloader"] != true {
+                            let a = band(ui, 56.);
+                            label(ui, a, "Board LED", body(), INK);
+                            if button(
+                                ui,
+                                tail(a, 128.).shrink2(vec2(0., 11.)),
+                                "Configure",
+                                Icon::Light,
+                            )
+                            .clicked()
+                            {
+                                d.settings = false;
+                                d.board.edit_led();
+                            }
+                            line(ui, a);
+                        }
+                    }
+                    if d.active() && session::enabled(&d.status, "bootsel") {
+                        let a = band(ui, 56.);
+                        label(ui, a, "USB bootloader", body(), INK);
+                        let mut button_ui = child(ui, "bootsel", a);
+                        if !d.can("bootsel") {
+                            button_ui.disable();
+                        }
+                        if button(
+                            &mut button_ui,
+                            tail(a, 154.).shrink2(vec2(0., 11.)),
+                            "Enter BOOTSEL",
+                            Icon::Usb,
+                        )
+                        .clicked()
+                        {
+                            d.settings = false;
+                            d.confirm = Some(workspace::Destructive::Bootsel);
+                        }
+                        line(ui, a);
+                    }
+                    if let Some(id) = d.status["device_id"].as_str() {
+                        let a = band(ui, 56.);
+                        label(ui, a, "Saved device", body(), INK);
+                        if link(ui, tail(a, 146.), "Manage in library") {
+                            library = Some(id.to_owned());
+                        }
+                    }
+                });
+            ui.add_space(12.);
+            let a = band(ui, 35.);
+            if link(ui, cell(a, 0., 114.), "Device & build") {
+                build = true;
+            }
+            if control(ui, tail(a, 74.), "Done", Icon::None, PRIMARY).clicked() {
+                d.settings = false;
+            }
+        });
+        if modal.should_close() {
+            d.settings = false;
+        }
+        if let Some(id) = library {
+            d.settings = false;
+            self.library.focus(id);
+            self.page = Page::Library;
+        } else if build {
+            d.settings = false;
+            self.switch_view(View::Workbench);
+            if let Some(key) = self.last.as_ref().and_then(|p| self.devices.get_mut(p)) {
+                key.tab = Tab::Build;
+            }
+        }
+    }
 }

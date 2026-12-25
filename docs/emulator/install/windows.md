@@ -131,16 +131,17 @@ another computer with a USB/IP client.
 
 Double-click `rsk-emu.exe` or run `rsk-emu` without arguments.
 
-1. Click **Check USB client** at the bottom left. **Available** means
+1. Open **Settings → USB/IP → Open**. **USB client detected** means
    the app found `usbip.exe`. The next steps test the driver.
 2. Click **New key**. Keep the name `default` and select **Native**.
    Leave the checkboxes clear for a temporary button key with manual
    confirmation.
 
+These two platform captures show the earlier desktop layout.
+
 [![New key on Windows 11. Native is selected, the USB client is available and Start key is at the bottom right.](../../images/emulator/windows-start.png)](../../images/emulator/windows-start.png)
 
-Click **Start key**. Wait for **Connected** next to `default` and
-**USB/IP attached** under its name. Under **Device summary**, check
+Click **Start key**. Wait for **Connected** next to `default`. Under **Workbench → Device & build**, check
 that **Interfaces** includes FIDO. If startup times out, check
 [USB discovery](#slow-usb-discovery) before starting a second key.
 

@@ -11,6 +11,9 @@ use std::sync::{
 };
 use std::thread::sleep;
 
+mod boot;
+use boot::Boot;
+
 // Reserve the top bit of a JSON safe integer for client-selected breakpoints.
 const CLIENT_PAUSE_IDS: std::ops::Range<u64> = (1 << 52)..(1 << 53);
 
@@ -32,6 +35,7 @@ pub struct Owner {
     storage: store::Workspace,
     host: Option<host::Host>,
     engine: Option<Engine>,
+    boot_mode: Boot,
     session: String,
     created: Instant,
     seq: u64,
@@ -110,6 +114,7 @@ impl Owner {
             record,
             host: None,
             engine: None,
+            boot_mode: Boot::Firmware,
             created: Instant::now(),
             seq: 0,
             attempt: None,
@@ -140,6 +145,7 @@ impl Owner {
         Ok(owner)
     }
     fn boot(&mut self) -> Result<()> {
+        self.boot_mode = Boot::Firmware;
         let engine = Engine::spawn(&self.options, &self.build, &self.storage.root)?;
         self.engine = Some(engine);
         self.panel = panel::Panel::new(self.options.image.is_none());
@@ -152,10 +158,11 @@ impl Owner {
     }
     fn attach_export(&mut self) -> Result<()> {
         let deadline = self.deadline();
+        let usb = self.active_usb();
         self.engine
             .as_mut()
             .context("missing backend")?
-            .ready(deadline, &self.build.usb)?;
+            .ready(deadline, &usb)?;
         self.exported = true;
         let reconnect = std::mem::replace(&mut self.reconnect, true);
         self.event("listening", json!({}));
@@ -173,6 +180,14 @@ impl Owner {
     fn event(&mut self, event: &str, mut row: Value) {
         self.seq += 1;
         row["event"] = json!(event);
+        if self.panel.theme == rsk_ui::theme::Theme::Light {
+            row["light_panel"] = json!(true);
+        }
+        if matches!(event, "input" | "recording")
+            && let Some(tab) = self.panel.tab
+        {
+            row["tab"] = json!(tab);
+        }
         row["ms"] = json!(self.created.elapsed().as_millis());
         row["seq"] = json!(self.seq);
         row["attachment"] = json!(self.attachment);
@@ -241,6 +256,7 @@ impl Owner {
             "state: cannot connect this key"
         );
         let port = self.engine()?.port;
+        let usb = self.active_usb();
         let started = Instant::now();
         let deadline = self
             .series
@@ -248,10 +264,10 @@ impl Owner {
             .map_or_else(|| self.deadline(), |s| self.deadline().min(s.deadline));
         #[cfg(windows)]
         if self.interrupted && self.attachment == 0 {
-            host::wait_for_removal(&self.options, &self.build.usb, deadline)?;
+            host::wait_for_removal(&self.options, &usb, deadline)?;
         }
         self.host = Some(
-            match host::Host::connect(&self.options, &self.build.usb, port, deadline) {
+            match host::Host::connect(&self.options, &usb, port, deadline) {
                 Ok(host) => host,
                 Err(e) => {
                     self.event(
@@ -320,6 +336,9 @@ impl Owner {
         }
     }
     fn observe(&mut self, row: &Value) -> Result<()> {
+        if row["rom_exit"] == true || row["image_usb"].is_string() {
+            return self.observe_boot(row);
+        }
         if let Some(event) = row.get("usb_event") {
             let mut data = event["data"].clone();
             if let Some(id) = event["id"].as_u64() {
@@ -385,6 +404,7 @@ impl Owner {
         }
     }
     fn fail_backend(&mut self) {
+        self.boot_mode = Boot::Firmware;
         let request = self.pending.clone();
         self.down = None;
         self.pause_id = None;
@@ -462,11 +482,12 @@ impl Owner {
             self.engine()?.send(&format!("touch {n}"))?;
             self.pending_end("confirmed");
         }
-        if self.build.display {
-            if !self.exported && self.engine()?.exported() {
+        if self.panel_active() {
+            if self.boot_mode == Boot::Firmware && !self.exported && self.engine()?.exported() {
                 self.attach_export()?;
             }
             let engine = self.engine.as_mut().context("panel offline")?;
+            let previous = self.panel.tab;
             self.panel.observe(engine, &self.session, self.attachment)?;
             let current = self.panel.prompt["request"].as_str().map(str::to_owned);
             if current != self.pending {
@@ -475,6 +496,11 @@ impl Owner {
                     self.event("prompt", self.panel.prompt.clone());
                 }
                 self.pending = current;
+            }
+            if self.panel.tab != previous
+                && let Some(tab) = self.panel.tab
+            {
+                self.event("display", json!({"tab": tab}));
             }
         }
         if self
@@ -532,6 +558,14 @@ impl Owner {
                 "cancel-cycle",
             ]);
         }
+        if self.options.backend == Backend::Picoem && self.options.usbredir.is_none() {
+            if self.boot_mode.in_rom() || self.boot_mode == Boot::Returning && !self.build.display {
+                return self.boot_actions();
+            }
+            if !self.external || !self.connected {
+                actions.push("bootsel");
+            }
+        }
         if self.options.device.is_some() && (!self.external || !self.connected) {
             actions.push("snapshot");
         }
@@ -577,6 +611,7 @@ impl Owner {
         "usb":self.connected,"hid":ports.and_then(|p|p.hid.as_ref()),"otp_hid":ports.and_then(|p|p.otp.as_ref()),
         "reader":ports.and_then(|p|p.reader.as_ref()),"keyboard":self.engine.as_ref().is_some_and(|e| e.keyboard),"button":self.options.free_button.then_some(self.down.is_some()),
         "record":self.record.as_ref().map(|r|&r.directory)});
+        self.boot_status(&mut row);
         row["state"] = json!(state::State::from_status(&row).label());
         row
     }
@@ -725,12 +760,25 @@ impl Owner {
                     || q["attachment"] == self.attachment && q["session"] == self.session),
             "stale: key or attachment changed"
         );
+        if op == "press"
+            && let Some(epoch) = q.get("control_epoch")
+        {
+            ensure!(
+                *epoch == self.control_epoch,
+                "stale: input controller changed"
+            );
+        }
         if matches!(op, "press" | "button")
             && let Some(request) = q.get("request")
         {
+            // A successful hold closes the prompt before the next renewal or lift.
+            // End that contact without sending anything to the next prompt.
+            if op == "press" && q["extend"] == true && request != &json!(self.pending) {
+                return Ok(Some(json!({"delivered":false})));
+            }
             ensure!(request == &json!(self.pending), "stale: prompt changed");
         }
-        if op == "prompt" && self.build.display {
+        if op == "prompt" && self.panel_active() {
             return Ok(Some(self.panel.prompt.clone()));
         }
         if op == "prompt" {
@@ -909,6 +957,10 @@ impl Owner {
                 });
                 return self.advance_series();
             }
+            "bootsel" => self.switch_boot(true)?,
+            "power-cycle" if self.boot_mode != Boot::Firmware && !self.fault => {
+                self.switch_boot(false)?
+            }
             "restore" | "power-cycle" => {
                 let request = self.pending.clone();
                 // A failed copy must leave the current USB attachment and worker intact.
@@ -938,7 +990,7 @@ impl Owner {
             _ => {
                 let engine = self.engine.as_mut().context("backend offline")?;
                 let result = self.panel.action(engine, op, q)?;
-                if !matches!(op, "frame" | "panel") {
+                if !matches!(op, "frame" | "panel") && !(op == "press" && q["extend"] == true) {
                     self.event("input", json!({"action":op,"request":self.pending}));
                 }
                 return Ok(Some(result));

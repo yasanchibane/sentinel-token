@@ -22,6 +22,9 @@ pub type Report = [u8; HID_RPT_SIZE];
 
 /// What the transports ask of the chip thread.
 pub enum Request {
+    Boot {
+        bootsel: bool,
+    },
     Inspect {
         command: super::inspect::Command,
         reply: Sender<Result<String, String>>,
@@ -170,6 +173,36 @@ fn serve_ccid(mut stream: TcpStream, chip: &Sender<Request>) -> io::Result<()> {
             op => return Err(io::Error::other(format!("unknown opcode {op:#04x}"))),
         }
     }
+}
+
+/// Only the private owner pipe can reset the board. A raw touch line
+/// and public panel commands keep their original meaning.
+pub fn read_owner(chip: Sender<Request>, display: bool) {
+    std::thread::spawn(move || {
+        let mut input = io::stdin().lock();
+        while let Some(line) = crate::native_bus::read(&mut input) {
+            let request = match line.trim_end() {
+                "boot usb" => Request::Boot { bootsel: true },
+                "boot flash" => Request::Boot { bootsel: false },
+                _ if display => {
+                    let result = crate::surface::request(
+                        &mut line.as_bytes(),
+                        io::stdout(),
+                        &|command, reply| chip.send(Request::Inspect { command, reply }).is_ok(),
+                    );
+                    if !matches!(result, Ok(true)) {
+                        break;
+                    }
+                    continue;
+                }
+                _ => Request::Touch(line.trim_end().to_owned()),
+            };
+            if chip.send(request).is_err() {
+                break;
+            }
+        }
+        crate::owner_closed();
+    });
 }
 
 /// Each line on the terminal presses the button once.

@@ -5,6 +5,7 @@
 
 use rp2350_emu::{Emulator, pio::PioBlock};
 
+const BYTE_CYCLES: u32 = 2 * u8::BITS;
 const CLK: u64 = 1 << 10;
 const MOSI: u64 = 1 << 11;
 const CS: u64 = 1 << 13;
@@ -35,6 +36,8 @@ pub struct Panel {
     pub enabled: bool,
     pub inverted: bool,
     pub writes: u64,
+    sampled: (u64, u64),
+    last_write_ns: u64,
     first_enable_writes: Option<u64>,
     pub bytes: u64,
     previous: u64,
@@ -59,6 +62,8 @@ impl Default for Panel {
             enabled: false,
             inverted: false,
             writes: 0,
+            sampled: (0, 0),
+            last_write_ns: 0,
             first_enable_writes: None,
             bytes: 0,
             previous: 0,
@@ -77,6 +82,12 @@ impl Default for Panel {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Batch {
+    Stalled,
+    Pixels(u32),
+}
+
 impl Panel {
     pub fn idle(&self) -> bool {
         self.previous & CS != 0 || self.previous & RESET == 0
@@ -85,11 +96,10 @@ impl Panel {
     // SM0 runs OUT side 0 / NOP side 1, with one TX word per byte.
     // Only batch the middle of RAMWR. Keep two words in reserve so
     // neither the last edge nor the firmware's flush can fall in a batch.
-    fn batch(&self, pio: &mut PioBlock, remaining: u32) -> Option<u32> {
+    fn batch(&self, pio: &mut PioBlock, remaining: u32) -> Option<Batch> {
         const FLEVEL: u32 = 0x00c;
         const EXECCTRL: u32 = 0x0cc;
         const STALLED: u32 = 1 << 31;
-        const BYTE_CYCLES: u32 = 2 * u8::BITS;
         if remaining < BYTE_CYCLES
             || pio.sm_enabled_mask() != 1
             || pio.gpio_base() != 0
@@ -98,35 +108,53 @@ impl Panel {
             return None;
         }
         let queued = pio.read32(FLEVEL) & 0xf;
-        if self.previous & (RESET | CS) == RESET | CS
+        // Between DMA bands CS stays low. A stalled OUT with no queued
+        // word cannot produce a clock edge until the next refill.
+        let pixels = self.previous & (RESET | CS | DC) == RESET | DC && self.command == RAMWR;
+        if (self.previous & (RESET | CS) == RESET | CS || pixels && self.bits == 0)
             && queued == 0
             && u64::from(pio.pad_out) & CLK == 0
             && pio.read32(EXECCTRL) & STALLED != 0
         {
-            return Some(remaining);
+            return Some(Batch::Stalled);
         }
-        if self.previous & (RESET | CS | DC) == RESET | DC && self.command == RAMWR && queued > 2 {
-            return Some(remaining.min((queued - 2) * BYTE_CYCLES));
+        if pixels && queued > 2 {
+            return Some(Batch::Pixels(remaining.min((queued - 2) * BYTE_CYCLES)));
         }
         None
     }
 
     pub fn step_batch(&mut self, emu: &mut Emulator, remaining: u32) -> Result<bool, String> {
         let pio = &mut emu.bus.pio[0];
-        let Some(n) = self.batch(pio, remaining) else {
-            return Ok(false);
-        };
-        if self.idle() {
-            // A CPU write during this quantum becomes visible on the next
-            // one, after we have sampled chip select and D/C.
-            pio.step_n_with_pins(n, 0);
-        } else {
-            let control = self.previous & !(CLK | MOSI);
-            for _ in 0..n {
-                pio.step_with_pins(0);
-                self.sample(control | (u64::from(pio.pad_out) & (CLK | MOSI)));
+        let n = match self.batch(pio, remaining) {
+            None => return Ok(false),
+            Some(Batch::Stalled) => {
+                // A CPU write during this quantum becomes visible on the next
+                // one, after we have sampled chip select and D/C.
+                pio.step_n_with_pins(remaining, 0);
+                remaining
             }
-        }
+            Some(Batch::Pixels(n)) => {
+                let control = self.previous & !(CLK | MOSI);
+                let mut left = n;
+                while left != 0 {
+                    // Both the shifter and the display must be on a byte boundary.
+                    if left >= BYTE_CYCLES
+                        && self.bits == 0
+                        && let Some(byte) = pio.shift_byte(0)
+                    {
+                        self.byte(true, byte);
+                        self.previous = control | (u64::from(pio.pad_out) & (CLK | MOSI));
+                        left -= BYTE_CYCLES;
+                    } else {
+                        pio.step_with_pins(0);
+                        self.sample(control | (u64::from(pio.pad_out) & (CLK | MOSI)));
+                        left -= 1;
+                    }
+                }
+                n
+            }
+        };
         // The CPU and DMA still see the FIFO. Gate the already clocked
         // state machine for this step only, preserving its output latches.
         let pads = (pio.pad_out, pio.pad_oe);
@@ -290,6 +318,22 @@ impl Panel {
         }
     }
 
+    pub fn observe_paint(&mut self, reports: u64, now: u64, writes: u64) {
+        if self.sampled.0 != reports {
+            self.sampled = (reports, self.writes);
+        }
+        if self.writes != writes {
+            self.last_write_ns = now;
+        }
+    }
+
+    // Firmware polls the controller between paints. Noninteractive notices
+    // can pause instead, so let an idle bus settle for two milliseconds.
+    pub fn painting(&self, now: u64) -> bool {
+        self.sampled.1 != self.writes
+            && (!self.idle() || now.saturating_sub(self.last_write_ns) < 2_000_000)
+    }
+
     pub fn status(&self) -> String {
         format!(
             "width={WIDTH} height={HEIGHT} sleeping={} enabled={} inverted={} madctl={} writes={} bytes={} first_enable_writes={}",
@@ -305,10 +349,9 @@ impl Panel {
     }
 
     pub fn read(&self) -> String {
-        use std::fmt::Write;
         let mut output = String::with_capacity(WIDTH * HEIGHT * 4);
         for pixel in &self.pixels {
-            write!(output, "{pixel:04x}").unwrap();
+            crate::surface::push_pixel(&mut output, *pixel);
         }
         output
     }

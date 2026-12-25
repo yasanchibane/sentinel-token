@@ -15,7 +15,8 @@ Only the application can tell you whether the login succeeded.
 | --- | --- |
 | Can my local application open the key? | `ready` means a local USB connection is up. Read the required `hid`, `reader` or `otp_hid` path. For a card reader, launch with `--wait-pcsc` |
 | Why does a working export show `ready:false`? | `host:false` means an external consumer owns import. Check `listening` and `usb` here, then enumerate the key inside that consumer |
-| Why is `interfaces` empty? | It lists interfaces the owner monitors on its host. Check `build.interfaces` for the configured USB functions even on an export |
+| Why is `interfaces` empty? | In firmware mode it lists interfaces the owner monitors on its host. Check `build.interfaces` for the configured USB functions even on an export |
+| Is Picoem in [BOOTSEL](../backends.md#use-picotool-with-picoem)? | `bootloader: true` identifies the ROM. Its `interfaces` are `msc` and `picoboot`. The `build` fields still describe the firmware |
 | Can I reuse an open handle? | Compare `session` **and** `attachment`. Reopen after a generation change even if the path looks identical |
 | Can I answer now? | Read `prompt`. Check its `actions` and `request`, then check `controller`. A visible prompt can belong to a test that holds input |
 
@@ -26,7 +27,7 @@ Only the application can tell you whether the login succeeded.
 | `device_id`, `name`, `control` | Saved identity, human selection and private endpoint |
 | `session`, `attachment` | One owner lifetime and the current USB generation |
 | `process`, `listening`, `host`, `usb`, `ready`, `state`, `fault`, `interrupted` | Process, transport and recovery state |
-| `backend`, `transport`, `build`, `interfaces`, `actions` | Selected implementation, USB connection and current capabilities |
+| `backend`, `bootloader`, `transport`, `build`, `interfaces`, `actions` | Selected implementation, Picoem boot mode, USB connection and current capabilities |
 | `hid`, `otp_hid`, `reader`, `export_port` | Current host paths or loopback port. Values can be null |
 | `waiting`, `request`, `button`, `keyboard`, `panel`, `touch_pending` | Active input, physical button and panel state |
 | `controller`, `control_epoch`, `paused`, `pause_id` | Input ownership and breakpoint |
@@ -53,6 +54,15 @@ Wait for `Watching alice after …`. In another terminal, run
 `rsk-emu step alice` and trigger a login. Leave the watcher running
 while you answer. Press **Ctrl+C** to close the observer. The owner
 and the application keep running.
+
+### Recognize a display tab
+
+On a known display build, a `display` event names the observed `tab`
+when the entire screen matches a built-in template. Templates cover
+`home` on a fresh connected key, empty `passkeys` and `apps` lists and
+the `settings` root. A sampled tab can also accompany `input` or
+`recording`. It identifies the last observed screen. Wait for the next
+observation to see the result of a press. A missing tab gives no information about the screen contents.
 
 ### Read a sign-in
 

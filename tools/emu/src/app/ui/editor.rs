@@ -4,9 +4,32 @@
 use super::*;
 use std::io::Write;
 
+mod review;
+
+const CREDENTIALS: [(&str, &str, &str); 9] = [
+    ("device", "pin", "Screen PIN"),
+    ("fido", "pin", "FIDO Client PIN"),
+    ("piv", "pin", "PIV PIN"),
+    ("piv", "puk", "PIV PUK"),
+    ("openpgp", "user_pin", "OpenPGP user PIN"),
+    ("openpgp", "admin_pin", "OpenPGP admin PIN"),
+    ("oath", "password", "OATH password"),
+    ("otp", "slot1", "HOTP 1 · 40 hex digits"),
+    ("otp", "slot2", "HOTP 2 · 40 hex digits"),
+];
+
+fn app_label(app: &str) -> String {
+    if app == "openpgp" {
+        "OpenPGP".into()
+    } else {
+        app.to_uppercase()
+    }
+}
+
 pub(super) struct Preview {
     pub display: bool,
     pub card: bool,
+    pub label: String,
     pub summary: String,
 }
 
@@ -16,9 +39,11 @@ enum Section {
     Firmware,
     Applications,
     Credentials,
+    Review,
 }
 
 pub(super) struct Editor {
+    local: autosave::Draft,
     section: Section,
     data: Value,
     destination: String,
@@ -53,6 +78,7 @@ impl Editor {
             json!({"version":1})
         };
         Ok(Self {
+            local: Default::default(),
             section: Section::Hardware,
             data,
             destination: String::new(),
@@ -61,6 +87,28 @@ impl Editor {
             available: None,
             checking: None,
         })
+    }
+    pub fn for_board(file: Option<&Path>, display: bool) -> Result<Self> {
+        let mut editor = Self::load(file)?;
+        if file.is_none() && display {
+            editor.data["build"]["board"] = json!(profile::DISPLAY);
+        }
+        Ok(editor)
+    }
+    pub fn library(id: &str) -> Result<Self> {
+        let (local, data) = autosave::Draft::from_entry(id)?;
+        Ok(Self {
+            local,
+            data,
+            ..Self::load(None)?
+        })
+    }
+    pub fn start_review(&mut self) {
+        self.section = Section::Review;
+    }
+    pub fn export(mut self, destination: String) -> Result<()> {
+        self.destination = destination;
+        self.save()
     }
     pub fn preview(&self) -> Preview {
         let board = self.data["build"]["board"].as_str().unwrap_or("default");
@@ -96,6 +144,14 @@ impl Editor {
         Preview {
             display: board != "default",
             card: channels.is_none_or(|a| a.iter().any(|v| v == "ccid")),
+            label: format!(
+                "{} · {}",
+                hardware::BOARDS
+                    .iter()
+                    .find(|(_, id)| *id == board)
+                    .map_or(board, |(name, _)| name),
+                interfaces.replace(", ", " / ").to_ascii_uppercase()
+            ),
             summary: format!("{board} · USB {interfaces} · Setup {functions}"),
         }
     }
@@ -160,7 +216,6 @@ impl Editor {
         }
     }
     fn firmware(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Firmware");
         let mut revision = self.data["build"]["revision"]
             .as_str()
             .unwrap_or_default()
@@ -172,11 +227,13 @@ impl Editor {
             .filter_map(Value::as_str)
             .collect::<Vec<_>>()
             .join(",");
-        ui.label("RS-Key revision");
+        let r = band(ui, 42.);
+        label(ui, r, "RS-Key revision", body(), INK);
+        let field = tail(r, 326.).shrink2(vec2(0., 5.));
         if ui
-            .add(
-                input(&mut revision, ui.available_width())
-                    .hint_text("Bundled, tag, branch or commit"),
+            .place(
+                field,
+                input(&mut revision, field.width()).hint_text("Bundled, tag, branch or commit"),
             )
             .changed()
         {
@@ -188,6 +245,7 @@ impl Editor {
                 table.remove("revision");
             }
         }
+        line(ui, r);
         let available = if let Some(rev) = super::field(&revision) {
             if let Some(result) = Job::take(&mut self.checking) {
                 match result {
@@ -228,32 +286,17 @@ impl Editor {
         }
     }
     fn applications(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Device settings");
         if !self.preview().card {
             ui.weak("Enable CCID in Board & USB to provision the LED and application list.");
             if self.data.get("led").is_none() && self.data.get("management").is_none() {
                 return;
             }
         }
-        let mut brightness = self.data["led"]["brightness"].as_u64().unwrap_or(50);
-        let mut set = self.data.get("led").is_some();
-        ui.horizontal(|ui| {
-            if ui.checkbox(&mut set, "Idle LED brightness").changed()
-                && !set
-                && let Some(doc) = self.data.as_object_mut()
-            {
-                doc.remove("led");
-            }
-            if set {
-                ui.add(egui::Slider::new(&mut brightness, 0..=255));
-                self.data["led"]["brightness"] = json!(brightness);
-            }
-        });
         let mut custom = self.data.get("management").is_some();
-        if ui
-            .checkbox(&mut custom, "Choose enabled applications")
-            .changed()
-        {
+        let apps = band(ui, 44.);
+        switch(ui, apps, "Choose enabled applications", &mut custom);
+        line(ui, apps);
+        if custom != self.data.get("management").is_some() {
             if custom {
                 self.data["management"]["enabled"] =
                     json!(profile::APPLICATIONS.map(|(app, _)| app));
@@ -263,10 +306,13 @@ impl Editor {
         }
         if let Some(enabled) = self.data["management"]["enabled"].as_array().cloned() {
             let mut selected = enabled;
-            ui.horizontal_wrapped(|ui| {
-                for (app, _) in profile::APPLICATIONS {
+            ui.columns(3, |columns| {
+                for (i, (app, _)) in profile::APPLICATIONS.into_iter().enumerate() {
                     let mut active = selected.iter().any(|v| v == app);
-                    if ui.checkbox(&mut active, app).changed() {
+                    if columns[i % 3]
+                        .checkbox(&mut active, app_label(app))
+                        .changed()
+                    {
                         if active {
                             selected.push(json!(app));
                         } else {
@@ -276,23 +322,36 @@ impl Editor {
                 }
             });
             self.data["management"]["enabled"] = json!(selected);
+        } else {
+            ui.weak("Use the applications enabled by the firmware.");
         }
+        let mut set = self.data.get("led").is_some();
+        let led = band(ui, 44.);
+        switch(ui, led, "Set idle LED brightness", &mut set);
+        line(ui, led);
+        if set {
+            let mut brightness = self.data["led"]["brightness"].as_u64().unwrap_or(50);
+            ui.horizontal(|ui| {
+                ui.label("Brightness");
+                ui.spacing_mut().slider_width = 220.;
+                ui.add(egui::Slider::new(&mut brightness, 0..=255));
+            });
+            self.data["led"]["brightness"] = json!(brightness);
+        } else if let Some(doc) = self.data.as_object_mut() {
+            doc.remove("led");
+        }
+        ui.add_space(12.);
+        ui.weak("USB interfaces control how the host connects. The application list controls which services the key offers.");
+        ui.weak(
+            "Idle brightness applies to new keys. Preview the other LED states in Key settings.",
+        );
     }
     fn credentials(&mut self, ui: &mut egui::Ui) {
         ui.strong("Initial credentials");
-        ui.label("Use test values only. A reference reads a named entry from the secrets file.");
+        ui.weak("Use test values only. Select From file to store a reference instead of a PIN or password.");
+        ui.add_space(6.);
 
-        for (app, field, label) in [
-            ("device", "pin", "Screen PIN"),
-            ("fido", "pin", "FIDO Client PIN"),
-            ("piv", "pin", "PIV PIN"),
-            ("piv", "puk", "PIV PUK"),
-            ("openpgp", "user_pin", "OpenPGP user PIN"),
-            ("openpgp", "admin_pin", "OpenPGP admin PIN"),
-            ("oath", "password", "OATH password"),
-            ("otp", "slot1", "HOTP 1 · 40 hex digits"),
-            ("otp", "slot2", "HOTP 2 · 40 hex digits"),
-        ] {
+        for (app, field, label) in CREDENTIALS {
             let has = |name| {
                 self.data["usb"]["interfaces"]
                     .as_array()
@@ -321,6 +380,7 @@ impl Editor {
                     });
                 }
             });
+            ui.separator();
         }
         if self.data["fido"].get("pin").is_some() {
             let mut min = self.data["fido"]["min_pin_length"].as_u64().unwrap_or(4);
@@ -348,6 +408,7 @@ impl Editor {
     }
     pub fn show(&mut self, ctx: &egui::Context, selected: &mut String) -> bool {
         let mut open = true;
+        let mut done = false;
         if let Some(result) = Job::take(&mut self.saving) {
             match result {
                 Ok(file) => {
@@ -357,90 +418,101 @@ impl Editor {
                 Err(e) => self.error = format!("{e:#}"),
             }
         }
-        egui::Window::new("Device profile")
-            .default_size(vec2(680., 572.))
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(ctx.screen_rect().center())
-            .min_width(600.)
-            .open(&mut open)
-            .collapsible(false)
-            .vscroll(true)
-            .show(ctx, |ui| {
-                if self.saving.is_some() {
-                    ui.disable();
-                }
-                ui.horizontal_wrapped(|ui| {
-                    for (tab, label) in [
-                        (Section::Hardware, "Board & USB"),
-                        (Section::Firmware, "Firmware"),
-                        (Section::Applications, "Applications & LED"),
-                        (Section::Credentials, "PINs & secrets"),
-                    ] {
-                        ui.selectable_value(&mut self.section, tab, label);
-                    }
+        let modal = dialog(ctx, "profile-editor").show(ctx, |ui| {
+            ui.set_width(672.);
+            ui.spacing_mut().interact_size.y = 32.;
+            if ctx.screen_rect().height() < 740. {
+                ui.spacing_mut().item_spacing.y = 5.;
+            }
+            ui.visuals_mut().extreme_bg_color = tone(ui, EDIT);
+            if modal_title(ui, "Device profile") {
+                open = false;
+            }
+            ui.add_space(6.);
+            if self.saving.is_some() || self.local.closing() {
+                ui.disable();
+            }
+            ui.horizontal(|ui| {
+                column(ui, 176., egui::Label::new("Profile name"));
+                ui.add(
+                    input(&mut self.local.name, ui.available_width())
+                        .hint_text("e.g. display-lab")
+                        .char_limit(32),
+                );
+            });
+            let a = band(ui, 46.);
+            tabs(
+                ui,
+                a,
+                &mut self.section,
+                &[
+                    (Section::Hardware, "Board & USB"),
+                    (Section::Firmware, "Firmware"),
+                    (Section::Applications, "Apps & LED"),
+                    (Section::Credentials, "PINs & secrets"),
+                    (Section::Review, "Review"),
+                ],
+            );
+            ui.add_space(4.);
+            egui::ScrollArea::vertical()
+                .id_salt(("editor", self.section))
+                .max_height((ctx.screen_rect().height() - 324.).clamp(180., 500.))
+                .auto_shrink([false, false])
+                .show(ui, |ui| match self.section {
+                    Section::Hardware => hardware::show(ui, &mut self.data),
+                    Section::Firmware => self.firmware(ui),
+                    Section::Applications => self.applications(ui),
+                    Section::Credentials => self.credentials(ui),
+                    Section::Review => self.review(ui),
                 });
-                ui.separator();
-                egui::ScrollArea::vertical()
-                    .id_salt(("editor", self.section))
-                    .max_height(360.)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| match self.section {
-                        Section::Hardware => hardware::show(ui, &mut self.data),
-                        Section::Firmware => self.firmware(ui),
-                        Section::Applications => self.applications(ui),
-                        Section::Credentials => self.credentials(ui),
-                    });
-                ui.separator();
-                ui.strong("Review");
-                ui.label(self.preview().summary);
-                if let Some(build) = self.data["build"]["features"]
-                    .as_array()
-                    .filter(|v| !v.is_empty())
+            ui.separator();
+            let check = toml::to_string(&self.data)
+                .map_err(anyhow::Error::from)
+                .and_then(|t| profile::document(&t));
+            if let Err(e) = &check {
+                ui.colored_label(tone(ui, AMBER), e.to_string());
+            }
+            ui.horizontal(|ui| {
+                ui.label("Export to");
+                ui.add(
+                    input(&mut self.destination, ui.available_width() - 146.)
+                        .hint_text("New .toml file"),
+                );
+                if ui
+                    .add_enabled(
+                        check.is_ok() && !self.destination.is_empty(),
+                        egui::Button::new("Export .toml"),
+                    )
+                    .clicked()
                 {
-                    ui.label(format!(
-                        "Custom firmware    {}",
-                        metadata::value(&json!(build))
-                    ));
-                }
-                let check = toml::to_string(&self.data)
-                    .map_err(anyhow::Error::from)
-                    .and_then(|t| profile::document(&t));
-                if let Err(e) = &check {
-                    ui.colored_label(super::AMBER, e.to_string());
-                }
-                ui.horizontal(|ui| {
-                    ui.label("Save as");
-                    ui.add(
-                        input(&mut self.destination, ui.available_width() - 146.)
-                            .hint_text("New .toml file"),
-                    );
-                    if ui
-                        .add_enabled(
-                            check.is_ok() && !self.destination.is_empty(),
-                            egui::Button::new("Save and select"),
-                        )
-                        .clicked()
-                    {
-                        let copy = Self {
-                            section: self.section,
-                            data: self.data.clone(),
-                            destination: self.destination.clone(),
-                            error: String::new(),
-                            saving: None,
-                            available: None,
-                            checking: None,
-                        };
-                        self.saving = Some(Job::spawn(ctx, move || {
-                            copy.save()?;
-                            Ok(copy.destination)
-                        }));
-                    }
-                });
-                if !self.error.is_empty() {
-                    ui.colored_label(egui::Color32::LIGHT_RED, &self.error);
+                    let copy = Self {
+                        local: Default::default(),
+                        section: self.section,
+                        data: self.data.clone(),
+                        destination: self.destination.clone(),
+                        error: String::new(),
+                        saving: None,
+                        available: None,
+                        checking: None,
+                    };
+                    self.saving = Some(Job::spawn(ctx, move || {
+                        copy.save()?;
+                        Ok(copy.destination)
+                    }));
                 }
             });
-        open || self.saving.is_some()
+            done = self.local.update(ui, check.is_ok(), &self.data, selected);
+            if !self.error.is_empty() {
+                ui.colored_label(tone(ui, BAD), &self.error);
+            }
+        });
+        if modal.should_close() {
+            open = false;
+        }
+        if !open {
+            self.local.close();
+        }
+        !done && (open || self.saving.is_some() || self.local.busy())
     }
 }
 

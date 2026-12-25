@@ -10,7 +10,7 @@
 )]
 mod card;
 mod info;
-pub(super) use info::algorithm;
+pub(super) use info::{MEMBERS as GET_INFO_FIELDS, algorithm};
 mod response;
 mod traffic;
 pub(crate) use traffic::Inspection;

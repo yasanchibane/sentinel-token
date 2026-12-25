@@ -3,7 +3,7 @@
 
 //! Single-owner panel endpoint. Only the device thread touches the display.
 
-use crate::commands::{Command, parse};
+use crate::commands::{Command, Finger, parse};
 use std::cell::Cell;
 use std::io::{BufRead, Read, Write};
 #[cfg(unix)]
@@ -14,7 +14,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{
-    Arc, OnceLock,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicBool, Ordering},
 };
 use std::task::{Poll, Waker};
@@ -34,7 +34,7 @@ fn panel_command(line: &str) -> Result<Command, String> {
     }
 }
 
-fn request(
+pub(crate) fn request(
     input: &mut impl BufRead,
     mut output: impl Write,
     submit: &impl Fn(Command, Reply) -> bool,
@@ -144,19 +144,94 @@ impl Requests {
     }
 }
 
+// Both workers serve a full RGB565 frame over a line-oriented socket.
+pub(crate) fn push_pixel(out: &mut String, pixel: u16) {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    for b in pixel.to_be_bytes() {
+        out.push(char::from(DIGITS[usize::from(b >> 4)]));
+        out.push(char::from(DIGITS[usize::from(b & 15)]));
+    }
+}
+
+// A quick tap may end between controller polls. Latch it for one sample
+// at most, without extending the original deadline.
+#[derive(Default, PartialEq, Eq)]
+pub(crate) enum Contact {
+    #[default]
+    Fresh,
+    Seen,
+    Lifting,
+}
+
+impl Contact {
+    pub fn lift(&mut self) -> bool {
+        std::mem::replace(self, Self::Lifting) == Self::Seen
+    }
+    pub fn sample(&mut self) -> bool {
+        if *self == Self::Lifting {
+            return true;
+        }
+        *self = Self::Seen;
+        false
+    }
+}
+
+// A synchronous modal can spend several polls in the firmware. Observing
+// its last complete paint must never queue behind touch or wait for another poll.
+#[derive(Clone, Default)]
+struct Published {
+    frame: u64,
+    pixels: Arc<Vec<u16>>,
+    duty: u16,
+    reports: u64,
+    pending: bool,
+}
+
+impl Published {
+    fn read(&self, command: &Command, start: Instant) -> String {
+        if matches!(command, Command::PanelRead) {
+            let mut out = String::with_capacity(self.pixels.len() * 4);
+            for &value in self.pixels.iter() {
+                push_pixel(&mut out, value);
+            }
+            return out;
+        }
+        format!(
+            "width={} height={} sleeping={} enabled=true writes={} backlight={} touch_reports={} touch_pending={} emulated_ns={}",
+            rsk_ui::PANEL_W,
+            rsk_ui::PANEL_H,
+            self.duty == 0,
+            self.frame,
+            self.duty,
+            self.reports,
+            self.pending,
+            start.elapsed().as_nanos()
+        )
+    }
+}
+
 pub struct Remote {
+    contact: Contact,
     start: Instant,
     pending: Receiver<(Instant, Command, Reply)>,
     point: Option<(rsk_ui::Point, Instant)>,
     wake: Rc<Cell<bool>>,
-    reports: u64,
-    frame: u64,
+    published: Arc<Mutex<Published>>,
 }
 
 impl Remote {
     pub fn new(path: &Path, wake: Rc<Cell<bool>>, requests: Arc<Requests>) -> Result<Self, String> {
         let (tx, pending) = mpsc::sync_channel(1);
+        let published = Arc::new(Mutex::new(Published::default()));
+        let latest = published.clone();
+        let start = Instant::now();
         listen(path, move |cmd, reply| {
+            if matches!(cmd, Command::Panel | Command::PanelRead) {
+                let snapshot = latest.lock().unwrap().clone();
+                if snapshot.frame != 0 {
+                    return reply.send(Ok(snapshot.read(&cmd, start))).is_ok();
+                }
+            }
             if tx.try_send((Instant::now(), cmd, reply)).is_err() {
                 return false;
             }
@@ -164,38 +239,61 @@ impl Remote {
             true
         })?;
         Ok(Self {
-            start: Instant::now(),
+            start,
             pending,
             point: None,
+            contact: Contact::Fresh,
             wake,
-            reports: 0,
-            frame: 0,
+            published,
         })
     }
 
-    pub fn refresh(&mut self, duty: u16, pixels: impl Fn() -> String) {
-        self.frame += 1;
+    pub fn refresh(&mut self, duty: u16, pixels: Option<Vec<u16>>) {
+        {
+            let mut current = self.published.lock().unwrap();
+            current.duty = duty;
+            if let Some(frame) = pixels {
+                current.pixels = Arc::new(frame);
+                current.frame += 1;
+            }
+        }
         while let Ok((received, cmd, reply)) = self.pending.try_recv() {
             if received.elapsed() >= LIMIT {
                 continue;
             }
             let data = match cmd {
-                Command::Panel => format!(
-                    "width={} height={} sleeping={} enabled=true writes={} backlight={duty} touch_reports={} touch_pending={} emulated_ns={}",
-                    rsk_ui::PANEL_W,
-                    rsk_ui::PANEL_H,
-                    duty == 0,
-                    self.frame,
-                    self.reports,
-                    self.point.is_some(),
-                    self.start.elapsed().as_nanos()
-                ),
-                Command::PanelRead => pixels(),
-                Command::PanelTouch { x, y, hold_ms } => {
-                    self.point = Some((
-                        rsk_ui::Point { x, y },
-                        Instant::now() + Duration::from_millis(hold_ms),
-                    ));
+                Command::Panel | Command::PanelRead => self
+                    .published
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .read(&cmd, self.start),
+                Command::PanelTouch { x, y, finger } => {
+                    let now = Instant::now();
+                    let point = rsk_ui::Point { x, y };
+                    if !matches!(finger, Finger::Press(_))
+                        && (self.contact == Contact::Lifting
+                            || !self
+                                .point
+                                .is_some_and(|(p, until)| p == point && now < until))
+                    {
+                        let _ = reply.send(Ok("expired=touch".into()));
+                        continue;
+                    }
+                    match finger {
+                        Finger::Press(ms) | Finger::Extend(ms) => {
+                            if matches!(finger, Finger::Press(_)) {
+                                self.contact = Contact::Fresh;
+                            }
+                            self.point = Some((point, now + Duration::from_millis(ms)));
+                        }
+                        Finger::Lift => {
+                            if self.contact.lift() {
+                                self.point = Some((point, now));
+                            }
+                        }
+                    }
+                    self.published.lock().unwrap().pending = self.point.is_some();
                     "held=touch".into()
                 }
                 Command::PanelRelease => {
@@ -215,10 +313,16 @@ impl Remote {
     }
 
     pub fn sample(&mut self) -> Option<rsk_ui::Point> {
-        self.reports += 1;
         // A new screen arms on an empty report, not when the hold timer expires.
         self.point = self.point.filter(|(_, until)| Instant::now() < *until);
-        self.point.map(|(p, _)| p)
+        let mut current = self.published.lock().unwrap();
+        current.reports += 1;
+        current.pending = self.point.is_some();
+        let (p, until) = self.point.as_mut()?;
+        if self.contact.sample() {
+            *until = Instant::now();
+        }
+        Some(*p)
     }
 }
 

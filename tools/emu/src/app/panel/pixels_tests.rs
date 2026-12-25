@@ -113,3 +113,66 @@ fn denial_waits_for_dismissal_before_accepting_an_identical_prompt() {
         assert!(panel.prompt.is_null());
     }
 }
+
+#[test]
+fn approval_progress_preserves_the_request_until_release_or_a_different_prompt() {
+    let mut panel = Panel::default();
+    let mut prompt = serde_json::Value::Null;
+    for (n, progress) in [0, 0, 120, 310, 540, 790, 0].into_iter().enumerate() {
+        let screen = identify(|p| {
+            let view = rsk_ui::ConfirmPrompt::new("Sign in?", b"example.org", &[]);
+            rsk_ui::render(p, &rsk_ui::Screen::Confirm(view)).unwrap();
+            rsk_ui::render_hold_fill(
+                p,
+                rsk_ui::ALLOW_RECT,
+                "Hold to approve",
+                0,
+                progress,
+                800,
+                APPROVE,
+            )
+            .unwrap();
+        });
+        panel.sample(Some(screen), n as u64 * 2, "s", 1).unwrap();
+        if n == 1 {
+            prompt = panel.prompt["request"].clone();
+            assert!(prompt.is_string());
+        }
+        assert_eq!(panel.prompt["request"], prompt);
+    }
+    let different = identify(|p| {
+        let view = rsk_ui::ConfirmPrompt::new("Sign in?", b"other.example", &[]);
+        rsk_ui::render(p, &rsk_ui::Screen::Confirm(view)).unwrap();
+    });
+    panel.sample(Some(different), 20, "s", 1).unwrap();
+    assert!(panel.prompt.is_null());
+}
+
+#[test]
+fn historical_tabs_require_a_complete_match_and_exclude_personal_data() {
+    for theme in [Theme::Dark, Theme::Light] {
+        reference_frames(theme);
+    }
+}
+
+fn reference_frames(theme: Theme) {
+    use super::super::{Tab, View};
+    for tab in [Tab::Home, Tab::Apps, Tab::Passkeys, Tab::Settings] {
+        let mut pixels = View::Tab(tab).pixels(theme).to_vec();
+        assert_eq!(Tab::identify(&pixels, theme), Some(tab));
+        pixels[0] ^= 1;
+        assert!(Tab::identify(&pixels, theme).is_none());
+    }
+    for (view, purpose) in [
+        (View::Onboard, "onboarding"),
+        (View::Save, "save"),
+        (View::Hold, "hold"),
+        (View::Allow, "allow"),
+    ] {
+        assert_eq!(
+            Frame::from(view.pixels(theme)).describe().unwrap().purpose,
+            purpose
+        );
+        assert!(Tab::identify(view.pixels(theme), theme).is_none());
+    }
+}

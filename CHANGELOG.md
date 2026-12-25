@@ -68,6 +68,55 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ### Emulator
 
+- Start bundled Picoem keys faster. Run initial flash setup on the
+  virtual clock and keep the first local USB connection on the same
+  boot for both button and display boards.
+- Show running keys in Focus when the desktop opens. When the last key
+  stops, return to Focus and disable Workbench, Timeline and their shortcuts.
+  You can still preview a board, browse saved keys or open a recording.
+- Give dropdowns room above and below each field. Move font licenses to
+  their own settings tab and fit the profile and USB/IP controls in smaller
+  windows.
+- Show the original panel colours in Native, Picoem and Timeline.
+  The window theme only affects the desktop interface.
+- Reduce touch latency by keeping the last preview until the panel changes.
+  Skip empty display clocks between Picoem DMA transfers.
+
+- Keep Hold to approve active as the progress bar crosses its label.
+  Show progress on the button and stop a hold when the pointer leaves it.
+- Publish complete display previews during startup and skip redundant
+  panel reads. Remove overlapping board material inside plated holes.
+- Reconstruct selected Timeline screens from recognized tab and prompt
+  events, with account and site details hidden.
+
+- Send touchscreen input on pointer down. Renew only an active contact
+  during a hold. Skip unchanged preview transfers and accelerate bundled
+  Picoem display writes with the byte shifter from revision `bf7a66e`.
+- Use the RS-Key mark for the desktop icon and display preview. Flick
+  a model to spin it or disable interface animations in Appearance.
+- Open profiles over the current workspace. Use Everyday, Touchscreen,
+  FIDO only or Strict sign-in as a read-only template in the desktop or
+  with `--profile`. Timeline follows the selected event on the board
+  during playback and identifies the live LCD separately.
+- Switch between Focus, Workbench and a read-only Timeline in the same
+  desktop session. Inspect live CTAPHID, CCID and OTP HID events or open
+  existing recordings. The desktop preserves the owner's byte masks.
+  Workbench keeps the board beside the event stream and inspector.
+  Timeline keeps the other lanes visible while stepping through a protocol.
+- Choose a board and backend in New key. Use State & build for snapshots
+  and firmware, and Input & USB for presence and attachment. Settings
+  remembers the initial view, event row spacing and button hold duration.
+- View a live touchscreen, RP2350-One or Token2 Pico. Unlock rotation
+  for inspection and return to the front to send input. Preview the LED
+  on a button key and open USB/IP diagnostics from Settings.
+- Search firmware features and review the USB identity, applets, LED
+  and PIN policy. Autosave named profiles and export TOML explicitly.
+  Profiles containing literal test credentials require explicit export.
+- Enter the RP2350 USB bootloader on a running Picoem key from
+  **Focus**, **Actions → Enter BOOTSEL** or `rsk-emu bootsel NAME`.
+  Inspect the board in 3D while using PICOBOOT and mass storage over
+  USB/IP, then restart from virtual flash.
+
 - Package RS-Key Emulator for Linux x86-64 and ARM64, Apple silicon and
   Windows x64. The release tag sets the application version. Verify each
   download against the common Sigstore checksum bundle and build provenance.

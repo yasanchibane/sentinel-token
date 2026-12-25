@@ -44,10 +44,17 @@ fn chip(size: u32) -> Chip {
 }
 
 #[test]
-fn display_wait_runs_the_clock_then_resumes_at_the_polling_instruction() {
+fn bundled_boards_resume_at_the_polling_instruction_after_a_wait() {
+    polling_wait(false);
+    polling_wait(true);
+}
+
+fn polling_wait(display: bool) {
     let mut chip = chip(12);
-    chip.enable_panel(super::super::touch::SharedTouch::default())
-        .unwrap();
+    if display {
+        chip.enable_panel(super::super::touch::SharedTouch::default())
+            .unwrap();
+    }
     chip.emu.bus.atomics.set_halted(1);
     let start = super::super::inspect::SRAM_BASE;
     chip.plant_sram(start, &[0; 512]);
@@ -60,22 +67,22 @@ fn display_wait_runs_the_clock_then_resumes_at_the_polling_instruction() {
             size: 512,
         }],
     });
-    chip.step_display(0, false).unwrap();
+    chip.step_bundled(0, false).unwrap();
     let pc = chip.emu.core(0).regs.pc();
     assert_ne!(pc, start);
     let before = chip.cycles();
-    chip.step_display(display_wait::SAMPLE_EVERY, false)
+    chip.step_bundled(display_wait::SAMPLE_EVERY, false)
         .unwrap();
     assert!(chip.cycles() - before > u64::from(RUN_QUANTUM));
     assert_eq!(chip.emu.core(0).regs.pc(), pc);
     assert!(!chip.emu.core(0).is_halted());
-    chip.step_display(display_wait::SAMPLE_EVERY + 1, false)
+    chip.step_bundled(display_wait::SAMPLE_EVERY + 1, false)
         .unwrap();
     assert_ne!(chip.emu.core(0).regs.pc(), pc);
     chip.emu.core_mut(1).regs.set_pc(start);
     chip.emu.bus.atomics.clear_halted(1);
     let before = chip.cycles();
-    chip.step_display(2 * display_wait::SAMPLE_EVERY, false)
+    chip.step_bundled(2 * display_wait::SAMPLE_EVERY, false)
         .unwrap();
     assert_eq!(chip.cycles() - before, u64::from(RUN_QUANTUM));
     assert_ne!(chip.emu.core(1).regs.pc(), start);

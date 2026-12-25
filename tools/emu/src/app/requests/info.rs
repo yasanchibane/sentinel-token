@@ -56,7 +56,7 @@ fn algorithms(d: &mut Decoder<'_>) -> Result<Value, Error> {
     Ok(json!(list))
 }
 
-const MEMBERS: &[(u8, &str)] = &[
+pub(crate) const MEMBERS: &[(u8, &str)] = &[
     (1, "versions"),
     (2, "extensions"),
     (3, "aaguid"),

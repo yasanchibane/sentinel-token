@@ -3,7 +3,12 @@
 
 # Move control between a test and a person
 
-You can open **Events** while a test controls a key. To give a person a
+Pausing **Timeline** stops only the review cursor. Playback does not
+claim a lease or resume a paused SDK. Switch to **Workbench** to use
+**Actions → Take control** or **Actions → Resume**. A change of owner
+invalidates a touch in progress even if the request number stays the same.
+
+You can open **Workbench → Events** while a test controls a key. To give a person a
 turn at the controls, the test needs to **release input**. To keep the
 test from running ahead while you inspect the key, **pause** it.
 
@@ -29,7 +34,7 @@ name throughout if you already have an `alice`.
 rsk-emu start --name alice --export-only
 ```
 
-Open the desktop with `rsk-emu`, select **alice → Events** and leave
+Open the desktop with `rsk-emu`, select **Workbench → alice → Events** and leave
 the window open. With the [Python SDK](../sdk/python.md) installed,
 save this as `handoff.py` and run `python handoff.py` in terminal B.
 Use an interactive shell with `CI` unset. The SDK disables interactive

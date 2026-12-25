@@ -49,6 +49,7 @@ fn preview_and_redraw_preserve_the_mixed_profile_without_showing_values() {
     editor.destination = dest.display().to_string();
     let expected = editor.data.clone();
     let ctx = egui::Context::default();
+    configure(&ctx);
     for section in [
         Section::Hardware,
         Section::Firmware,
@@ -61,6 +62,30 @@ fn preview_and_redraw_preserve_the_mixed_profile_without_showing_values() {
         });
         assert_eq!(editor.data, expected);
     }
+    let frame = ctx.run(Default::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| editor.review(ui));
+    });
+    let text: Vec<_> = frame
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) => Some(t.galley.text()),
+            _ => None,
+        })
+        .collect();
+    for field in [
+        "1209:f1d2",
+        "27 s",
+        "Screen PIN",
+        "FIDO Client PIN",
+        "Minimum 5",
+        "Always verify",
+    ] {
+        assert!(text.iter().any(|s| s.contains(field)), "missing {field}");
+    }
+    for private in ["003399", "private-ref", "1234567890abcdef"] {
+        assert!(!text.iter().any(|s| s.contains(private)));
+    }
     editor.save().unwrap();
     let reloaded = Editor::load(Some(&dest)).unwrap();
     assert_eq!(reloaded.data, expected);
@@ -72,7 +97,7 @@ fn preview_and_redraw_preserve_the_mixed_profile_without_showing_values() {
 
 #[test]
 fn profile_fields_fit_the_dialog_and_leave_save_visible() {
-    for size in [vec2(1024., 768.), vec2(1440., 900.)] {
+    for size in [vec2(940., 660.), vec2(1024., 768.), vec2(1440., 900.)] {
         let ctx = egui::Context::default();
         style::configure(&ctx);
         ctx.memory_mut(|m| m.set_everything_is_visible(true));
@@ -99,20 +124,38 @@ fn profile_fields_fit_the_dialog_and_leave_save_visible() {
                 let _ = draw();
             }
             let frame = draw();
+            if section == Section::Hardware {
+                assert!(
+                    frame.shapes.iter().any(|s| matches!(&s.shape,
+                        egui::Shape::Text(t) if t.galley.text() == "Custom presence timeout"
+                        && s.clip_rect.contains_rect(t.visual_bounding_rect())
+                    )),
+                    "the timeout switch is below the fold"
+                );
+            }
+            if section == Section::Firmware && size.y >= 900. {
+                assert!(
+                    frame.shapes.iter().any(|s| matches!(&s.shape,
+                        egui::Shape::Text(t) if t.galley.text() == "preview-sign"
+                        && s.clip_rect.contains_rect(t.visual_bounding_rect())
+                    )),
+                    "the last feature in Algorithms is below the fold"
+                );
+            }
             let fields = frame
                 .shapes
                 .iter()
                 .filter_map(|s| match &s.shape {
-                    egui::Shape::Rect(r) if r.fill == FIELD && r.rect.width() > 10. => {
+                    egui::Shape::Rect(r) if r.fill == EDIT && r.rect.width() > 10. => {
                         Some((r.rect, s.clip_rect))
                     }
                     _ => None,
                 })
                 .collect::<Vec<_>>();
-            assert_eq!(fields.len(), count, "{fields:?}");
-            let start = fields[0].0.left();
+            assert_eq!(fields.len(), count + 1, "{fields:?}");
+            let start = fields[1].0.left();
             for (i, (r, clip)) in fields.into_iter().enumerate() {
-                if i < count - 1 {
+                if i > 0 && i < count {
                     assert!((r.left() - start).abs() <= 1., "unaligned fields");
                 }
                 assert!(
@@ -126,5 +169,40 @@ fn profile_fields_fit_the_dialog_and_leave_save_visible() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn new_display_profile_and_preview_preserve_the_selected_board() {
+    for display in [true, false] {
+        let form = Editor::for_board(None, display).unwrap();
+        assert_eq!(form.preview().display, display);
+        profile::document(&toml::to_string(&form.data).unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn template_preview_and_export_use_the_same_profile_as_the_key() {
+    let dir = tempfile::tempdir().unwrap();
+    for (id, display, card) in [
+        ("everyday", false, true),
+        ("touchscreen", true, true),
+        ("fido-only", false, false),
+        ("strict-sign-in", true, true),
+    ] {
+        let path = PathBuf::from(format!("@builtin/{id}"));
+        let editor = Editor::load(Some(&path)).unwrap();
+        let preview = editor.preview();
+        assert_eq!((preview.display, preview.card), (display, card));
+        let original = profile::document(&profile::read_profile(&path).unwrap()).unwrap();
+        assert!(!profile::literals(&original));
+        if id == "strict-sign-in" {
+            assert_eq!(original["fido"]["always_uv"], true);
+            assert_eq!(original["build"]["features"], json!(["strict-up"]));
+            assert_eq!(original["device"]["pin"]["secret"], "screen_pin");
+        }
+        let dest = dir.path().join(format!("{id}.toml"));
+        editor.export(dest.display().to_string()).unwrap();
+        assert_eq!(Editor::load(Some(&dest)).unwrap().data, original);
     }
 }

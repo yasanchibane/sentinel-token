@@ -22,6 +22,7 @@ fn validate_name_paths_and_presence_before_launch() {
     draft.key.free_button = true;
     draft.key.wait_pcsc = true;
     draft.preview = Some(editor::Preview {
+        label: String::new(),
         display: true,
         card: false,
         summary: String::new(),
@@ -33,6 +34,21 @@ fn validate_name_paths_and_presence_before_launch() {
     let other = draft.plan().unwrap();
     assert!(other.auto && !other.free_button && !other.wait_pcsc);
     assert!(draft.key.wait_pcsc && draft.key.free_button);
+}
+
+#[test]
+fn preview_selection_keeps_the_board_and_the_desktop_defaults() {
+    for (kind, _, _) in board::CHOICES {
+        let prefs = Preferences {
+            keep: true,
+            picoem: true,
+            ..Default::default()
+        };
+        let draft = Draft::for_board(prefs, kind);
+        assert!(draft.persistent && draft.key.backend == Backend::Picoem);
+        assert_eq!(draft.pico, Some(kind == board::Kind::Pico));
+        assert_eq!(draft.display(), kind == board::Kind::Display);
+    }
 }
 
 #[test]

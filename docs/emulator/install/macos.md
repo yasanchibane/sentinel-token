@@ -121,18 +121,19 @@ without installing MacUSBIP on the exporting Mac.
 Open **RS-Key Emulator** from Applications, or run `rsk-emu` from the
 shell where you installed it.
 
-1. Click **Check USB client** at the bottom left. **Available** means the
-   emulator found the MacUSBIP executable. Hover over **Unavailable** to
-   see the reason.
+1. Open **Settings → USB/IP → Open**. **USB client detected**
+   means the emulator found the MacUSBIP executable. If the check
+   fails, read the diagnostic in the same window.
 2. Click **New key**. Use the name `default` and select **Native**.
    Leave all checkboxes clear for a temporary button key with manual
    confirmation.
 3. Click **Start key**.
 
-[![New key in an empty library. The USB client is available, Native is selected and Start key is at the bottom right.](../../images/emulator/mac-start.png)](../../images/emulator/mac-start.png)
+[![New key on macOS with Native and manual presence selected. The footer shows a missing client.](../../images/emulator/native-new.png)](../../images/emulator/native-new.png)
 
-Wait for **Connected** next to `default` and **USB/IP attached** under
-its name. This is the point at which a local application can use the key.
+The screenshot shows a Mac before client setup. For local attachment,
+check the client first and wait for **Connected** next to `default`.
+The following capture is from an earlier desktop version.
 
 [![The temporary key named default is connected on Native. The workspace shows the FIDO, CCID and OTP interfaces.](../../images/emulator/mac-online.png)](../../images/emulator/mac-online.png)
 

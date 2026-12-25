@@ -181,16 +181,17 @@ open its window.
 
 ### Start a key in the desktop app
 
-1. Run `rsk-emu` and click **Check USB client** at the bottom left.
-   **Available** means the emulator found the USB/IP client and controller.
+1. Run `rsk-emu` and open **Settings → USB/IP → Open**.
+   **USB client detected** means the emulator found the USB/IP client and controller.
 2. Click **New key**. Keep the name `default` and select **Native**.
    Leave the checkboxes clear for a temporary button key with manual
    confirmation.
 
+These two platform captures show the earlier desktop layout.
+
 [![New key on Linux with Native selected, USB client available and Start key at the bottom right.](../../images/emulator/linux-start.png)](../../images/emulator/linux-start.png)
 
-Click **Start key**. Wait for **Connected** next to `default` and
-**USB/IP attached** under its name. If the key stays at **Starting**
+Click **Start key**. Wait for **Connected** next to `default`. If the key stays at **Starting**
 but appears in `usbip port`, [check access to both HID nodes](#fix-hid-access).
 
 [![Connected Native key on Linux. Device summary lists FIDO, CCID and OTP. Session events pairs the GetInfo request in row 8 with the reply in row 9.](../../images/emulator/linux-online.png)](../../images/emulator/linux-online.png)

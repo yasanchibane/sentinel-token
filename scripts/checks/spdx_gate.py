@@ -115,6 +115,16 @@ UNCHECKED = {
     ".gz": "binary (a gzipped raw log, same reason)",
 }
 
+# These binary resources have separate notices. Classifying whole suffixes
+# would also excuse unrelated archives, fonts and pixel dumps.
+DESKTOP_ASSETS = {
+    "Geist.ttf": "geist-LICENSE.txt",
+    "Geist-SemiBold.ttf": "geist-LICENSE.txt",
+    "GeistMono.ttf": "geist-mono-LICENSE.txt",
+    "boards.zip": "README.md",
+    "mark.rgba": "README.md",
+}
+
 #: Where a file is under someone else's terms, with the reason. Checked below:
 #: a prefix matching nothing is stale, and a file it covers still owes a notice.
 EXEMPT = {
@@ -182,6 +192,11 @@ def audit(root):
     root = pathlib.Path(root)
     problems, checked, exempted, excused = [], 0, set(), set()
     for rel in sorted(gate_lines.tree_files(root)):
+        if rel.parent == pathlib.Path("tools/emu/src/app/ui/assets") and rel.name in DESKTOP_ASSETS:
+            notice = rel.with_name(DESKTOP_ASSETS[rel.name])
+            if not (root / notice).is_file() or not (root / notice).read_text().strip():
+                problems.append(f"{rel} needs its notice in {notice}")
+            continue
         unknown = kind(root, rel)
         if unknown is None:
             continue

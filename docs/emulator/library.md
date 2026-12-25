@@ -4,8 +4,8 @@
 # Manage saved keys
 
 If you want to register a passkey today and sign in tomorrow, create a
-**saved key** before registration. In **New key**, enter `alice`, check
-**Keep in library after stopping** and choose **Create and start**.
+**saved key** before registration. In **New key**, enter `alice`, enable
+**State & build → Keep in library** and choose **Create and start**.
 Choose **Create** to leave the key stopped until you need it.
 
 In a terminal, `rsk-emu create alice` saves the key and `rsk-emu start alice`

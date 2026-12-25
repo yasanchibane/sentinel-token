@@ -61,6 +61,69 @@ fn display_batches_keep_every_pio_edge_and_leave_the_tail_to_flush() {
     assert_eq!(panel.error, None);
 }
 
+#[test]
+fn empty_fifo_between_pixel_bands_can_wait_without_clocking_a_bit() {
+    let mut emu = display_pio();
+    let mut panel = Panel::default();
+    command(&mut panel, COLMOD, &[RGB565]);
+    command(&mut panel, CASET, &[0, 0, 0, 3]);
+    command(&mut panel, RASET, &[0, 0, 0, 0]);
+    command(&mut panel, RAMWR, &[]);
+    panel.sample(RESET | DC);
+    assert!(panel.step_batch(&mut emu, 64).unwrap());
+    assert_eq!(panel.writes, 0);
+    assert_eq!(panel.bits, 0);
+    let pio = &mut emu.bus.pio[0];
+    panel.sample(RESET);
+    assert!(panel.batch(pio, 64).is_none());
+    panel.sample(RESET | DC | CLK);
+    assert!(panel.batch(pio, 64).is_none());
+    panel.sample(RESET | DC);
+    assert!(panel.batch(pio, 64).is_none());
+    panel.bits = 0;
+    for byte in [0xf8_u8, 0, 0x07, 0xe0] {
+        pio.write32(0x010, u32::from(byte) << 24, 0);
+    }
+    assert!(panel.step_batch(&mut emu, 64).unwrap());
+    assert_eq!(panel.pixels[0], 0xf800);
+    assert_eq!(panel.writes, 1);
+    assert!(panel.error.is_none());
+}
+
+#[test]
+fn unaligned_display_batches_match_the_single_clock_panel() {
+    for skip in 0..BYTE_CYCLES {
+        let mut emu = display_pio();
+        let mut panel = Panel::default();
+        command(&mut panel, COLMOD, &[RGB565]);
+        command(&mut panel, CASET, &[0, 0, 0, 3]);
+        command(&mut panel, RASET, &[0, 0, 0, 0]);
+        command(&mut panel, RAMWR, &[]);
+        for byte in [0x82_u8, 0x37, 0xFE, 0x40, 0x55, 0xF9, 0x70, 0x23] {
+            emu.bus.pio[0].write32(0x010, u32::from(byte) << 24, 0);
+        }
+        let tick = |panel: &mut Panel, emu: &mut Emulator| {
+            emu.step_quantum = 1;
+            emu.step().unwrap();
+            panel.sample(RESET | DC | (u64::from(emu.bus.pio[0].pad_out) & (CLK | MOSI)));
+        };
+        panel.sample(RESET | DC);
+        for _ in 0..skip {
+            tick(&mut panel, &mut emu);
+        }
+        assert!(panel.step_batch(&mut emu, 57).unwrap());
+        for _ in skip + 57..=8 * BYTE_CYCLES {
+            tick(&mut panel, &mut emu);
+        }
+        assert_eq!(
+            &panel.pixels[..4],
+            &[0x8237, 0xfe40, 0x55f9, 0x7023],
+            "offset {skip}"
+        );
+        assert_eq!(panel.error, None);
+    }
+}
+
 fn send(panel: &mut Panel, data: bool, bytes: &[u8]) {
     let pins = RESET | if data { DC } else { 0 };
     panel.sample(pins);
@@ -195,4 +258,23 @@ fn sampling_returns_to_one_cycle_for_the_entire_selected_transfer() {
         assert_eq!(p.quantum(64, false, false), 1);
     }
     assert_eq!(p.bits, 2);
+}
+
+#[test]
+fn a_preview_waits_for_a_complete_paint_or_an_idle_notice() {
+    let mut panel = Panel {
+        previous: RESET,
+        writes: 1,
+        ..Panel::default()
+    };
+    panel.observe_paint(0, 100, 0);
+    assert!(panel.painting(3_000_000));
+    panel.previous |= CS;
+    assert!(panel.painting(500));
+    assert!(!panel.painting(3_000_000));
+    panel.writes += 1;
+    panel.observe_paint(0, 4_000_000, 1);
+    assert!(panel.painting(4_000_001));
+    panel.observe_paint(1, 4_000_002, 2);
+    assert!(!panel.painting(4_000_002));
 }

@@ -46,62 +46,141 @@ pub fn picker(ui: &mut Ui, selection: &mut String, expanded: bool, map: Option<&
         .map(str::to_owned)
         .collect();
     let mut changed = false;
+    let id = ui.id().with("feature-filters");
+    let (mut search, mut active_only, mut manual) = ui
+        .data(|d| d.get_temp::<(String, bool, bool)>(id))
+        .unwrap_or_default();
+    let deps = cache::expand(map, &explicit);
+    let required = deps.as_ref().map_or(0, |all| {
+        all.iter().filter(|n| !explicit.contains(n)).count()
+    });
     let summary = if explicit.is_empty() {
         "Default firmware".to_owned()
     } else {
-        format!("{} selected · {}", explicit.len(), selection)
+        format!("{} selected · {required} required", explicit.len())
     };
-    egui::CollapsingHeader::new(format!("Cargo features   ·   {summary}"))
-        .id_salt("build_options")
-        .default_open(expanded)
-        .show(ui, |ui| {
-            if ui.button("Reset to defaults").clicked() {
-                explicit.clear();
+    let render = |ui: &mut Ui| {
+        let head = band(ui, 38.);
+        label(ui, head, "Cargo features", body(), INK);
+        label(ui, rest(head, 116.), &summary, small(), SUB);
+        if link(ui, tail(head, 136.), "Reset to defaults") {
+            explicit.clear();
+            search.clear();
+            active_only = false;
+            manual = false;
+            changed = true;
+            return;
+        }
+        let bar = band(ui, 34.);
+        let width = bar.width() - 248.;
+        if manual {
+            changed |= ui
+                .place(
+                    cell(bar, 0., bar.width() - 130.),
+                    editor::input(selection, bar.width() - 130.)
+                        .hint_text("Feature names, comma separated"),
+                )
+                .changed();
+        } else {
+            ui.scope(|ui| {
+                ui.visuals_mut().extreme_bg_color = tone(ui, FIELD);
+                super::input(ui, cell(bar, 0., width), &mut search, "Find a feature");
+            });
+            let mode = if active_only {
+                "Show all"
+            } else {
+                "Show active"
+            };
+            if button(ui, cell(bar, width + 8., 110.), mode, Icon::None).clicked() {
+                active_only = !active_only;
+            }
+        }
+        let toggle = if manual { "Show list" } else { "Edit as text" };
+        if button(ui, tail(bar, 122.), toggle, Icon::None).clicked() {
+            manual = !manual;
+        }
+        ui.add_space(10.);
+        if let Err(e) = &deps {
+            ui.colored_label(
+                tone(ui, AMBER),
+                format!("Unavailable features · {e}. Edit the selection or reset to defaults."),
+            );
+        }
+        if manual {
+            return;
+        }
+        let needle = search.trim().to_ascii_lowercase();
+        ui.spacing_mut().item_spacing.y = 0.;
+        let mut section = "";
+        for name in names {
+            let (group, help) = description(name);
+            let mut active = explicit.contains(name);
+            let required_by = map.iter().find(|(flag, list)| {
+                explicit.contains(flag) && list.contains(name) && *flag != name
+            });
+            let implied = !active && required_by.is_some();
+            active |= implied;
+            if (active_only && !active)
+                || ![name.as_str(), group, help]
+                    .iter()
+                    .any(|s| s.to_ascii_lowercase().contains(&needle))
+            {
+                continue;
+            }
+            if section != group {
+                section = group;
+                let r = band(ui, 34.);
+                fill(ui, r, SIDE);
+                label(ui, inset(r, 12.), group, strong(13.), INK);
+            }
+            let r = band(ui, 38.);
+            let split = (r.width() * 0.42).max(215.);
+            let mut check = child(ui, name, cell(r, 12., split - 20.));
+            if implied {
+                check.disable();
+            }
+            if check
+                .with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.checkbox(&mut active, egui::RichText::new(name).monospace())
+                })
+                .inner
+                .changed()
+            {
+                if active {
+                    explicit.push(name.clone());
+                } else {
+                    explicit.retain(|v| v != name);
+                }
                 changed = true;
             }
-            ui.label("Changes apply to new builds. Dependencies are selected automatically.");
-            let deps = cache::expand(map, &explicit).unwrap_or_default();
-            if explicit.iter().any(|flag| !map.contains_key(flag)) {
-                ui.colored_label(
-                    AMBER,
-                    "Selection contains unavailable features. Reset or change sources.",
-                );
-            }
-            let mut section = "";
-            for name in names {
-                let (group, help) = description(name);
-                if group != section {
-                    section = group;
-                    ui.add_space(6.);
-                    ui.strong(group);
-                }
-                let mut active = explicit.contains(name);
-                let implied = !active && deps.contains(name);
-                active |= implied;
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(
-                            !implied,
-                            egui::Checkbox::new(&mut active, egui::RichText::new(name).monospace()),
-                        )
-                        .changed()
-                    {
-                        if active {
-                            explicit.push(name.clone())
-                        } else {
-                            explicit.retain(|v| v != name)
-                        }
-                        changed = true;
-                    }
-                    ui.weak(if implied {
-                        "Required by another selection"
-                    } else {
-                        help
-                    });
-                });
-            }
-        });
-    if changed {
+            let text = if let Some((flag, _)) = required_by
+                && implied
+            {
+                format!("Required by {flag}")
+            } else {
+                help.to_owned()
+            };
+            let desc = rest(r, split);
+            label(ui, desc, &text, small(), SUB);
+            ui.interact(desc, ui.id().with(("help", name)), egui::Sense::hover())
+                .on_hover_text(text);
+            line(ui, r);
+        }
+        if section.is_empty() {
+            ui.weak("No matching features");
+        }
+        ui.add_space(8.);
+        ui.weak("Changes apply to new builds. Dependencies are selected automatically.");
+    };
+    if expanded {
+        ui.scope(render);
+    } else {
+        egui::CollapsingHeader::new("Cargo features")
+            .id_salt("build_options")
+            .show(ui, render);
+    }
+    ui.data_mut(|d| d.insert_temp(id, (search, active_only, manual)));
+    if changed && !manual {
         explicit.sort();
         *selection = explicit.join(",");
     }

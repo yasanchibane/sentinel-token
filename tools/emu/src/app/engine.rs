@@ -23,7 +23,7 @@ pub struct Engine {
 impl profile::Build {
     pub fn command(&self) -> Command {
         let mut cmd = Command::new(&self.executable);
-        cmd.arg("raw").env_remove("RSK_EMU_LOCAL_DISPLAY");
+        cmd.arg("raw").env_remove("RSK_EMU_LOCAL_USB");
         if let Some(serial) = &self.identity {
             cmd.args(["--serial", serial]);
         }
@@ -96,8 +96,8 @@ impl Engine {
         } else {
             let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
             cmd.args(["--usbip", &format!("127.0.0.1:{port}")]);
-            if b.display && !options.export_only && options.image.is_none() {
-                cmd.env("RSK_EMU_LOCAL_DISPLAY", "1");
+            if !options.export_only && options.image.is_none() {
+                cmd.env("RSK_EMU_LOCAL_USB", "1");
             }
             port
         };
@@ -268,7 +268,16 @@ impl Engine {
                     usb.ids() == (vid, pid),
                     "USB export identity mismatch ({vid:04x}:{pid:04x})"
                 );
-                sock.read_exact(&mut vec![0; 4 * usize::from(reply[323])])?;
+                let mut classes = vec![0; 4 * usize::from(reply[323])];
+                sock.read_exact(&mut classes)?;
+                if usb.interfaces.is_some() && usb.has("picoboot") {
+                    // USB/IP lists class, subclass, protocol and padding for each interface.
+                    const MSC_AND_PICOBOOT: [u8; 8] = [8, 6, 0x50, 0, 0xff, 0, 0, 0];
+                    ensure!(
+                        classes == MSC_AND_PICOBOOT,
+                        "missing MSC or PICOBOOT interface"
+                    );
+                }
                 return Ok(());
             }
             thread::sleep(Duration::from_millis(20));
@@ -286,6 +295,17 @@ impl Engine {
             .try_recv()
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
+    }
+    pub(super) fn boot_usb(&mut self, rom: bool, until: Instant) -> Result<String> {
+        self.send(if rom { "boot usb" } else { "boot flash" })?;
+        let line = self
+            .output
+            .recv_timeout(until.saturating_duration_since(Instant::now()))
+            .context("timeout: waiting for Picoem USB enumeration")?;
+        Ok(line
+            .strip_prefix("boot ")
+            .context("invalid Picoem boot response")?
+            .to_owned())
     }
     pub fn endpoint(&self, kind: &str, until: Instant) -> Result<u16> {
         let line = self

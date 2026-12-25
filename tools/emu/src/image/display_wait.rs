@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
-//! Bound the work spent interpreting polling loops on the bundled display board.
+//! Bound the work spent interpreting polling loops in the bundled firmware.
 
 use super::{Chip, Elf, Qmi, ROM_END, RUN_QUANTUM};
 
@@ -46,11 +46,11 @@ impl DisplayWait {
 }
 
 impl Chip {
-    pub fn step_display(&mut self, steps: u64, parked: bool) -> Result<(), String> {
+    pub fn step_bundled(&mut self, steps: u64, parked: bool) -> Result<(), String> {
         if !parked && !steps.is_multiple_of(SAMPLE_EVERY) {
             return self.advance(RUN_QUANTUM, true);
         }
-        if !self.panel.as_ref().is_some_and(|p| p.idle()) {
+        if self.panel.as_ref().is_some_and(|p| !p.idle()) {
             self.wait.in_delay = false;
             return self.advance(RUN_QUANTUM, true);
         }

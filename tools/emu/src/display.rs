@@ -51,14 +51,29 @@ const SPIN_PRESENT_MS: u64 = 100;
 /// shows it). `Ui` takes its panel by value, so the two ends share one buffer
 /// through this handle rather than one of them owning it.
 #[derive(Clone)]
-pub struct Panel(Rc<RefCell<SimulatorDisplay<Rgb565>>>);
+pub struct Panel(Rc<RefCell<SimulatorDisplay<Rgb565>>>, Rc<Cell<bool>>);
 
 impl Panel {
-    fn new() -> Self {
-        Self(Rc::new(RefCell::new(SimulatorDisplay::new(Size::new(
-            rsk_ui::PANEL_W as u32,
-            rsk_ui::PANEL_H as u32,
-        )))))
+    pub(crate) fn new() -> Self {
+        Self(
+            Rc::new(RefCell::new(SimulatorDisplay::new(Size::new(
+                rsk_ui::PANEL_W as u32,
+                rsk_ui::PANEL_H as u32,
+            )))),
+            Rc::new(Cell::new(true)),
+        )
+    }
+
+    pub(crate) fn pixels(&self) -> Vec<u16> {
+        let src = self.0.borrow();
+        let mut pixels =
+            Vec::with_capacity(usize::from(rsk_ui::PANEL_W) * usize::from(rsk_ui::PANEL_H));
+        for y in 0..i32::from(rsk_ui::PANEL_H) {
+            for x in 0..i32::from(rsk_ui::PANEL_W) {
+                pixels.push(src.get_pixel(EgPoint::new(x, y)).into_storage());
+            }
+        }
+        pixels
     }
 }
 
@@ -76,6 +91,7 @@ impl DrawTarget for Panel {
         &mut self,
         pixels: I,
     ) -> Result<(), Self::Error> {
+        self.1.set(true);
         self.0.borrow_mut().draw_iter(pixels)
     }
 
@@ -84,14 +100,17 @@ impl DrawTarget for Panel {
         area: &Rectangle,
         colors: I,
     ) -> Result<(), Self::Error> {
+        self.1.set(true);
         self.0.borrow_mut().fill_contiguous(area, colors)
     }
 
     fn fill_solid(&mut self, area: &Rectangle, color: Rgb565) -> Result<(), Self::Error> {
+        self.1.set(true);
         self.0.borrow_mut().fill_solid(area, color)
     }
 
     fn clear(&mut self, color: Rgb565) -> Result<(), Self::Error> {
+        self.1.set(true);
         self.0.borrow_mut().clear(color)
     }
 }
@@ -166,18 +185,7 @@ impl Presenter {
         let duty = self.duty.get();
         {
             if let Some(remote) = &mut self.remote {
-                remote.refresh(duty, || {
-                    let src = self.panel.0.borrow();
-                    let mut pixels = String::with_capacity(240 * 320 * 4);
-                    for y in 0..rsk_ui::PANEL_H as i32 {
-                        for x in 0..rsk_ui::PANEL_W as i32 {
-                            use std::fmt::Write;
-                            let value = src.get_pixel(EgPoint::new(x, y)).into_storage();
-                            let _ = write!(pixels, "{value:04x}");
-                        }
-                    }
-                    pixels
-                });
+                remote.refresh(duty, self.panel.1.take().then(|| self.panel.pixels()));
             }
         }
         #[cfg(feature = "raw-sdl")]

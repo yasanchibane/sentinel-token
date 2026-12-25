@@ -290,11 +290,9 @@ impl Chip {
     }
 
     pub fn panel_status(&mut self) -> Result<String, String> {
-        let panel = self
-            .panel
-            .as_ref()
-            .ok_or("panel model is disabled")?
-            .status();
+        let lcd = self.panel.as_ref().ok_or("panel model is disabled")?;
+        let painting = lcd.painting(self.now_ns());
+        let panel = lcd.status();
         let pwm = self.emu.bus.read32(BACKLIGHT_CSR, 0);
         let (duty, top) = self.backlight();
         let touch = self
@@ -304,7 +302,7 @@ impl Chip {
             .lock()
             .unwrap();
         Ok(format!(
-            "{panel} backlight={duty} pwm_enabled={} pwm_top={top} touch_reports={} touch_pending={} touch_normal={} touch_reset={}",
+            "{panel} painting={painting} backlight={duty} pwm_enabled={} pwm_top={top} touch_reports={} touch_pending={} touch_normal={} touch_reset={}",
             pwm & 1 != 0,
             touch.reports,
             touch.pending,
@@ -346,10 +344,11 @@ impl Chip {
             let reset_idle = (cycles <= RUN_QUANTUM && !self.emu.bus.pio[0].any_sm_enabled())
                 || (local_display && parked);
             let mut left = cycles;
+            if let Some(touch) = &self.touch {
+                touch.lock().unwrap().now_ns = self.emu_ns as u64;
+            }
             while left > 0 {
-                if let Some(touch) = &self.touch {
-                    touch.lock().unwrap().now_ns = self.emu_ns as u64;
-                }
+                let writes = panel.writes;
                 if !local_display || parked || !panel.step_batch(&mut self.emu, left)? {
                     self.emu.step_quantum = panel.quantum(left, parked, reset_idle);
                     self.emu.step().map_err(|e| e.to_string())?;
@@ -357,11 +356,14 @@ impl Chip {
                 left -= self.emu.step_quantum;
                 let pins = self.emu.gpio_read_all();
                 panel.sample(pins);
-                if let Some(touch) = &self.touch {
-                    touch.lock().unwrap().sample(pins);
-                }
                 self.emu_ns +=
                     f64::from(self.emu.step_quantum) * 1e9 / f64::from(self.emu.bus.sys_clk_hz());
+                if let Some(touch) = &self.touch {
+                    let mut touch = touch.lock().unwrap();
+                    touch.sample(pins);
+                    touch.now_ns = self.emu_ns as u64;
+                    panel.observe_paint(touch.reports, touch.now_ns, writes);
+                }
                 if let Some(error) = &panel.error {
                     return Err(format!("panel model: {error}"));
                 }
@@ -519,6 +521,17 @@ impl Chip {
 
     pub fn otp_rows(&self) -> Vec<u32> {
         self.otp.lock().unwrap().rows.clone()
+    }
+
+    // NSBOOT formats the four chip ID rows most significant word first.
+    pub fn rom_serial(&self) -> u64 {
+        let otp = self.otp.lock().unwrap();
+        otp.rows[super::otp::CHIPID0_ROW..][..4]
+            .iter()
+            .rev()
+            .fold(0, |id, &row| {
+                (id << 16) | u64::from(super::otp::ecc_decode(row).0)
+            })
     }
 
     /// The lines the models logged since the last call.

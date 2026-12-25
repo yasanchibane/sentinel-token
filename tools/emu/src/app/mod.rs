@@ -38,7 +38,7 @@ Usage: {usage}
 
 Device management
   create   clone   rename   delete   export   import   profile\n  gui   attach   start   serve   list   status   connect   disconnect   restart   stop
-  cycle   cancel-cycle   restore
+  bootsel   cycle   cancel-cycle   restore
 
 Input
   claim   yield   take-control   resume   prompt   touch   deny   button   panel   wake   press   approve
@@ -177,6 +177,8 @@ enum DeviceCmd {
     Disconnect(Action),
     /// Power cycle the key and reconnect it.
     Restart(Action),
+    /// Reboot a Picoem key into the RP2350 USB bootloader for picotool.
+    Bootsel(Action),
     /// Confirm the pending presence request.
     Touch(Action),
     /// Decline the current request.
@@ -372,6 +374,7 @@ impl DeviceCmd {
             Connect(v) => ("connect", v),
             Disconnect(v) => ("disconnect", v),
             Restart(v) => ("power-cycle", v),
+            Bootsel(v) => ("bootsel", v),
             Touch(v) => ("touch", v),
             Deny(v) => ("deny", v),
             Claim(v) => ("claim", v),
@@ -641,6 +644,7 @@ fn action(op: &str, mut a: Action) -> Result<Value> {
             | "connect"
             | "disconnect"
             | "power-cycle"
+            | "bootsel"
     ) {
         let status = ipc::request(&path, json!({"action":"status"}))?;
         if a.session.is_none() {

@@ -189,3 +189,25 @@ fn cst3530_reads_and_acks_a_four_byte_register_without_a_mode_write() {
         assert_eq!(bus.read(RAW_INTR_STAT, 4, ctx) & TX_ABORT, 0);
     }
 }
+
+#[test]
+fn short_tap_survives_until_one_acknowledged_report_only() {
+    for target in [CST328, CST3530] {
+        let mut t = Touch {
+            normal: true,
+            ..Default::default()
+        };
+        t.hold(12, 34, 500);
+        assert!(!t.contact.lift());
+        assert_eq!(t.report(target), Some((12, 34)));
+        assert_eq!(t.report(target), Some((12, 34)));
+        t.latched = None;
+        assert_eq!(t.report(target), None);
+        assert!(!t.pending);
+        t.latched = None;
+        t.hold(12, 34, 500);
+        assert!(!t.contact.lift());
+        t.now_ns = 501;
+        assert_eq!(t.report(target), None);
+    }
+}

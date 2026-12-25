@@ -57,10 +57,17 @@ struct Sample {
     status: Value,
     prompt: Value,
     rows: Vec<Value>,
-    frame: Option<Vec<u8>>,
+    frame: Option<(String, Vec<u8>)>,
     error: Option<String>,
 }
-fn observe(path: &Path, session: &Value, cursor: u64, display: bool) -> Result<Sample> {
+fn observe(
+    path: &Path,
+    session: &Value,
+    cursor: u64,
+    display: bool,
+    previous: Option<String>,
+    wait_for_paint: bool,
+) -> Result<Sample> {
     let s = ipc::request(path, json!({"action":"status"}))?;
     let owner = s["session"].as_str().context("missing session")?;
     let after = if session == owner { cursor } else { 0 };
@@ -87,8 +94,10 @@ fn observe(path: &Path, session: &Value, cursor: u64, display: bool) -> Result<S
         Value::Null
     };
     let frame = if display && enabled(&s, "frame") {
-        match read_screen(path, &s) {
-            Ok(pixels) => Some(pixels),
+        match preview_after_touch(wait_for_paint, || {
+            read_screen(path, &s, previous.as_deref())
+        }) {
+            Ok(frame) => frame,
             Err(e) => {
                 error = Some(e.to_string());
                 None
@@ -111,22 +120,55 @@ pub(super) fn enabled(s: &Value, op: &str) -> bool {
         .as_array()
         .is_some_and(|a| a.iter().any(|v| v == op))
 }
-fn read_screen(address: &Path, s: &Value) -> Result<Vec<u8>> {
+// A UI frame can take longer than the LCD transfer. During the first
+// repaint, retry just the preview on this worker without waiting for vsync.
+fn preview_after_touch(
+    wait: bool,
+    mut read: impl FnMut() -> Result<Option<(String, Vec<u8>)>>,
+) -> Result<Option<(String, Vec<u8>)>> {
+    let start = Instant::now();
+    loop {
+        let frame = read()?;
+        if !wait || frame.is_some() || start.elapsed() >= Duration::from_millis(16) {
+            return Ok(frame);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn read_screen(
+    address: &Path,
+    s: &Value,
+    previous: Option<&str>,
+) -> Result<Option<(String, Vec<u8>)>> {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     let mut frame = Value::Null;
-    let mut bytes = Vec::with_capacity(panel::SIZE);
+    let mut bytes = Vec::new();
     while bytes.len() < panel::SIZE {
         let offset = bytes.len();
         let reply = ipc::request(
             address,
-            json!({"action":"frame","preview":true,"session":s["session"],"attachment":s["attachment"],"offset":offset,"frame":frame}),
+            json!({"action":"frame","preview":true,"coherent":true,"if_frame":previous,"session":s["session"],"attachment":s["attachment"],"offset":offset,"frame":frame}),
         )?;
+        if offset == 0 && reply["painting"] == true {
+            return Ok(None);
+        }
         ensure!(
             reply["offset"] == offset
                 && reply["frame"].is_string()
                 && (offset == 0 || frame == reply["frame"]),
             "inconsistent panel frame"
         );
+        if reply["unchanged"] == true {
+            ensure!(
+                offset == 0 && previous == reply["frame"].as_str(),
+                "inconsistent cached frame"
+            );
+            return Ok(None);
+        }
+        if offset == 0 {
+            bytes.reserve_exact(panel::SIZE);
+        }
         frame = reply["frame"].clone();
         STANDARD.decode_vec(
             reply["data"].as_str().context("missing pixels")?,
@@ -137,23 +179,57 @@ fn read_screen(address: &Path, s: &Value) -> Result<Vec<u8>> {
             "invalid panel image"
         );
     }
-    Ok(bytes)
+    Ok(Some((
+        frame.as_str().context("missing frame id")?.into(),
+        bytes,
+    )))
 }
-fn image(bytes: &[u8]) -> egui::ColorImage {
-    let pixels = bytes
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|p| {
-            let v = u16::from_be_bytes(*p);
-            egui::Color32::from_rgb(
-                ((v >> 11) * 255 / 31) as u8,
-                (((v >> 5) & 63) * 255 / 63) as u8,
-                ((v & 31) * 255 / 31) as u8,
-            )
-        })
-        .collect();
-    egui::ColorImage::new([panel::WIDTH, panel::HEIGHT], pixels)
+pub(super) struct Contact {
+    pub start: Instant,
+    pulse: mpsc::SyncSender<Instant>,
+}
+
+impl Contact {
+    pub fn new() -> (Self, Receiver<Instant>) {
+        let (pulse, rx) = mpsc::sync_channel(1);
+        (
+            Self {
+                start: Instant::now(),
+                pulse,
+            },
+            rx,
+        )
+    }
+}
+
+// The onboarding and lock screens may poll just once per 100 ms.
+const CONTACT_MS: u64 = 180;
+
+// One worker orders down, extensions and lift. Closing the channel drops
+// the finger even if a redraw or an unrelated frame read takes longer.
+fn press(path: &Path, mut request: Value, rx: Receiver<Instant>) -> Result<Value> {
+    let result = ipc::request(path, request.clone())?;
+    if result["extendable"] != true {
+        return Ok(result);
+    }
+    let pressed = Instant::now();
+    request["extend"] = json!(true);
+    while let Ok(at) = rx.recv_timeout(Duration::from_millis(140)) {
+        if pressed.elapsed() >= Duration::from_secs(10) {
+            break;
+        }
+        if at.elapsed() > Duration::from_millis(70) {
+            // A synchronous firmware wait can block the panel pipe for several polls.
+            // Discard the old pulse and check for a fresh one before extending.
+            continue;
+        }
+        if ipc::request(path, request.clone())?["delivered"] != true {
+            return Ok(result);
+        }
+    }
+    request["lift"] = json!(true);
+    ipc::request(path, request)?;
+    Ok(result)
 }
 
 pub(super) struct Device {
@@ -165,8 +241,14 @@ pub(super) struct Device {
     pub message: String,
     pub fault: Option<String>,
     pub screen: Option<egui::TextureHandle>,
-    pixels: Vec<u8>,
-    pub contact: Option<(Instant, [u32; 2])>,
+    pub started: bool,
+    awaiting_paint: Option<Instant>,
+    frame_id: Option<String>,
+    panel_image: Option<std::sync::Arc<egui::ColorImage>>,
+    pub board: board::Board,
+    pub settings: bool,
+    pub contact: Option<Contact>,
+    renewed: Option<Instant>,
     pub confirm: Option<workspace::Destructive>,
     pub tests: tests_tab::Settings,
     pub activity: Option<&'static str>,
@@ -190,8 +272,14 @@ impl Device {
             message: String::new(),
             fault: None,
             screen: None,
-            pixels: vec![],
+            board: Default::default(),
+            settings: false,
+            started: false,
+            awaiting_paint: None,
+            frame_id: None,
+            panel_image: None,
             contact: None,
+            renewed: None,
             confirm: None,
             tests: Default::default(),
             activity: None,
@@ -218,6 +306,9 @@ impl Device {
             State::from_status(&self.status)
         }
     }
+    pub fn connecting(&self) -> bool {
+        !self.offline && self.status.is_null()
+    }
     pub fn active(&self) -> bool {
         !self.offline && self.status["process"] == true
     }
@@ -229,6 +320,8 @@ impl Device {
             && !self.busy()
             && (self.status["controller"].is_null()
                 || matches!(name, "take-control" | "resume" | "stop" | "panel" | "frame"))
+            && (!matches!(name, "button" | "press" | "touch" | "deny")
+                || self.board.accepts_input() && !self.settings)
             && enabled(&self.status, name)
             && !(name == "press" && self.status["touch_pending"] == true)
     }
@@ -239,22 +332,90 @@ impl Device {
         if !self.can(op) {
             return;
         }
+        if matches!(op, "touch" | "button") && ctx.style().animation_time > 0. {
+            self.board.pulse = Some(Instant::now());
+        }
+        self.issue(ctx, label, q);
+        self.contact = None;
+    }
+    fn issue(&mut self, ctx: &egui::Context, label: &'static str, q: Value) {
         let endpoint = self.path.clone();
         let request = command(&self.status, q);
         self.command = Some(Job::spawn(ctx, move || ipc::request(&endpoint, request)));
         self.message.clear();
         self.activity = Some(label);
-        self.contact = None;
+    }
+    pub fn touch(&mut self, ctx: &egui::Context, point: Option<[u32; 2]>) {
+        const RENEW: Duration = Duration::from_millis(32);
+        if let Some([x, y]) = point.filter(|_| self.can("press")) {
+            let (contact, rx) = Contact::new();
+            let path = self.path.clone();
+            let request = command(
+                &self.status,
+                json!({"action":"press","duration":CONTACT_MS,"x":x,"y":y,"control_epoch":self.status["control_epoch"]}),
+            );
+            self.command = Some(Job::spawn(ctx, move || press(&path, request, rx)));
+            self.message.clear();
+            self.awaiting_paint = Some(contact.start);
+            self.renewed = Some(contact.start);
+            self.next = contact.start;
+            ctx.request_repaint();
+            self.contact = Some(contact);
+        } else if let Some(contact) = &self.contact {
+            if contact.start.elapsed() >= Duration::from_secs(10)
+                || !self.active()
+                || self.settings
+                || !self.board.accepts_input()
+                || !self.status["controller"].is_null()
+                || !enabled(&self.status, "press")
+                || self.status["series"].is_object()
+            {
+                self.contact = None;
+                return;
+            }
+            if let Some(left) = self.renewed.and_then(|t| RENEW.checked_sub(t.elapsed())) {
+                wake_after(ctx, left);
+                return;
+            }
+            let now = Instant::now();
+            if let Err(mpsc::TrySendError::Disconnected(_)) = contact.pulse.try_send(now) {
+                self.contact = None;
+                return;
+            }
+            self.renewed = Some(now);
+        } else {
+            return;
+        }
+        wake_after(ctx, RENEW);
+    }
+    pub fn reobserve(&mut self) {
+        self.sample = None;
+        self.next = Instant::now();
+        self.refreshing = true;
+        self.prompt = Value::Null;
+        self.confirm = None;
+        self.clear_frame();
+    }
+    pub fn frame(&self) -> Option<&egui::ColorImage> {
+        self.panel_image.as_deref()
     }
     pub fn clear_frame(&mut self) {
+        self.board.changed();
+        self.awaiting_paint = None;
         self.screen = None;
-        self.pixels.clear();
+        self.frame_id = None;
+        self.panel_image = None;
         self.contact = None;
     }
     fn accept(&mut self, ctx: &egui::Context, sample: Sample) -> Result<()> {
         let s = sample.status;
         if s["session"] != self.status["session"] {
+            self.started = false;
             self.inspector = inspector::Inspector::live(&s);
+            let model = self.status.is_null().then_some(self.board.pico).flatten();
+            self.board = Default::default();
+            self.board.pico = model;
+            self.settings = false;
             self.confirm = None;
             self.message.clear();
             self.tests = Default::default();
@@ -262,7 +423,22 @@ impl Device {
             self.browse = None;
             self.clear_frame();
         }
-        if s["request"] != self.status["request"] || s["attachment"] != self.status["attachment"] {
+        // Recognition can lag the pixels by several controller polls. An
+        // unchanged preview still belongs to this display, even on a new prompt.
+        if s["request"] != self.status["request"] {
+            self.contact = None;
+            self.confirm = None;
+        }
+        if [
+            "attachment",
+            "controller",
+            "control_epoch",
+            "pause_id",
+            "bootloader",
+        ]
+        .iter()
+        .any(|&k| s[k] != self.status[k])
+        {
             self.clear_frame();
             self.confirm = None;
         }
@@ -275,12 +451,14 @@ impl Device {
         self.refreshing = false;
         self.fault = sample.error;
         self.inspector.append(&sample.rows)?;
-        if let Some(bytes) = sample.frame
-            && bytes != self.pixels
-        {
-            let frame = image(&bytes);
-            self.pixels = bytes;
-            let opts = egui::TextureOptions::NEAREST;
+        if let Some((id, bytes)) = sample.frame {
+            self.started = true;
+            self.awaiting_paint = None;
+            self.frame_id = Some(id);
+            let frame = std::sync::Arc::new(lcd::image(&bytes));
+            self.panel_image = Some(frame.clone());
+            self.board.changed();
+            let opts = egui::TextureOptions::LINEAR;
             if let Some(tex) = self.screen.as_mut() {
                 tex.set(frame, opts);
             } else {
@@ -306,6 +484,7 @@ impl Device {
             // A read begun before the action must never enable a second response.
             self.sample = None;
             self.refreshing = true;
+            self.contact = None;
             match result {
                 Err(e) => self.message = e.to_string(),
                 Ok(row) if row["process"] == false => {
@@ -342,26 +521,40 @@ impl Device {
         }
         // An input repaint consumes the previous timer even when no poll is due.
         if self.next > Instant::now() {
-            ctx.request_repaint_after(self.next.saturating_duration_since(Instant::now()));
+            wake_after(ctx, self.next.saturating_duration_since(Instant::now()));
             return;
         }
         let path = self.path.clone();
         let owner = self.status["session"].clone();
         let cursor = self.inspector.cursor();
         let frame = selected && self.tab == Tab::Workspace;
+        let awaiting = self
+            .awaiting_paint
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(100));
         let interval = if self.offline {
             1000
         } else if !selected {
             400
         } else if frame && self.status["panel"] == true {
-            50
+            if awaiting {
+                4
+            } else if self
+                .renewed
+                .is_some_and(|t| t.elapsed() < Duration::from_millis(340))
+            {
+                16
+            } else {
+                50
+            }
         } else {
             140
         };
         self.next = Instant::now() + Duration::from_millis(interval);
-        ctx.request_repaint_after(Duration::from_millis(interval));
+        wake_after(ctx, Duration::from_millis(interval));
+        let previous = self.frame_id.clone();
+        let wait_for_paint = awaiting && previous.is_some() && self.command.is_none();
         self.sample = Some(Job::spawn(ctx, move || {
-            observe(&path, &owner, cursor, frame)
+            observe(&path, &owner, cursor, frame, previous, wait_for_paint)
         }));
     }
 }

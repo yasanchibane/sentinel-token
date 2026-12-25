@@ -4,15 +4,29 @@
 use super::*;
 fn request_field(ui: &mut Ui, name: &str, value: &str) {
     if name.len() > 24 {
-        ui.label(egui::RichText::new(name).font(small()).color(SUB));
-        ui.add(egui::Label::new(egui::RichText::new(value.trim()).font(mono()).color(INK)).wrap());
+        ui.label(egui::RichText::new(name).font(small()).color(tone(ui, SUB)));
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(value.trim())
+                    .font(mono())
+                    .color(tone(ui, INK)),
+            )
+            .wrap(),
+        );
         ui.add_space(4.);
         return;
     }
     ui.horizontal_top(|ui| {
         let (area, _) = ui.allocate_exact_size(vec2(144., 20.), egui::Sense::hover());
         label(ui, area, name, small(), SUB);
-        ui.add(egui::Label::new(egui::RichText::new(value.trim()).font(mono()).color(INK)).wrap());
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(value.trim())
+                    .font(mono())
+                    .color(tone(ui, INK)),
+            )
+            .wrap(),
+        );
     });
 }
 fn request(ui: &mut Ui, v: &Value) {

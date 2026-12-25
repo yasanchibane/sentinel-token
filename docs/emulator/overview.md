@@ -19,10 +19,11 @@ Install the emulator and the USB/IP client for your OS.
 Already set up? [Start your first key](#your-first-virtual-key),
 [run an existing test](existing-tests.md) or [set up CI](ci.md).
 
-[![A registration request on alice waits for Deny or Confirm in the desktop workspace](../images/emulator/workspace.png)](../images/emulator/workspace.png)
+[![Two virtual keys waiting for input in Workbench](../images/emulator/workspace.png)](../images/emulator/workspace.png)
 
-Here a browser has asked `alice` to create a credential. **Confirm** simulates
-a touch. **Deny** lets you check how the site handles a refusal.
+Here the selected key, `button`, is waiting for a touch during sign-in.
+Choose **Press BOOT** to approve the request or **Deny** to test a
+refusal. The other key keeps waiting.
 
 ## What can you test?
 
@@ -91,9 +92,9 @@ exercise. Choose **one** way to start a temporary key.
 
 <a id="try-a-key-from-the-desktop"></a>**From the desktop**
 
-1. Run `rsk-emu` and click **Check USB client**.
-2. Click **New key**. Leave **Native** selected and the touchscreen,
-   automatic confirmation and **Keep in library** options off.
+1. Run `rsk-emu` and open **Settings → USB/IP → Open**.
+2. Click **New key**. Choose **RP2350-One** and **Native**. Leave automatic
+   confirmation and **Keep in library** off.
 3. Click **Start key** and wait for **Connected**.
 
 [Explore the desktop workspace](desktop/workspace.md) to see where

@@ -112,7 +112,7 @@ Run these Git commands in the RS-Key root on any host.
 
 ```sh
 git clone --no-checkout https://github.com/TheMaxMur/picoem.git target/picoem
-git -C target/picoem checkout --detach 26b2ceecf8ab6b407f02bf36934e00c48b1c45ea
+git -C target/picoem checkout --detach bf7a66e6ed2ae3bc04dd06aaa8acdb40505bf6ed
 ```
 
 Compare the calculated SHA-256 with the value in the sibling

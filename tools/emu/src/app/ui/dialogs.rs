@@ -93,9 +93,11 @@ impl Recording {
                 Err(e) => self.error = e.to_string(),
             }
         }
-        let modal = egui::Modal::new("open-report".into()).show(ctx, |ui| {
+        let modal = dialog(ctx, "open-report").show(ctx, |ui| {
             ui.set_width(490.);
-            ui.heading("Open recording");
+            if modal_title(ui, "Open recording") {
+                self.closed = true;
+            }
             ui.label("Choose a report directory, JSON file or ZIP archive.");
             ui.add_enabled_ui(self.load.is_none() && self.browse.is_none(), |ui| {
                 ui.add(
@@ -104,7 +106,7 @@ impl Recording {
                         .hint_text("Recording path"),
                 );
                 if !self.error.is_empty() {
-                    ui.colored_label(BAD, &self.error);
+                    ui.colored_label(tone(ui, BAD), &self.error);
                 }
                 ui.horizontal(|ui| {
                     for (name, kind) in [

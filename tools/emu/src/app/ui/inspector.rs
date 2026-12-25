@@ -2,6 +2,10 @@
 // Copyright (C) 2026 RS-Key contributors
 
 mod exchange;
+mod monitor;
+mod packet;
+mod stream;
+mod timeline;
 use super::*;
 use std::collections::VecDeque;
 
@@ -12,8 +16,11 @@ pub(super) struct Inspector {
     cursor: u64,
     lost: u64,
     rows: VecDeque<Value>,
+    transport: timeline::Transport,
+    applet: Option<String>,
     filter: String,
     spacing: i8,
+    dense: bool,
     device: String,
     selected: Option<usize>,
     saved: Option<Value>,
@@ -26,9 +33,22 @@ pub(super) struct Inspector {
 }
 
 impl Inspector {
+    pub fn density(&mut self, compact: bool) {
+        if compact != self.dense {
+            self.dense = compact;
+            self.reveal();
+        }
+    }
     pub fn from_report(path: &Path) -> Result<Self> {
         let mut data = report::load(path)?;
-        let rows = serde_json::from_value(data["events"].take())?;
+        let mut rows: VecDeque<Value> = serde_json::from_value(data["events"].take())?;
+        for row in &mut rows {
+            if let Some(fields) = row.as_object_mut() {
+                for name in requests::LIVE_FIELDS {
+                    fields.remove(*name);
+                }
+            }
+        }
         Ok(Self {
             device: data["build"]["device_id"]
                 .as_str()
@@ -108,6 +128,10 @@ impl Inspector {
             if self.rows.len() > HISTORY {
                 self.rows.pop_front();
                 self.lost += 1;
+                if self.selected == Some(0) && !self.follow {
+                    self.transport.evicted = true;
+                    self.pause();
+                }
                 self.selected = self.selected.and_then(|i| i.checked_sub(1));
             }
         }
@@ -125,7 +149,6 @@ impl Inspector {
             .iter()
             .enumerate()
             .filter_map(|(i, row)| {
-                let kind = category(row);
                 let found = needle.is_empty()
                     || self.session == needle
                     || self.device == needle
@@ -161,9 +184,13 @@ impl Inspector {
                     .iter()
                     .filter_map(|key| row.get(key))
                     .any(|v| v.to_string().to_ascii_lowercase().contains(&needle));
-                (found && self.category.is_none_or(|k| k == kind)).then_some(i)
+                (found && self.applet.as_ref().is_none_or(|app| row["applet"] == *app)).then_some(i)
             })
             .collect();
+        self.rebuild_timeline();
+        if self.transport.evicted && !self.follow {
+            return;
+        }
         if self.follow {
             self.selected = self.indices.last().copied();
             self.reveal = true;
@@ -176,15 +203,20 @@ impl Inspector {
         }
     }
     fn select(&mut self, index: usize) {
+        self.pause();
+        self.transport.evicted = false;
         self.selected = Some(index);
         self.follow = false;
     }
     fn latest(&mut self) {
+        self.pause();
+        self.transport.evicted = false;
         self.follow = !self.saved();
         self.selected = self.indices.last().copied();
         self.reveal = true;
     }
     fn controls(&mut self, ui: &mut Ui, r: Rect) {
+        self.filter();
         line(ui, r);
         let r = inset(row(r, 12., 32.), 16.);
         let w = (r.width() - 490.).clamp(150., 320.);
@@ -198,33 +230,31 @@ impl Inspector {
         {
             self.dirty = true;
         }
-        ui.place(cell(r, w + 8., 132.), |ui: &mut Ui| {
-            egui::ComboBox::from_id_salt("type")
-                .width(130.)
-                .selected_text(self.category.unwrap_or("All events"))
-                .show_ui(ui, |ui| {
+        dropdown(
+            ui,
+            cell(r, w + 8., 132.),
+            "type",
+            self.category.unwrap_or("All events"),
+            |ui| {
+                self.dirty |= ui
+                    .selectable_value(&mut self.category, None, "All events")
+                    .changed();
+                for &kind in &self.transport.categories {
                     self.dirty |= ui
-                        .selectable_value(&mut self.category, None, "All events")
+                        .selectable_value(&mut self.category, Some(kind), kind)
                         .changed();
-                    for kind in self
-                        .rows
-                        .iter()
-                        .map(category)
-                        .collect::<std::collections::BTreeSet<_>>()
-                    {
-                        self.dirty |= ui
-                            .selectable_value(&mut self.category, Some(kind), kind)
-                            .changed();
-                    }
-                })
-                .response
-        });
-        if (!self.filter.is_empty() || self.category.is_some())
-            && button(ui, cell(r, w + 148., 55.), "Clear", Icon::None).clicked()
-        {
+                }
+            },
+        );
+        if self.filtering() && button(ui, cell(r, w + 148., 55.), "Clear", Icon::None).clicked() {
             self.filter.clear();
             self.category = None;
+            self.applet = None;
             self.dirty = true;
+        }
+        if self.dirty {
+            self.pause();
+            self.transport.evicted = false;
         }
         self.filter();
         label(
@@ -324,6 +354,28 @@ impl Inspector {
             self.reveal = true;
         }
     }
+    fn rows_scroll(&mut self, ui: &Ui, id: impl std::hash::Hash, height: f32) -> egui::ScrollArea {
+        let id = ui.id().with(id);
+        let mut scroll = egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .id_salt(id);
+        let viewport = ui.available_height();
+        let size = id.with("viewport");
+        let resized = ui.data_mut(|d| {
+            let previous = d.get_temp::<f32>(size);
+            d.insert_temp(size, viewport);
+            previous != Some(viewport)
+        });
+        if (self.reveal || resized)
+            && let Some(n) = self
+                .selected
+                .and_then(|i| self.indices.binary_search(&i).ok())
+        {
+            scroll = scroll.vertical_scroll_offset(((n + 1) as f32 * height - viewport).max(0.));
+            self.reveal = false;
+        }
+        scroll
+    }
     fn table(&mut self, ui: &mut Ui, r: Rect, compact: bool) {
         let cols = row(r, 0., 32.);
         fill(ui, cols, SIDE);
@@ -345,23 +397,11 @@ impl Inspector {
         }
         let mut items = child(ui, "rows", below(r, 32.));
         let height = if compact {
-            32.
+            if self.dense { 27. } else { 34. }
         } else {
-            36. + 6. * f32::from(self.spacing)
+            (if self.dense { 30. } else { 36. }) + 6. * f32::from(self.spacing)
         };
-        let mut scroll = egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .id_salt(("timeline", compact));
-        if self.reveal
-            && let Some(i) = self
-                .selected
-                .and_then(|i| self.indices.binary_search(&i).ok())
-        {
-            scroll = scroll.vertical_scroll_offset(
-                ((i + 1) as f32 * height - items.available_height()).max(0.),
-            );
-            self.reveal = false;
-        }
+        let scroll = self.rows_scroll(&items, ("timeline", compact), height);
         scroll.show_rows(&mut items, height, self.indices.len(), |ui, range| {
             for n in range {
                 let i = self.indices[n];
@@ -370,7 +410,6 @@ impl Inspector {
                 let name = item["event"].as_str().unwrap_or("Unknown");
                 let res = click(ui, r, ("event", item["seq"].as_u64(), i), name);
                 selected(ui, r, &res, self.selected == Some(i));
-                line(ui, r);
                 event_row(ui, inset(r, 16.), Some(item));
                 let tip = format!("{name}    {} ms\n{}", item["ms"], context(item));
                 if res.on_hover_text(tip).clicked() {
@@ -390,7 +429,7 @@ impl Inspector {
         header(ui, h, &format!("{name}    {}", self.rows.len()));
         let open = compact && link(ui, tail(inset(h, 16.), 124.), "Inspect events");
         let mut body = below(r, 40.);
-        let gap: u64 = self.rows.iter().filter_map(|r| r["gap"].as_u64()).sum();
+        let gap = self.transport.missing;
         if self.lost > 0 || gap > 0 || compact && self.filtering() {
             let status = if self.lost > 0 || gap > 0 {
                 format!("{} older events evicted  ·  {gap} missing", self.lost)
@@ -404,26 +443,16 @@ impl Inspector {
         open
     }
     fn filtering(&self) -> bool {
-        !self.filter.is_empty() || self.category.is_some()
-    }
-    pub fn compact(&mut self, ui: &mut Ui, r: Rect) -> bool {
-        let h = if r.height() > 452. { 180. } else { 136. };
-        let mut open = self.stream(ui, row(r, 0., r.height() - h), true);
-        let lower = footer(r, h);
-        let head = row(lower, 0., 40.);
-        let Some(item) = self.selected.and_then(|i| self.rows.get(i)) else {
-            return open;
-        };
-        header(
-            ui,
-            head,
-            &format!("Selected event    #{}", number(&item["seq"])),
-        );
-        open |= link(ui, tail(inset(head, 16.), 134.), "Open inspector");
-        details(ui, below(lower, 40.), &self.rows, item, false);
-        open
+        !self.filter.is_empty() || self.category.is_some() || self.applet.is_some()
     }
     pub fn show(&mut self, ui: &mut Ui) {
+        self.layout(ui, self.saved());
+    }
+    pub fn review(&mut self, ui: &mut Ui) -> Option<Rect> {
+        let r = self.timeline(ui, ui.max_rect());
+        self.sequence(ui, r)
+    }
+    fn layout(&mut self, ui: &mut Ui, review: bool) {
         let mut r = ui.max_rect();
         if let Some(data) = &self.saved {
             let h = row(r, 0., 76.);
@@ -455,12 +484,24 @@ impl Inspector {
                 warning(
                     ui,
                     row(r, 0., 28.),
-                    "Partial history. Times cover retained events only.",
+                    &format!(
+                        "{}   ·   {} omitted events   ·   Times cover retained events only",
+                        if data["complete"] == true {
+                            "Truncated recording"
+                        } else {
+                            "Incomplete recording"
+                        },
+                        data["omitted"].as_u64().unwrap_or_default()
+                    ),
                 );
                 r = below(r, 28.);
             }
+            let stats = &data["stats"];
+            let count = |key: &str| stats[key].as_u64().unwrap_or_default();
+            let open = count("open_requests").saturating_add(count("open_exchanges"));
+            let unmatched = count("unmatched_ends").saturating_add(count("unmatched_responses"));
             let mut metrics = child(ui, "timing", inset(row(r, 0., 145.), 16.));
-            let out = metrics.collapsing("Device and timings", |ui| {
+            let out = metrics.collapsing(format!("Device and timings    ·    {open} open requests    ·    {unmatched} unmatched ends"), |ui| {
                 egui::ScrollArea::vertical()
                     .max_height(102.)
                     .id_salt("metrics")
@@ -469,6 +510,18 @@ impl Inspector {
                     });
             });
             r = below(r, if out.fully_open() { 145. } else { 30. });
+        }
+        if review {
+            r = self.timeline(ui, r);
+            if let Some(view) = self.sequence(ui, r) {
+                let display = self
+                    .saved
+                    .as_ref()
+                    .and_then(|s| s["build"]["board"].as_str())
+                    .is_some_and(|b| b != "default");
+                self.monitor(ui, view, display, false, None, true);
+            }
+            return;
         }
         self.controls(ui, row(r, 0., 56.));
         let body = below(r, 56.);
@@ -532,8 +585,10 @@ fn details(ui: &mut Ui, r: Rect, rows: &VecDeque<Value>, v: &Value, full: bool) 
             let pair = exchange::Pair::find(rows, v);
             let title =
                 request_title(pair.request.unwrap_or(v)).unwrap_or_else(|| number(&v["event"]));
-            let font = egui::FontId::monospace(if full { 16. } else { 14. });
-            ui.add(egui::Label::new(egui::RichText::new(title).font(font).color(INK)).wrap());
+            let font = strong(if full { 16. } else { 14. });
+            ui.add(
+                egui::Label::new(egui::RichText::new(title).font(font).color(tone(ui, INK))).wrap(),
+            );
             let category = category(v);
             let meta = band(ui, 26.);
             let sub = if exchange::is_usb(v) {
@@ -552,6 +607,9 @@ fn details(ui: &mut Ui, r: Rect, rows: &VecDeque<Value>, v: &Value, full: bool) 
             ui.separator();
             ui.add_space(8.);
             if exchange::is_usb(v) {
+                if full && packet::show(ui, v) {
+                    return;
+                }
                 pair.show(ui, v, rows);
                 ui.separator();
             }
@@ -575,11 +633,12 @@ fn category(v: &Value) -> &'static str {
     match v["event"].as_str().unwrap_or_default() {
         "usb-request" | "usb-response" if v["protocol"] == "OTP HID" => "OTP HID",
         "usb-request" | "usb-response" if v["protocol"] == "CCID" => "CCID",
-        "usb-request" | "usb-response" => "CTAPHID",
+        "usb-request" | "usb-response" if v["protocol"] == "CTAPHID" => "CTAPHID",
+        "usb-request" | "usb-response" => "USB",
         s if s.starts_with("cycle-") => "Test",
         s if s.starts_with("prompt") => "Presence",
-        "connected" | "disconnected" | "usb-attached" | "usb-detached" | "exported"
-        | "attached" | "detached" => "USB",
+        "usb-lost" | "listening" | "connected" | "disconnected" | "usb-attached"
+        | "usb-detached" | "exported" | "attached" | "detached" => "USB",
         "waiting" | "confirmed" | "cancelled" | "denied" | "timeout" | "button" | "input" => {
             "Presence"
         }
@@ -588,56 +647,34 @@ fn category(v: &Value) -> &'static str {
     }
 }
 fn tint(kind: &str) -> egui::Color32 {
-    if kind == "Presence" { AMBER } else { MUTED }
+    match kind {
+        "Presence" => AMBER,
+        "USB" => GOOD,
+        "CTAPHID" => BLUE,
+        "CCID" => VIOLET,
+        "OTP HID" => TEAL,
+        _ => MUTED,
+    }
 }
 fn event_row(ui: &Ui, r: Rect, v: Option<&Value>) {
-    let wide = r.width() >= 380.;
-    let time_x = if wide { 60. } else { 40. };
-    let event_x = time_x + if wide { 88. } else { 72. };
-    let seq = cell(r, 0., time_x - 3.);
-    let time = cell(r, time_x, event_x - time_x - 8.);
-    let event = cell(
-        r,
-        event_x,
-        r.width() - event_x - if wide { 83. } else { 0. },
-    );
+    let elapsed = (r.width() * 0.19).clamp(87., 130.);
+    let source = (r.width() * 0.16).clamp(72., 110.);
+    let a = cell(r, 0., elapsed - 6.);
+    let b = cell(r, elapsed, source - 4.);
+    let c = rest(r, elapsed + source);
     if let Some(v) = v {
+        label(ui, a, stream::elapsed(v), egui::FontId::monospace(12.), SUB);
         label(
             ui,
-            seq,
-            v["seq"]
-                .as_u64()
-                .map_or_else(|| "—".into(), |n| n.to_string()),
-            mono(),
-            MUTED,
+            b,
+            stream::source(v),
+            egui::FontId::proportional(12.),
+            SUB,
         );
-        right(ui, time, &number(&v["ms"]), SUB);
-        label(
-            ui,
-            event,
-            match v["event"].as_str() {
-                Some("usb-response") => format!(
-                    "← #{}  {}  {}",
-                    number(&v["request_seq"]),
-                    number(&v["status_code"]),
-                    number(&v["operation"])
-                ),
-                Some("usb-request") => format!("→ {}", request_title(v).unwrap_or_default()),
-                _ => number(&v["event"]),
-            },
-            mono(),
-            INK,
-        );
-        if wide {
-            let name = category(v);
-            right(ui, r, name, tint(name));
-        }
+        stream::summary(ui, c, v, small());
     } else {
-        label(ui, seq, "No.", small(), SUB);
-        right(ui, time, "Time (ms)", SUB);
-        label(ui, event, "Event", small(), SUB);
-        if wide {
-            right(ui, r, "Type", SUB);
+        for (area, title) in [(a, "Elapsed"), (b, "Source"), (c, "Event")] {
+            label(ui, area, title, small(), SUB);
         }
     }
 }

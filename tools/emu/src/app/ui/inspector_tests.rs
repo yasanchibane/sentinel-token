@@ -36,6 +36,7 @@ fn inspect_a_saved_session_without_an_owner() {
     assert!(inspector.saved());
     assert_eq!(inspector.rows.back().unwrap()["before"]["request"], "p");
     let ctx = egui::Context::default();
+    configure(&ctx);
     let _ = ctx.run(Default::default(), |ctx| {
         egui::CentralPanel::default().show(ctx, |ui| inspector.show(ui));
     });
@@ -84,6 +85,7 @@ fn live_request_keeps_the_decoded_fields_beside_masked_bytes_at_both_sizes() {
     view.category = Some("CTAPHID");
     for (width, height) in [(1024., 768.), (1440., 900.)] {
         let ctx = egui::Context::default();
+        configure(&ctx);
         let frame = ctx.run(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(
@@ -165,7 +167,9 @@ fn the_filtered_response_shows_both_sides_and_the_assembled_info() {
     view.filter = "clientPin".into();
     view.filter();
     assert_eq!(view.indices, [3]);
-    let frame = egui::Context::default().run(egui::RawInput::default(), |ctx| {
+    let ctx = egui::Context::default();
+    configure(&ctx);
+    let frame = ctx.run(egui::RawInput::default(), |ctx| {
         egui::CentralPanel::default().show(ctx, |ui| view.show(ui));
     });
     let text = frame
@@ -193,4 +197,28 @@ fn the_filtered_response_shows_both_sides_and_the_assembled_info() {
     view.dirty = true;
     view.filter();
     assert_eq!(view.indices, [0, 1, 3]);
+}
+
+#[test]
+fn shrinking_the_event_list_keeps_the_selected_row_visible() {
+    let mut view = Inspector::live(&json!({"session":"a"}));
+    for n in 1..=16 {
+        view.append(&[json!({"session":"a","seq":n,"ms":n,"event":"connected"})])
+            .unwrap();
+    }
+    view.filter();
+    let ctx = egui::Context::default();
+    configure(&ctx);
+    for height in [340., 195.] {
+        let output = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                view.table(
+                    ui,
+                    Rect::from_min_size(egui::Pos2::ZERO, vec2(520., height)),
+                    true,
+                );
+            });
+        });
+        assert!(output.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="00:00.016" && t.pos.y < height && s.clip_rect.contains(t.pos))),"latest row clipped at height {height}");
+    }
 }

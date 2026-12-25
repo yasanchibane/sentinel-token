@@ -182,6 +182,19 @@ fn the_attempt_and_control_state_survive_a_backend_failure() {
 }
 
 #[test]
+fn recording_distinguishes_rom_entry_from_a_firmware_restart() {
+    let steps = guide::plan(&json!({"events":[
+        {"event":"bootsel"}, {"event":"listening"}, {"event":"bootloader-reboot"},
+        {"event":"listening"}, {"event":"bootsel"}, {"event":"power-cycle"}
+    ]}))
+    .unwrap();
+    assert_eq!(steps.len(), 4);
+    assert_eq!(steps[0]["event"], "bootsel");
+    assert_eq!(steps[1]["event"], "bootloader-reboot");
+    assert_eq!(template("bootsel", Language::Cli), Some("rsk-emu bootsel"));
+}
+
+#[test]
 fn usb_latency_separates_human_waits_and_incomplete_exchanges() {
     let stats = summary(&[
         json!({"event":"usb-request","seq":1}),

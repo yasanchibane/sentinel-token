@@ -43,25 +43,25 @@ fn compare(key: &str, a: Option<&Value>, b: Option<&Value>, out: &mut Vec<Change
 }
 pub(super) fn changes(ui: &mut Ui, v: &Value) {
     if v["before"].is_null() {
-        ui.colored_label(MUTED, "No previous state recorded.");
+        ui.colored_label(tone(ui, MUTED), "No previous state recorded.");
         return;
     }
     let mut changes = vec![];
     compare("", v.get("before"), v.get("after"), &mut changes);
     if changes.is_empty() {
-        ui.colored_label(MUTED, "No state changes.");
+        ui.colored_label(tone(ui, MUTED), "No state changes.");
     }
     for change in changes {
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new(change.path).monospace());
             ui.colored_label(
-                BAD,
+                tone(ui, BAD),
                 egui::RichText::new(format!("− {}", short(&change.old))).monospace(),
             )
             .on_hover_text(&change.old);
-            ui.colored_label(MUTED, "→");
+            ui.colored_label(tone(ui, MUTED), "→");
             ui.colored_label(
-                GOOD,
+                tone(ui, GOOD),
                 egui::RichText::new(format!("+ {}", short(&change.new))).monospace(),
             )
             .on_hover_text(&change.new);
@@ -98,7 +98,7 @@ fn mark(v: &Value, other: Option<&Value>, lines: &mut Vec<bool>) {
     }
 }
 fn side(ui: &mut Ui, name: &str, v: &Value, other: &Value, before: bool) {
-    ui.colored_label(SUB, name);
+    ui.colored_label(tone(ui, SUB), name);
     ui.add_space(8.);
     let mut lines = vec![];
     mark(v, Some(other), &mut lines);

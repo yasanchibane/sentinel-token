@@ -5,7 +5,9 @@
 //! shared with the firmware, so the templates follow its glyph metrics.
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 use rsk_ui::font::{self, Role};
-use rsk_ui::theme::{APPROVE, BG, KEY_BG, MUTED, ON_ACTION, SURFACE, TEXT, TINT_BLUE};
+use rsk_ui::theme::{
+    APPROVE, BG, KEY_BG, MUTED, ON_ACTION, SURFACE, TEXT, TINT_BLUE, Theme, color,
+};
 use sha2::{Digest, Sha256};
 use std::convert::Infallible;
 
@@ -32,7 +34,7 @@ const CENTER: Point = Point::new(120, 160);
 fn template(text: &str, role: Role, fg: Rgb565, bg: Rgb565) -> Template {
     let mut stamp = Template::default();
     let _ = font::centered(&mut stamp, text, CENTER, role, fg, bg);
-    stamp.0.retain(|(_, c)| *c != bg.into_storage());
+    stamp.0.retain(|(_, c)| *c != color(bg).into_storage());
     stamp
 }
 type Pad = [(u32, u32); 10];
@@ -104,14 +106,67 @@ impl Frame {
         }
         Some(keys)
     }
+    pub(super) fn theme(&self) -> Theme {
+        // The panel corner lies outside the status bar and all prompt controls.
+        Theme::from_light(self.0.first() == Some(&Theme::Light.color(BG).into_storage()))
+    }
+
     pub fn label(&self, text: &str) -> bool {
-        if text == "Device PIN set" {
-            self.find(text, Role::Body, TEXT, SURFACE, 0, 320)
-        } else {
-            self.find(text, Role::Body, MUTED, BG, 290, 320)
+        self.theme().with(|| {
+            if text == "Device PIN set" {
+                self.find(text, Role::Body, TEXT, SURFACE, 0, 320)
+            } else {
+                self.find(text, Role::Body, MUTED, BG, 290, 320)
+            }
+        })
+    }
+    // The fill advances through the antialiased glyphs. Each ink pixel must
+    // match the firmware on one of the two backgrounds at this exact position.
+    fn approval(&self) -> bool {
+        type Ink = std::sync::OnceLock<Vec<(usize, u16, u16)>>;
+        static DARK: Ink = Ink::new();
+        static LIGHT: Ink = Ink::new();
+        let ink = match Theme::current() {
+            Theme::Dark => &DARK,
+            Theme::Light => &LIGHT,
         }
+        .get_or_init(|| {
+            let r = rsk_ui::ALLOW_RECT;
+            let at = Point::new(i32::from(r.x + r.w / 2), i32::from(r.y + r.h / 2));
+            let draw = |bg| {
+                let mut stamp = Template::default();
+                let _ = font::centered(
+                    &mut stamp,
+                    "Hold to approve",
+                    at,
+                    Role::BodyStrong,
+                    ON_ACTION,
+                    bg,
+                );
+                stamp.0
+            };
+            let wash = rsk_ui::theme::HOLD_ON_BLUE;
+            draw(APPROVE)
+                .into_iter()
+                .zip(draw(wash))
+                .filter(|((p, a), (q, b))| {
+                    p == q
+                        && *a != color(APPROVE).into_storage()
+                        && *b != color(wash).into_storage()
+                })
+                .map(|((p, a), (_, b))| ((p.y * 240 + p.x) as usize, a, b))
+                .collect()
+        });
+        !ink.is_empty()
+            && ink
+                .iter()
+                .all(|&(i, a, b)| self.0.get(i).is_some_and(|&v| v == a || v == b))
     }
     pub fn describe(&self) -> Option<Screen> {
+        self.theme().with(|| self.recognize())
+    }
+
+    fn recognize(&self) -> Option<Screen> {
         let heading = |text, start, end| self.find(text, Role::Heading, TEXT, BG, start, end);
         let (kind, purpose, pad, region) =
             if self.find("Unlock menus", Role::Strong, APPROVE, TINT_BLUE, 245, 305) {
@@ -122,14 +177,7 @@ impl Frame {
                 ("confirmation", "save", None, 35..220)
             } else if self.find("Allow", Role::Strong, ON_ACTION, APPROVE, 245, 305) {
                 ("confirmation", "allow", None, 35..240)
-            } else if self.find(
-                "Hold to approve",
-                Role::BodyStrong,
-                ON_ACTION,
-                APPROVE,
-                245,
-                305,
-            ) {
+            } else if self.approval() {
                 ("confirmation", "hold", None, 35..220)
             } else {
                 let (_, scope) = [

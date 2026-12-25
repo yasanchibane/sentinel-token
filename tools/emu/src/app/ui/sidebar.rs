@@ -65,38 +65,73 @@ fn item(
     ui: &mut Ui,
     name: &str,
     details: &Value,
+    pico: bool,
     state: (&str, egui::Color32),
     active: bool,
     id: &str,
 ) -> bool {
-    let r = band(ui, 54.);
+    let r = inset(band(ui, 65.), 10.).shrink2(vec2(0., 1.));
     let res = click(ui, r, id, name);
-    selected(ui, r, &res, active);
-    let sym =
-        if details["panel"] == true || details["board"].as_str().is_some_and(|b| b != "default") {
-            Icon::Display
-        } else {
-            Icon::Key
-        };
+    if active || res.hovered() {
+        ui.painter()
+            .rect_filled(r, 8, tone(ui, if active { PICK } else { RAISED }));
+    }
+    if res.has_focus() {
+        outline(ui, r, BLUE);
+    }
+    let sym = if board::display_model(details)
+        || details["board"].as_str().is_some_and(|b| b != "default")
+    {
+        Icon::Display
+    } else if pico {
+        Icon::Usb
+    } else {
+        Icon::Board
+    };
     icon(
         ui,
-        r.left_center() + vec2(26., 0.),
+        r.left_center() + vec2(20., 0.),
         sym,
-        if details["waiting"] == true {
-            AMBER
-        } else {
-            SUB
-        },
+        if active { BLUE } else { SUB },
     );
-    let info = rest(r, 48.);
-    label(ui, row(info, 7., 20.), name, body(), INK);
-    let (label, color) = state;
+    let info = cell(r, 41., r.width() - 63.);
+    label(
+        ui,
+        row(info, 11., 21.),
+        name,
+        strong(14.),
+        if active { BLUE } else { INK },
+    );
+    let (caption_text, color) = state;
+    ui.painter()
+        .circle_filled(r.right_center() - vec2(15., 0.), 3.5, tone(ui, color));
     let caption = if details["backend"].is_string() {
-        format!("{label}  ·  {}", backend(details))
+        format!("{caption_text}  ·  {}", backend(details))
     } else {
-        label.to_owned()
+        caption_text.to_owned()
     };
-    badge(ui, row(info, 27., 20.), color, &caption);
+    let status = row(info, 33., 20.);
+    if details["backend"].is_string() {
+        icon(
+            ui,
+            status.left_center() + vec2(7., 0.),
+            shell::engine(details),
+            SUB,
+        );
+        label(
+            ui,
+            rest(status, 19.),
+            if status.width() < 138. {
+                caption_text.to_owned()
+            } else {
+                format!("{} · {caption_text}", backend(details))
+            },
+            egui::FontId::proportional(12.),
+            SUB,
+        );
+    } else {
+        badge(ui, status, color, caption_text);
+    }
     res.on_hover_text(format!("{name}\n{id}\n{caption}"))
         .clicked()
 }
@@ -105,22 +140,72 @@ impl Desktop {
     pub(super) fn selected_id(&self) -> Option<&str> {
         match &self.page {
             Page::Key(p) => self.devices.get(p)?.status["device_id"].as_str(),
-            Page::Library => self.library.selected_device(),
+            Page::Library | Page::Focus => self.library.selected_device(),
             _ => None,
         }
     }
 
     pub(super) fn update_saved(&mut self, rows: Value) {
         if let Some(id) = self.resume.take()
-            && matches!(self.page, Page::New)
+            && matches!(self.page, Page::Focus)
             && rows
                 .as_array()
                 .is_some_and(|items| items.iter().any(|r| r["id"] == id))
         {
             self.library.focus(id);
-            self.page = Page::Library;
         }
         self.saved = rows;
+    }
+
+    pub(super) fn running(&self) -> Option<&Device> {
+        self.last
+            .as_ref()
+            .and_then(|path| self.devices.get(path))
+            .filter(|d| d.active())
+            .or_else(|| self.library.selected_device().and_then(|id| self.live(id)))
+            .or_else(|| self.devices.values().find(|d| d.active()))
+    }
+
+    // Discovery and the first status replies arrive on separate frames. Give
+    // the remembered key a chance to answer before picking another key.
+    pub(super) fn sync_running(&mut self) -> bool {
+        let focus = matches!(self.page, Page::Focus);
+        match &self.page {
+            Page::Focus => {
+                if self.startup.is_some_and(|until| Instant::now() < until) {
+                    let pending = self.devices.values().any(|d| d.present && d.connecting());
+                    let preferred = self.library.selected_device();
+                    if self.saved.is_null() && self.scan_error.is_empty()
+                        || pending && self.running().is_none()
+                        || pending && preferred.is_some_and(|id| self.live(id).is_none())
+                    {
+                        return false;
+                    }
+                }
+                self.startup = None;
+            }
+            Page::Key(p) => {
+                if self
+                    .devices
+                    .get(p)
+                    .is_some_and(|d| d.active() || d.connecting())
+                {
+                    return false;
+                }
+            }
+            Page::Library | Page::New | Page::Report => return false,
+        }
+        if let Some(key) = self.running() {
+            self.select(key.path.clone());
+            if focus {
+                self.prefs.view = View::Focus;
+            }
+            true
+        } else {
+            self.last = None;
+            self.page = Page::Focus;
+            !focus
+        }
     }
 
     fn live(&self, id: &str) -> Option<&Device> {
@@ -132,13 +217,23 @@ impl Desktop {
     pub(super) fn key_list(&mut self, ui: &mut Ui) {
         let saved = self.saved.as_array().map(Vec::as_slice).unwrap_or_default();
         let mut chosen = None;
-        heading(ui, "Saved keys", saved.len());
+        if !saved.is_empty() {
+            heading(ui, "Saved keys", saved.len());
+        }
         for v in saved {
             let Some(id) = v["id"].as_str() else { continue };
             let live = self.live(id);
             let name = v["name"].as_str().unwrap_or_default();
             let state = live.map_or_else(|| idle(v), |d| d.state().caption());
-            if item(ui, name, v, state, self.selected_id() == Some(id), id) {
+            if item(
+                ui,
+                name,
+                live.map_or(v, |d| &d.status),
+                live.and_then(|d| d.board.pico).unwrap_or(self.prefs.pico),
+                state,
+                self.selected_id() == Some(id),
+                id,
+            ) {
                 chosen = Some(match live {
                     Some(d) => Selection::Live(d.path.clone()),
                     None => Selection::Saved(id.to_owned()),
@@ -149,12 +244,15 @@ impl Desktop {
             (d.present || self.current(&d.path))
                 && !saved.iter().any(|v| v["id"] == d.status["device_id"])
         });
-        heading(ui, "Temporary keys", other.clone().count());
+        if !saved.is_empty() && other.clone().next().is_some() {
+            heading(ui, "Temporary keys", other.clone().count());
+        }
         for d in other {
             if item(
                 ui,
                 d.name(),
                 &d.status,
+                d.board.pico.unwrap_or(self.prefs.pico),
                 d.state().caption(),
                 self.current(&d.path),
                 &d.path.to_string_lossy(),

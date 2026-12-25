@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
-//! The chip thread: power, emulated time held to the wall clock, and the host
+//! The chip thread: power, emulated time, and the host
 //! that owns the bus — the socket bridge behind `tests/emu.py`'s ports, or a
 //! USB/IP client — one at a time, as one key moves between two computers.
 
@@ -25,6 +25,7 @@ use super::otp;
 use super::sockets::{self, CcidReply, Report, Request, UsbipInfo, UsbipPort};
 use super::transport::Trace;
 use super::trng::next_boot_seed;
+use crate::commands::Finger;
 use crate::usbip::{BUSID, ESHUTDOWN, Ret, Urb, UsbDeviceInfo};
 
 /// The longest step a parked chip takes: an interrupt raised inside one is taken
@@ -244,8 +245,23 @@ struct CcidFlight {
     quiet_since: Option<u64>,
 }
 
+enum Pacing {
+    Startup,
+    Live { since: Instant, base_ns: u64 },
+}
+
+impl Pacing {
+    fn live(base_ns: u64) -> Self {
+        Self::Live {
+            since: Instant::now(),
+            base_ns,
+        }
+    }
+}
+
 struct Board {
-    local_display: bool,
+    local_usb: bool,
+    bundled_display: bool,
     timing: bool,
     #[cfg(feature = "raw-sdl")]
     view: Option<super::window::View>,
@@ -260,7 +276,7 @@ struct Board {
     tx: Sender<Request>,
     chip: Chip,
     hc: Hc,
-    origin: Instant,
+    pacing: Pacing,
     owner: Owner,
     bootsel: bool,
     device: Option<Device>,
@@ -277,6 +293,8 @@ struct Board {
     timed_button: bool,
     usbip_info: Option<Arc<Mutex<UsbipInfo>>>,
     boot_mode: BootMode,
+    managed_usb: bool,
+    boot_reply: bool,
     announced: bool,
     last_whereabouts: Instant,
     /// CCID and OTP waits share the touch indicator but have no FIDO keepalive.
@@ -317,16 +335,18 @@ impl Board {
         let read = |p: &PathBuf| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
         let image = read(&opts.image)?;
         let elf = Arc::new(Elf::parse(&image)?);
-        // Only the managed, local USB client can take over an unconfigured
-        // bus. The display timing shortcuts also depend on this exact ELF.
-        let local_display = opts.display
+        let managed_usb = std::env::var_os("RSK_EMU_OWNED").is_some()
+            && matches!(opts.usb, Some(crate::UsbExport::Ip(_)))
+            && (opts.touch || opts.panel_socket.as_deref() == Some(std::path::Path::new("-")));
+        // Polling loops and PIO batching depend on these exact firmware images.
+        let bundled = managed_usb
             && opts.clock == Clock::Usb
             && opts.rom.is_none()
-            && matches!(opts.usb, Some(crate::UsbExport::Ip(_)))
             && opts.fido_port == 0
             && opts.ccid_port == 0
-            && std::env::var_os("RSK_EMU_LOCAL_DISPLAY").is_some()
-            && image == crate::app::profile::SCREEN;
+            && image == crate::app::profile::bundled_image(opts.display);
+        // Only the local USB client can take over an unconfigured bus.
+        let local_usb = bundled && std::env::var_os("RSK_EMU_LOCAL_USB").is_some();
         let rom = match &opts.rom {
             Some(p) => read(p)?,
             None if !crate::app::profile::ROM.is_empty() => crate::app::profile::ROM.to_vec(),
@@ -388,12 +408,14 @@ impl Board {
             let chip = tx.clone();
             std::thread::spawn(move || sockets::listen_ccid(l, chip));
         }
-        if opts.touch {
+        if managed_usb {
+            sockets::read_owner(tx.clone(), opts.display);
+        } else if opts.touch {
             let ms = TOUCH_NS / 1_000_000;
             eprintln!("emu: each line on the terminal holds BOOTSEL down for {ms} ms");
             sockets::read_touches(tx.clone());
         }
-        if let Some(path) = &opts.panel_socket {
+        if !managed_usb && let Some(path) = &opts.panel_socket {
             let chip = tx.clone();
             crate::surface::listen(path, move |command, reply| {
                 chip.send(Request::Inspect { command, reply }).is_ok()
@@ -436,7 +458,8 @@ impl Board {
         }
         let hc = Hc::new(chip.usb.clone());
         Ok(Self {
-            local_display,
+            local_usb,
+            bundled_display: bundled && opts.display,
             touch_led: if opts.touch && !opts.display {
                 elf.symbol(&["firmware", "led", "LED_STATUS"])
                     .filter(|s| {
@@ -461,7 +484,11 @@ impl Board {
             tx,
             chip,
             hc,
-            origin: Instant::now(),
+            pacing: if bundled {
+                Pacing::Startup
+            } else {
+                Pacing::live(0)
+            },
             owner: Owner::Sockets,
             bootsel: false,
             device: None,
@@ -479,6 +506,8 @@ impl Board {
             timed_button: false,
             usbip_info: None,
             boot_mode: BootMode::Image,
+            managed_usb,
+            boot_reply: false,
             announced: false,
             last_whereabouts: Instant::now(),
             touch_asked: false,
@@ -553,7 +582,7 @@ impl Board {
         self.configure = Configure::Idle;
         self.press_until = None;
         self.timed_button = false;
-        self.origin = Instant::now();
+        self.pacing = Pacing::live(0);
         Ok(())
     }
 
@@ -564,8 +593,28 @@ impl Board {
         }
     }
 
+    fn start_live_clock(&mut self) {
+        if matches!(self.pacing, Pacing::Startup) {
+            self.pacing = Pacing::live(self.chip.now_ns());
+        }
+    }
+
     fn wall_ns(&self) -> u64 {
-        u64::try_from(self.origin.elapsed().as_nanos()).unwrap_or(u64::MAX)
+        match self.pacing {
+            Pacing::Startup => self.chip.now_ns(),
+            Pacing::Live { since, base_ns } => base_ns
+                .saturating_add(u64::try_from(since.elapsed().as_nanos()).unwrap_or(u64::MAX)),
+        }
+    }
+
+    fn ahead_ns(&mut self) -> u64 {
+        // A display may ask for input before USB enumeration.
+        if matches!(self.pacing, Pacing::Startup)
+            && self.chip.panel.as_ref().is_some_and(|p| p.enabled)
+        {
+            self.start_live_clock();
+        }
+        self.chip.now_ns().saturating_sub(self.wall_ns())
     }
 
     fn live_panel(&self) -> bool {
@@ -584,8 +633,8 @@ impl Board {
         }
     }
 
-    /// Run this power-up until it ends. Emulated time never runs ahead of the
-    /// wall clock, so every timeout the image keeps means what it means on a desk.
+    /// Run firmware initialization on the chip clock. Once the device is live,
+    /// pace it from that instant so the host never waits for boot time twice.
     fn serve(&mut self) -> Result<End, String> {
         let mut dead = false;
         let mut next = self.next_event();
@@ -598,6 +647,7 @@ impl Board {
                 return Ok(End::Quit);
             }
             if let Some(address) = self.touch_led
+                && matches!(self.boot_mode, BootMode::Image)
                 && matches!(self.owner, Owner::Usbip { .. })
             {
                 self.indicate(!dead && self.chip.touch_indicator(address));
@@ -619,7 +669,7 @@ impl Board {
             }
             let now = self.chip.now_ns();
             let ahead = if parked || steps.is_multiple_of(CHECK_EVERY) {
-                now.saturating_sub(self.wall_ns())
+                self.ahead_ns()
             } else {
                 0
             };
@@ -667,8 +717,10 @@ impl Board {
                 let ns = next.saturating_sub(now).clamp(1, PARKED_STEP_NS);
                 self.chip
                     .step(u32::try_from(self.chip.cycles_in(ns)).unwrap_or(u32::MAX))?;
-            } else if self.local_display && matches!(self.boot_mode, BootMode::Image) {
-                self.chip.step_display(steps, parked)?;
+            } else if (self.bundled_display || matches!(self.pacing, Pacing::Startup))
+                && matches!(self.boot_mode, BootMode::Image)
+            {
+                self.chip.step_bundled(steps, parked)?;
             } else {
                 self.chip.step(RUN_QUANTUM)?;
             }
@@ -758,8 +810,13 @@ impl Board {
     }
 
     fn stopped(&mut self, stop: Stop) -> Flow {
+        self.start_live_clock();
         match stop {
             Stop::Reboot { bootsel } => {
+                if self.managed_usb && !bootsel && matches!(self.boot_mode, BootMode::UsbBootloader)
+                {
+                    println!(r#"{{"rom_exit":true}}"#);
+                }
                 let into = if bootsel { " into BOOTSEL" } else { "" };
                 eprintln!("emu: the image rebooted{into}");
                 Flow::End(End::Warm { bootsel })
@@ -795,6 +852,22 @@ impl Board {
             self.cut_at = Some(self.chip.cycles().saturating_add(after));
         }
         match r {
+            Request::Boot { bootsel } => {
+                if !self.managed_usb || !matches!(self.owner, Owner::Sockets) {
+                    println!("boot busy");
+                    return None;
+                }
+                // A fresh display can need onboarding before it enumerates.
+                self.boot_reply = bootsel || !self.opts.display;
+                if !self.boot_reply {
+                    println!("boot pending");
+                }
+                return Some(if bootsel {
+                    End::Warm { bootsel }
+                } else {
+                    End::PowerCycle
+                });
+            }
             Request::Inspect {
                 command: Command::UsbControl(setup),
                 reply,
@@ -849,6 +922,7 @@ impl Board {
                 return Some(End::PowerCycle);
             }
             Request::Touch(line) => {
+                self.start_live_clock();
                 if crate::button::enabled()
                     && let Some(ms) = line
                         .strip_prefix("button pulse ")
@@ -880,6 +954,7 @@ impl Board {
                 self.press_until = Some(self.chip.now_ns() + TOUCH_NS);
             }
             Request::UsbipAttach { rets } => {
+                self.start_live_clock();
                 let urbs = HashMap::new();
                 let inspection =
                     std::env::var_os("RSK_EMU_INSPECT_USB").map(|_| Default::default());
@@ -920,6 +995,12 @@ impl Board {
                     crate::presence::announce(false);
                 }
                 self.owner = Owner::Sockets;
+                // picotool can release USB before the ROM's reboot timer fires.
+                // Leave the ROM running until the next import or explicit reset.
+                if self.managed_usb && !dead && matches!(self.boot_mode, BootMode::UsbBootloader) {
+                    self.hc.fail_all();
+                    return None;
+                }
                 return Some(self.boot_mode.handover());
             }
         }
@@ -929,19 +1010,38 @@ impl Board {
     fn inspect(&mut self, command: Command, dead: bool) -> Result<String, String> {
         match command {
             Command::PanelWake(down) => {
+                self.start_live_clock();
                 if self.chip.panel.is_none() {
                     return Err("panel model is disabled".into());
                 }
                 self.chip.press_wake(down);
                 Ok(format!("wake_pressed={down}"))
             }
-            Command::PanelTouch { x, y, hold_ms } => {
+            Command::PanelTouch { x, y, finger } => {
+                self.start_live_clock();
                 let touch = self.chip.touch.as_ref().ok_or("touch model is disabled")?;
                 let mut touch = touch.lock().unwrap();
                 if touch.pad.is_some() {
                     return Err("scripted pad owns the touch input".into());
                 }
-                touch.hold(x, y, self.chip.now_ns() + hold_ms * 1_000_000);
+                let now = self.chip.now_ns();
+                if !matches!(finger, Finger::Press(_))
+                    && (touch.contact == crate::surface::Contact::Lifting
+                        || !touch.pending
+                        || touch.point != Some((x, y))
+                        || now >= touch.until_ns)
+                {
+                    return Ok("expired=touch".into());
+                }
+                match finger {
+                    Finger::Press(ms) => touch.hold(x, y, now + ms * 1_000_000),
+                    Finger::Extend(ms) => touch.until_ns = now + ms * 1_000_000,
+                    Finger::Lift => {
+                        if touch.contact.lift() {
+                            touch.until_ns = now;
+                        }
+                    }
+                }
                 Ok("held=touch".into())
             }
             Command::PanelRelease => {
@@ -1393,10 +1493,7 @@ impl Board {
         let Some(&iface) = hid.get(i) else {
             // Only probe descriptors on the first boot. Let the real host
             // issue SET_CONFIGURATION after its own bus reset.
-            if self.local_display
-                && self.power_ups == 1
-                && matches!(self.boot_mode, BootMode::Image)
-            {
+            if self.local_usb && self.power_ups == 1 && matches!(self.boot_mode, BootMode::Image) {
                 self.device = Some(dev);
                 self.publish();
                 return Configure::AwaitingHost;
@@ -1429,6 +1526,7 @@ impl Board {
             return;
         };
         if !self.announced {
+            self.start_live_clock();
             self.announced = true;
             let what = format!(
                 "{:04x}:{:04x} bcdDevice {:04x}, {} interfaces",
@@ -1457,6 +1555,17 @@ impl Board {
                 info: shared,
             };
             export.serve(port);
+        }
+        if self.managed_usb {
+            let mode = match self.boot_mode {
+                BootMode::Image => "firmware".to_owned(),
+                BootMode::UsbBootloader => format!("{:016X}", self.chip.rom_serial()),
+            };
+            if std::mem::take(&mut self.boot_reply) {
+                println!("boot {mode}");
+            } else {
+                println!(r#"{{"image_usb":"{mode}"}}"#);
+            }
         }
         self.answer_replugs();
     }

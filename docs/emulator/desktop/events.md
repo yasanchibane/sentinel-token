@@ -8,11 +8,33 @@ check what the key sent back. One sign-in can produce several
 `GetAssertion` calls. The last successful reply you saw might belong
 to an earlier check.
 
+In **Timeline**, select a marker or a row for a read-only view.
+**Reconstructed** redraws the selected screen with the firmware renderer.
+It can show onboarding, recognized tabs and confirmation prompts. A
+confirmation shows **Details hidden** in place of private text. The fill
+level of a hold is available only on the live screen.
+
+**Event view** summarizes the selected event when the recording cannot
+identify a screen. A press alone does not say where you tapped. These
+labels also apply during [playback](../recordings.md). **Live display**
+shows the current LCD.
+
+Use **CTAPHID log** (**CTAPHID** in a narrow pane), **CCID** or
+**OTP HID** to step through one protocol. The other lanes stay in
+view. Select an event on another lane to return to the full log.
+The applet menu lists applications seen in this session. A filter
+can hide one side of an exchange. **Clear** restores the whole stream.
+The inspector keeps a selection per key. A live session retains the
+last 512 events. If the selection leaves that window, choose a row
+or click **Navigate → Latest**. Use **Return to live** to answer a request.
+
+[![Live Timeline showing USB/IP, CTAPHID, CCID, OTP HID, input and session activity](../../images/emulator/timeline.png)](../../images/emulator/timeline.png)
+
 ## Follow a refusal and a retry
 
 Register a passkey on the [local site](../first-key.md) with a
-Native button key and manual confirmation. Open **Events** for that
-key. Start a sign-in and leave the prompt open.
+Native button key and manual confirmation. In **Workbench**, expand
+the inspector to open **Events**. Start a sign-in and leave the prompt open.
 
 1. Choose **CTAPHID** in **All events** and search for `GetAssertion`.
    Look for the request just before the key started waiting. If the
@@ -22,13 +44,14 @@ key. Start a sign-in and leave the prompt open.
    beside the outgoing arrow and search for that number with a `#`.
    The screenshots follow **#51**. Use the number from your session.
 3. Choose **Deny**. Keep the filter in place until the reply appears.
-   Then start a fresh sign-in and **Confirm** it. Clear the old filter
+   Then start a fresh sign-in and choose **Press BOOT**. Clear the old filter
    to find the new request.
 
 [![Denied request 51 and successful retry 66, each linked to its own USB response and the outcome at the site](../../images/emulator/event-outcomes.svg)](../../images/emulator/event-outcomes.svg)
 
-The captures below come from one run of the local test site with a
-Python FIDO client. Browsers can send different preliminary requests.
+The captures below show an earlier desktop version during one run
+with a Python FIDO client. **Confirm** in those captures is now
+**Press BOOT**. Browsers can send different preliminary requests.
 Read down each column. The dashed arrows point back to the original
 request. The diagram skips unrelated events.
 

@@ -29,6 +29,7 @@ fn public_workflows_parse_without_starting_a_device() {
         "touch --request id --control key.sock",
         "connect one",
         "disconnect one",
+        "bootsel one",
         "stop one",
         "snapshot create one login",
         "export login --snapshot --output login.rsk",
