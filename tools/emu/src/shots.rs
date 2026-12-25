@@ -135,23 +135,36 @@ fn shoot(dir: &Path) -> std::io::Result<Vec<String>> {
         );
     });
 
-    save("display-settings", &|p| {
-        let _ = rsk_ui::render(
-            p,
-            &Screen::Settings(SettingsView {
-                page: SettingsPage::Root,
-                brightness: rsk_ui::BRIGHTNESS_LEVELS,
-                timeout_secs: 15,
-                sleep_secs: 30,
-                version: crate::bcd::BCD_DEVICE,
-                chipid: 0,
-                device_pin_set: true,
-                fido_pin_set: false,
-                backup_sealed: false,
-                scramble_pin: false,
-            }),
-        );
-    });
+    for (name, page, theme) in [
+        (
+            "display-settings",
+            SettingsPage::Root,
+            rsk_ui::theme::Theme::Dark,
+        ),
+        (
+            "display-theme",
+            SettingsPage::Display,
+            rsk_ui::theme::Theme::Light,
+        ),
+    ] {
+        let view = SettingsView {
+            page,
+            brightness: rsk_ui::BRIGHTNESS_LEVELS,
+            timeout_secs: 15,
+            sleep_secs: 30,
+            version: crate::bcd::BCD_DEVICE,
+            chipid: 0,
+            device_pin_set: true,
+            fido_pin_set: false,
+            backup_sealed: false,
+            scramble_pin: false,
+        };
+        theme.with(|| {
+            save(name, &|p| {
+                let _ = rsk_ui::render(p, &Screen::Settings(view));
+            })
+        });
+    }
 
     // The ceremony the whole guide is about: a trusted title the device owns, and
     // the relying party verbatim underneath it.

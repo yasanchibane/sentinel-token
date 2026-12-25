@@ -106,7 +106,10 @@ fn detail_card<D: DrawTarget<Color = Rgb565>>(
                 EgPoint::new(X as i32 + 10, row_top),
                 EgPoint::new((X + W) as i32 - 10, row_top),
             )
-            .into_styled(PrimitiveStyle::with_stroke(theme::DIVIDER, 1))
+            .into_styled(PrimitiveStyle::with_stroke(
+                crate::theme::color(theme::DIVIDER),
+                1,
+            ))
             .draw(t)?;
         }
         let cy = row_top + RH / 2;
@@ -181,7 +184,7 @@ pub fn render_apps<D>(t: &mut D, v: &AppsView) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     apps_body(t, v)?;
     render_nav(t, NavTab::Apps)
@@ -247,7 +250,7 @@ pub fn render_openpgp<D>(t: &mut D, v: &OpenpgpView) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, "OpenPGP", theme::ACCENT, true)?;
     const NAMES: [&str; 3] = ["Signature", "Encryption", "Authentication"];
@@ -329,7 +332,7 @@ pub fn render_openpgp_key<D>(t: &mut D, v: &PgpKeyView) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     let (title, purpose) = match v.slot {
         0 => ("Sign key", "Signs data and commits"),
@@ -414,7 +417,7 @@ pub fn render_piv<D>(t: &mut D, v: &PivView) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, "PIV", theme::ACCENT, true)?;
     const NAMES: [&str; 4] = ["Authentication", "Signature", "Key Management", "Card Auth"];
@@ -484,7 +487,7 @@ pub fn render_piv_slot<D>(t: &mut D, v: &PivSlotView) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     let mut tb = [0u8; 12];
     let (title, purpose): (&str, &str) = match v.slot {
@@ -557,7 +560,7 @@ pub fn render_oath<D>(t: &mut D, rows: &[OathRow], page: u16, total: u16) -> Res
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, "OATH", theme::ACCENT, true)?;
     oath_body(t, rows, page, total)?;
@@ -642,7 +645,7 @@ pub fn render_oath_cred<D>(t: &mut D, v: &OathDetailView) -> Result<(), D::Error
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide_label(t, &v.name, theme::ACCENT, true)?;
     let purpose = if v.hotp {
@@ -703,7 +706,7 @@ pub fn render_openpgp_cardholder<D>(t: &mut D, v: &CardholderView) -> Result<(),
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, "Card holder", theme::ACCENT, true)?;
     text_left(
@@ -770,7 +773,7 @@ pub fn render_piv_extra<D>(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, "Retired & F9", theme::ACCENT, true)?;
     piv_extra_body(t, rows, page, total)
@@ -863,7 +866,7 @@ pub fn render_piv_keygen_pick<D>(t: &mut D, slot: u8) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, "New key", theme::ACCENT, true)?;
     let mut tb = [0u8; 12];
@@ -953,7 +956,7 @@ pub fn render_piv_keygen_rsa_pick<D>(t: &mut D, slot: u8) -> Result<(), D::Error
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, "RSA size", theme::ACCENT, true)?;
     let mut tb = [0u8; 12];
@@ -1018,7 +1021,7 @@ pub fn render_piv_pin_menu<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, "PIV PIN", theme::ACCENT, true)?;
     components::list::group_card(t, PIV_KEYGEN_PICK_TOP, PIV_PIN_MENU_ROWS)?;
@@ -1091,7 +1094,7 @@ pub fn render_piv_protect_confirm<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::ACCENT)?;
     text(
         t,
@@ -1134,7 +1137,7 @@ where
     // A full-screen confirm modal like the delete / factory / seal holds: chrome-less (no
     // status bar), so the top-left PK_BACK_RECT cancel chevron stands alone — drawing the
     // status bar here put "RS-Key" behind that chevron (PK_BACK_RECT starts at y=6).
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::ACCENT)?;
     text(t, "Generate key?", EgPoint::new(MIDX, 92), Role::Strong, FG)?;
     let mut tb = [0u8; 12];
@@ -1167,7 +1170,7 @@ pub fn render_piv_keygen_working<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     render_status_arc(t, StatusKind::Processing, STATUS_ARC_START)?;
     text(
         t,

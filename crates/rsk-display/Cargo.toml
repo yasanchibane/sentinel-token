@@ -50,6 +50,8 @@ embassy-time = { workspace = true }
 rsk-secret = { workspace = true }
 
 [dev-dependencies]
+# Keep panel settings local to each host test's renderer.
+rsk-ui = { workspace = true, features = ["std"] }
 # The tests drive the flow's real deadlines, debounces and busy-waits, so the
 # host build needs a time driver: `std` is the one that supplies it (the same
 # feature `tools/emu` turns on). NOT `mock-driver` — its clock only moves when a

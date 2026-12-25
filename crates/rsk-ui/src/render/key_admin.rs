@@ -12,7 +12,7 @@ pub fn render_key_menu<D: DrawTarget<Color = Rgb565>>(
     title: &str,
     rows: &[(&str, &str)],
 ) -> Result<(), D::Error> {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, title, theme::ACCENT, true)?;
     components::list::group_card(t, PK_LIST_TOP, rows.len() as u16)?;
@@ -38,7 +38,7 @@ pub fn render_key_note<D: DrawTarget<Color = Rgb565>>(
     title: &str,
     lines: &[&str],
 ) -> Result<(), D::Error> {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::ACCENT)?;
     text(t, title, EgPoint::new(MIDX, 78), Role::Strong, FG)?;
     for (i, line) in lines.iter().enumerate() {
@@ -71,7 +71,7 @@ pub fn render_key_bytes<D: DrawTarget<Color = Rgb565>>(
     page: u16,
     pages: u16,
 ) -> Result<(), D::Error> {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, title, theme::ACCENT, true)?;
     for (i, chunk) in data.chunks(10).take(9).enumerate() {

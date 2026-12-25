@@ -12,6 +12,9 @@ fn flash_rows_match_the_public_theme_colors() {
         crate::theme::SURFACE,
         crate::theme::KEY_BG,
         crate::theme::NAV_BG,
+        theme::Theme::Light.color(theme::PANEL_BG),
+        theme::Theme::Light.color(theme::SURFACE),
+        theme::Theme::Light.color(theme::KEY_BG),
     ] {
         let row = row(color.into_storage()).unwrap();
         let expected = color.into_storage().to_be_bytes();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
-//! Dark RS-Key palette shared with the landing page, demo and desktop emulator.
+//! RS-Key display palettes. Resolve roles before blending glyph and shape edges.
 //! Solid tints keep antialiased edges matched to the RGB565 panel.
 
 use embedded_graphics::pixelcolor::Rgb565;
@@ -17,6 +17,9 @@ const fn rgb(r: u8, g: u8, b: u8) -> Rgb565 {
 pub(super) const PANEL_RGB: [u8; 3] = [0x18, 0x18, 0x18];
 pub(super) const SURFACE_RGB: [u8; 3] = [0x20, 0x21, 0x21];
 pub(super) const KEY_RGB: [u8; 3] = [0x28, 0x29, 0x29];
+pub(super) const LIGHT_PANEL_RGB: [u8; 3] = [240, 248, 255];
+pub(super) const LIGHT_SURFACE_RGB: [u8; 3] = [255, 255, 255];
+pub(super) const LIGHT_KEY_RGB: [u8; 3] = [232, 239, 248];
 
 const fn surface([r, g, b]: [u8; 3]) -> Rgb565 {
     rgb(r, g, b)
@@ -77,3 +80,94 @@ pub const HAIRLINE: Rgb565 = DIVIDER;
 #[cfg(test)]
 #[path = "theme_tests.rs"]
 mod tests;
+
+/// The display task is the sole painter on a board. Hosts also draw independent
+/// reference frames on other threads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+}
+
+#[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
+std::thread_local! {
+    static CURRENT: core::cell::Cell<Theme> = const { core::cell::Cell::new(Theme::Dark) };
+}
+#[cfg(not(any(test, all(feature = "std", not(target_os = "none")))))]
+static LIGHT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+impl Theme {
+    pub fn from_light(light: bool) -> Self {
+        if light { Self::Light } else { Self::Dark }
+    }
+
+    pub fn current() -> Self {
+        #[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
+        {
+            CURRENT.get()
+        }
+        #[cfg(not(any(test, all(feature = "std", not(target_os = "none")))))]
+        {
+            Self::from_light(LIGHT.load(core::sync::atomic::Ordering::Relaxed))
+        }
+    }
+
+    pub fn apply(self) {
+        #[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
+        CURRENT.set(self);
+        #[cfg(not(any(test, all(feature = "std", not(target_os = "none")))))]
+        LIGHT.store(self == Self::Light, core::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Draw a host reference without changing the next frame on this thread.
+    #[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
+    pub fn with<R>(self, draw: impl FnOnce() -> R) -> R {
+        struct Restore(Theme);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                self.0.apply();
+            }
+        }
+        let _restore = Restore(CURRENT.replace(self));
+        draw()
+    }
+
+    pub fn color(self, role: Rgb565) -> Rgb565 {
+        if self == Self::Dark {
+            return role;
+        }
+        match role {
+            BG => surface(LIGHT_PANEL_RGB),
+            SURFACE | ON_ACTION => surface(LIGHT_SURFACE_RGB),
+            KEY_BG => surface(LIGHT_KEY_RGB),
+            CHIP => rgb(220, 232, 244),
+            BORDER_CARD => rgb(200, 213, 230),
+            DIVIDER => rgb(219, 228, 239),
+            TEXT => rgb(15, 34, 57),
+            TEXT_2 => rgb(42, 62, 85),
+            MUTED | GREY => rgb(66, 87, 111),
+            FAINT | CAPTION => rgb(82, 102, 126),
+            ACCENT => rgb(5, 97, 197),
+            ACCENT_TEXT => rgb(10, 78, 159),
+            TINT_BLUE => rgb(228, 241, 255),
+            BADGE_BLUE => rgb(201, 225, 251),
+            BORDER_FIELD => rgb(126, 171, 224),
+            HOLD_ON_BLUE => rgb(3, 59, 135),
+            DANGER => rgb(182, 38, 51),
+            DANGER_BG => rgb(255, 235, 236),
+            DANGER_BORDER => rgb(226, 146, 156),
+            HOLD_ON_RED => rgb(116, 22, 38),
+            WARN => rgb(135, 77, 9),
+            WARN_BG => rgb(255, 244, 218),
+            WARN_BORDER => rgb(224, 185, 115),
+            SUCCESS => rgb(11, 112, 78),
+            SUCCESS_BG => rgb(221, 246, 235),
+            _ => role,
+        }
+    }
+}
+
+pub fn color(role: Rgb565) -> Rgb565 {
+    Theme::current().color(role)
+}

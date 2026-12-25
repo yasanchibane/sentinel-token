@@ -1264,7 +1264,7 @@ pub struct DamageFrame<'a, P: FrameTarget> {
 impl<'a, P: FrameTarget> DamageFrame<'a, P> {
     pub fn new(panel: &'a mut P) -> Self {
         let scene = Scene {
-            background: crate::theme::PANEL_BG,
+            background: crate::theme::color(crate::theme::PANEL_BG),
             ..Scene::default()
         };
         Self { panel, scene }

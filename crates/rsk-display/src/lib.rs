@@ -301,13 +301,17 @@ fn level_duty(level: u8) -> u16 {
 struct BandCoverage<'a> {
     coverage: &'a mut [u8],
     band: Rectangle,
+    ramp: [Rgb565; rsk_ui::aa::COVERAGE_MAX as usize + 1],
 }
 
 impl<'a> BandCoverage<'a> {
     fn new(coverage: &'a mut [u8], band: rsk_ui::Rect) -> Self {
         coverage.fill(0);
+        let fg = rsk_ui::theme::color(rsk_ui::theme::TEXT);
+        let bg = rsk_ui::theme::color(rsk_ui::theme::PANEL_BG);
         Self {
             coverage,
+            ramp: core::array::from_fn(|i| rsk_ui::aa::blend_coverage(fg, bg, i as u8)),
             band: Rectangle::new(
                 EgPoint::new(band.x as i32, band.y as i32),
                 Size::new(band.w as u32, band.h as u32),
@@ -318,13 +322,11 @@ impl<'a> BandCoverage<'a> {
     /// The coverage that produced `color` on the TEXT/PANEL_BG ramp. Anything off the
     /// ramp is ink, which is the 1-bit mask's rule this replaced: refusing it instead
     /// would give a frame the only way it has to come back empty.
-    fn encode(color: Rgb565) -> u8 {
-        (0..=rsk_ui::aa::COVERAGE_MAX)
-            .find(|&coverage| {
-                rsk_ui::aa::blend_coverage(rsk_ui::theme::TEXT, rsk_ui::theme::PANEL_BG, coverage)
-                    == color
-            })
-            .unwrap_or(rsk_ui::aa::COVERAGE_MAX)
+    fn encode(&self, color: Rgb565) -> u8 {
+        self.ramp
+            .iter()
+            .position(|&shade| shade == color)
+            .map_or(rsk_ui::aa::COVERAGE_MAX, |i| i as u8)
     }
 
     fn set(&mut self, index: usize, value: u8) {
@@ -358,7 +360,7 @@ impl DrawTarget for BandCoverage<'_> {
             let y = p.y - self.band.top_left.y;
             if x >= 0 && y >= 0 && x < w && (y as u32) < self.band.size.height {
                 let idx = y as usize * w as usize + x as usize;
-                self.set(idx, Self::encode(c));
+                self.set(idx, self.encode(c));
             }
         }
         Ok(())
@@ -554,8 +556,6 @@ where
         info: DeviceInfo,
         cells: Parked<'a, S, R>,
     ) -> Self {
-        let _ = rsk_ui::render(&mut rsk_ui::scene::Frame::new(&mut panel), &Screen::Splash);
-
         // Restore the persisted display settings before lighting the panel, so it
         // comes up at the saved brightness (no full-bright flash then dim) and the
         // saved sleep timeout. Absent (fresh device) keeps the live defaults.
@@ -566,6 +566,8 @@ where
                 dcfg.apply_block(&buf[..n.min(buf.len())]);
             }
         }
+        rsk_ui::theme::Theme::from_light(dcfg.light_theme).apply();
+        let _ = rsk_ui::render(&mut rsk_ui::scene::Frame::new(&mut panel), &Screen::Splash);
         SLEEP_TIMEOUT_MS.store(dcfg.sleep_secs as u32 * 1000, Ordering::Relaxed);
         let brightness = dcfg.brightness.clamp(1, BRIGHTNESS_LEVELS);
 
@@ -675,25 +677,20 @@ where
             marquee_coverage,
             ..
         } = self;
-        {
+        let ramp = {
             let mut target = BandCoverage::new(marquee_coverage, band);
             assert!(
                 rsk_ui::render_pin_title(&mut target, title, off).is_ok(),
                 "marquee composition failed"
             );
-        }
+            target.ramp
+        };
         let area = Rectangle::new(
             EgPoint::new(band.x as i32, band.y as i32),
             Size::new(band.w as u32, band.h as u32),
         );
         let n = band.w as usize * band.h as usize;
-        let colors = (0..n).map(|i| {
-            rsk_ui::aa::blend_coverage(
-                rsk_ui::theme::TEXT,
-                rsk_ui::theme::PANEL_BG,
-                packed_coverage(marquee_coverage, i),
-            )
-        });
+        let colors = (0..n).map(|i| ramp[usize::from(packed_coverage(marquee_coverage, i))]);
         assert!(
             panel.fill_contiguous(&area, colors).is_ok(),
             "direct display presentation failed"

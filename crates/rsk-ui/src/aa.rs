@@ -184,7 +184,8 @@ const fn status_arc_coverages() -> [u8; STATUS_ARC_PHASES * STATUS_ARC_PIXELS] {
                 }
                 sy += 1;
             }
-            out[phase * STATUS_ARC_PIXELS + index] = (min_coverage(ring) << 4) | min_coverage(arc);
+            out[phase * STATUS_ARC_PIXELS + index] =
+                (sample_coverage(ring) << 4) | sample_coverage(arc);
             index += 1;
         }
         phase += 1;
@@ -194,12 +195,11 @@ const fn status_arc_coverages() -> [u8; STATUS_ARC_PHASES * STATUS_ARC_PIXELS] {
 
 static STATUS_ARC_COVERAGES: [u8; STATUS_ARC_PHASES * STATUS_ARC_PIXELS] = status_arc_coverages();
 
-const fn min_coverage(value: u8) -> u8 {
-    if value > COVERAGE_MAX {
-        COVERAGE_MAX
-    } else {
-        value
-    }
+// A 4 × 4 mask has 17 coverage levels. Reserve solid ink for a completely
+// covered pixel when quantizing the fringe to the four-bit blend ramp.
+const fn sample_coverage(value: u8) -> u8 {
+    const TOTAL: u16 = (SAMPLES * SAMPLES) as u16;
+    ((value as u16 * COVERAGE_MAX as u16 + TOTAL / 2) / TOTAL) as u8
 }
 
 fn fixed_circle_coverage(diameter: u32, x: usize, y: usize) -> Option<u8> {
@@ -577,6 +577,7 @@ pub fn filled_circle<D: DrawTarget<Color = Rgb565>>(
     let d = diameter as i32;
     let cx = (top_left.x * 2 + d) * SAMPLE_SCALE / 2;
     let cy = (top_left.y * 2 + d) * SAMPLE_SCALE / 2;
+    let [fill, bg] = [fill, bg].map(crate::theme::color);
     let radius = d * SAMPLE_SCALE / 2;
     let area = Rectangle::new(top_left, Size::new(diameter, diameter));
     t.fill_contiguous(
@@ -589,7 +590,7 @@ pub fn filled_circle<D: DrawTarget<Color = Rgb565>>(
                     (py - top_left.y) as usize,
                 )
                 .unwrap_or_else(|| circle_coverage(px, py, cx, cy, radius));
-                blend_coverage(fill, bg, coverage)
+                blend_coverage(fill, bg, sample_coverage(coverage))
             })
         }),
     )
@@ -610,6 +611,7 @@ pub fn circle<D: DrawTarget<Color = Rgb565>>(
     let d = diameter as i32;
     let cx = (top_left.x * 2 + d) * SAMPLE_SCALE / 2;
     let cy = (top_left.y * 2 + d) * SAMPLE_SCALE / 2;
+    let [color, bg] = [color, bg].map(crate::theme::color);
     let outer = d * SAMPLE_SCALE / 2;
     let inner = (outer - width as i32 * SAMPLE_SCALE).max(0);
     let area = Rectangle::new(top_left, Size::new(diameter, diameter));
@@ -634,7 +636,7 @@ pub fn circle<D: DrawTarget<Color = Rgb565>>(
                     circle_coverage(px, py, cx, cy, inner)
                 };
                 let coverage = outer_coverage.saturating_sub(inner_coverage);
-                blend_coverage(color, bg, coverage)
+                blend_coverage(color, bg, sample_coverage(coverage))
             })
         }),
     )
@@ -653,6 +655,10 @@ pub fn rounded_rect<D: DrawTarget<Color = Rgb565>>(
     if rect.w == 0 || rect.h == 0 {
         return Ok(());
     }
+    let palette = crate::theme::Theme::current();
+    let fill = fill.map(|c| palette.color(c));
+    let bg = palette.color(bg);
+    let border = border.map(|(c, w)| (palette.color(c), w));
     let half = corner_diameter.div_ceil(2) as u16;
     let border_supported = border
         .is_none_or(|(_, width)| width <= half && width.saturating_mul(2) <= rect.w.min(rect.h));
@@ -734,6 +740,7 @@ pub fn ring_arc<D: DrawTarget<Color = Rgb565>>(
         return Ok(());
     }
     let d = diameter as i32;
+    let [track, mark, bg] = [track, mark, bg].map(crate::theme::color);
     let left = center.x - d / 2;
     let top = center.y - d / 2;
     let cx = center.x * SAMPLE_SCALE;
@@ -776,7 +783,7 @@ pub fn ring_arc<D: DrawTarget<Color = Rgb565>>(
                         }
                     }
                 }
-                blend_three(mark, track, bg, arc, ring)
+                blend_three(mark, track, bg, sample_coverage(arc), sample_coverage(ring))
             })
         }),
     )

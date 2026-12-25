@@ -1317,6 +1317,19 @@ Notes for a host implementation:
   unless storage recovery restricts the device to CCID.
 - A never-written record reads back as the single zero-OPTS TLV `06 02 00 00`.
 
+### 7.2 Local display settings (`EF_DISPLAY`)
+
+The trusted display keeps its settings in `EF_DISPLAY` (`0xE030`).
+No host command reads or writes this record. The four bytes hold
+brightness, a big-endian two-byte sleep timeout in seconds and a flags
+byte. Bit 0 records dismissal of the first-run PIN offer, bit 1 enables
+PIN pad scrambling and bit 2 selects the light theme.
+
+Earlier four-byte records have bit 2 clear. A three-byte record has no
+flags. Both layouts start in dark mode and retain brightness and sleep.
+Older firmware ignores bit 2 and can clear it when saving settings.
+Touch timeout remains in `EF_PHY`.
+
 ---
 
 ## 8. Vendor / LED applet — per-status LED color & effects

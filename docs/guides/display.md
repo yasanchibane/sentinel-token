@@ -28,10 +28,11 @@ full RS-Key logo. The logo stays visible for about 600 ms.
 ![RS-Key startup screen with the blue logo above the name and “trusted display”](../images/display-splash.png)
 ![The trusted display's Home screen: a bright "Ready" status beside a check, a status card reading USB connected / Device PIN set / Passkeys 0, and a bottom navigation bar with Home, Passkeys, Apps and Settings tabs](../images/display-home.png)
 
-The display uses the dark palette from the RS-Key demo and emulator. A short
-blue line marks the active tab. The round back button in the upper left
-returns to the previous screen or cancels a prompt. When you hold a button,
-the fill lightens from left to right and the label stays dark.
+The panel starts in **Dark**. Tap **Settings → Display → Theme** on the
+key to switch to **Light** or back. A short blue line marks the active tab.
+The round back button in the upper left returns to the previous screen or
+cancels a prompt. When you hold a button, the fill advances from left to
+right and the label stays visible.
 
 The screen uses IBM Plex Sans and Mono. Text and icons use four bits of
 coverage per pixel. Each icon has its own mask at 14, 16, 18, 20, 36 and 44
@@ -328,14 +329,17 @@ in these exports.
 
 ![The trusted display's Settings menu with three entries, Display, Security, and Firmware (showing the running bcdDevice build), above the navigation bar](../images/display-settings.png)
 
-Grouped into three domains, plus the journal / backup / reset actions:
+![The Display menu with Brightness, Display sleep, Touch timeout and Theme set to Light](../images/display-theme.png)
 
-- **Display**: backlight brightness (PWM), the display-sleep timeout, and the
-  touch timeout, each adjusted live. All three **persist across reboots**:
-  brightness and sleep in an `EF_DISPLAY` flash record; the touch timeout in
-  `EF_PHY`'s `PresenceTimeout`, the same field `rsk hw --touch-timeout` writes,
-  so the panel and the host tool stay in sync. A configuration lock shuts the host
-  tool's write and not the panel's, which no host can reach.
+- **Display** lets you change brightness, display sleep, touch timeout and
+  the colour theme. Tap **Theme** to switch between **Dark** and **Light**.
+  The change appears immediately. Go back to save it before unplugging the
+  key. The next boot uses the saved theme from the splash screen onward.
+  New keys and keys upgraded from earlier firmware start in dark mode.
+  The key saves brightness, sleep and theme in `EF_DISPLAY`. Touch timeout
+  uses `EF_PHY`'s `PresenceTimeout`, the same field that
+  `rsk hw --touch-timeout` writes. A configuration lock blocks the host's
+  write. You can still change the setting on the panel.
 - **Security** lets you set the **device PIN** or open **Device PIN** to
   [change or remove it](#security-model). You can also set or change the
   **FIDO clientPIN** on the panel. Changing the clientPIN asks for the current one

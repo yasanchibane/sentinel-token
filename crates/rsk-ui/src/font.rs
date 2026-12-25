@@ -259,6 +259,7 @@ fn draw<D: DrawTarget<Color = Rgb565>>(
             split_x,
         } => (left, right, split_x),
     };
+    let [color, left_bg, right_bg] = [color, left_bg, right_bg].map(crate::theme::color);
     for alpha in 0..16 {
         background_left[alpha] = blend_coverage(color, left_bg, alpha as u8);
         background_right[alpha] = blend_coverage(color, right_bg, alpha as u8);

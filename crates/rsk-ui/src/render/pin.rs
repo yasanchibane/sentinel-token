@@ -47,7 +47,7 @@ pub fn render_pin_title<D: DrawTarget<Color = Rgb565>>(
         EgPoint::new(band.x as i32, band.y as i32),
         Size::new(band.w as u32, band.h as u32),
     )
-    .into_styled(PrimitiveStyle::with_fill(BG))
+    .into_styled(PrimitiveStyle::with_fill(crate::theme::color(BG)))
     .draw(t)?;
     let w = font::width(title, Role::Heading).unwrap_or(band.w as u32);
     if w <= band.w as u32 {
@@ -279,7 +279,7 @@ where
             ENTRY_DIA + 4,
         ),
     )
-    .into_styled(PrimitiveStyle::with_fill(BG))
+    .into_styled(PrimitiveStyle::with_fill(crate::theme::color(BG)))
     .draw(target)?;
     masked_entry(target, entered, expected, reveal)
 }

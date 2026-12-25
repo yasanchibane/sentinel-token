@@ -32,7 +32,7 @@ impl TabView<'_> {
     /// Reuse the status bar only on a direct switch between two known pages.
     pub fn present(self, panel: &mut impl FrameTarget, previous: Option<TabState>) -> TabState {
         let mut scene = Scene::default();
-        scene.clear(BG).expect("empty scene");
+        scene.clear(crate::theme::color(BG)).expect("empty scene");
         let active = self
             .body(&mut scene)
             .expect("retained tab capacity exceeded");

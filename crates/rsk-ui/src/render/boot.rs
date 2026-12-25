@@ -54,7 +54,7 @@ pub fn render_locked_breathe<D: DrawTarget<Color = Rgb565>>(
     phase: u8,
 ) -> Result<(), D::Error> {
     let level = BREATHE[usize::from(phase) % BREATHE.len()];
-    let color = crate::aa::blend_coverage(MUTED, BG, level);
+    let color = crate::aa::blend_coverage(theme::color(MUTED), theme::color(BG), level);
     text(
         t,
         "Menus locked",
@@ -75,11 +75,15 @@ pub(super) fn onboard<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D:
     const DIA: u32 = 64;
     let cx = MIDX;
     let circle_top = 36;
+    let disc = match theme::Theme::current() {
+        theme::Theme::Dark => theme::SURFACE,
+        theme::Theme::Light => theme::TINT_BLUE,
+    };
     crate::aa::filled_circle(
         t,
         EgPoint::new(cx - DIA as i32 / 2, circle_top),
         DIA,
-        theme::SURFACE,
+        disc,
         theme::BG,
     )?;
     let cyc = circle_top + DIA as i32 / 2;
@@ -89,7 +93,7 @@ pub(super) fn onboard<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D:
         Point::new((cx - 16) as u16, (cyc - 16) as u16),
         32,
         theme::ACCENT,
-        theme::SURFACE,
+        disc,
     )?;
     text(
         t,

@@ -12,12 +12,13 @@ pub(super) const SIDE: u32 = 72;
 pub(super) fn draw<D: DrawTarget<Color = Rgb565>>(t: &mut D, at: EgPoint) -> Result<(), D::Error> {
     let area = Rectangle::new(at, Size::new(SIDE, SIDE));
     let blue = theme::LOGO_BLUE;
+    let bg = theme::color(BG);
     let pixels = MASK.iter().flatten().map(|&px| match px {
         b'#' => blue,
         b'@' => Rgb565::WHITE,
-        b'a'..=b'n' => blend_coverage(blue, BG, px - b'a' + 1),
+        b'a'..=b'n' => blend_coverage(blue, bg, px - b'a' + 1),
         b'A'..=b'N' => blend_coverage(Rgb565::WHITE, blue, px - b'A' + 1),
-        _ => BG,
+        _ => bg,
     });
     t.fill_contiguous(&area, pixels)
 }

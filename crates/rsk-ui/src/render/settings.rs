@@ -60,7 +60,6 @@ pub(super) fn root_body<D: DrawTarget<Color = Rgb565>>(
     version: u16,
 ) -> Result<(), D::Error> {
     title_bar(t, "Settings", theme::ACCENT, false)?;
-    // Display drills into the brightness / sleep / touch-timeout panel knobs.
     components::rect_card(t, settings_row_rect(0))?;
     components::rect_row(t, settings_row_rect(0), Glyph::Sun, "Display", None, true)?;
     // Security drills into the Set/Change PIN + Audit / Backup + Factory reset sub-page,
@@ -89,9 +88,7 @@ pub(super) fn root_body<D: DrawTarget<Color = Rgb565>>(
     )
 }
 
-/// The Display sub-page: the three panel/interaction knobs — Brightness, Display sleep, and
-/// the Touch timeout — each drilling into its −/+ adjust page (which backs out to here). The
-/// title-bar back chevron returns to the Root list; no nav (a sub-page).
+/// The first three rows open adjustments. Theme switches in place.
 fn settings_display<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::Error> {
     status_bar(t)?;
     title_bar(t, "Display", theme::ACCENT, true)?;
@@ -123,6 +120,28 @@ fn settings_display<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::E
         "Touch timeout",
         None,
         true,
+    )?;
+    let light = theme::Theme::current() == theme::Theme::Light;
+    let row = settings_row_rect(3);
+    components::rect_card(t, row)?;
+    components::rect_row(t, row, Glyph::Mark, "Theme", None, false)?;
+    let badge = Rect::new(row.x + row.w - 72, row.y + (row.h - 22) / 2, 66, 22);
+    crate::aa::rounded_rect(t, badge, 16, Some(theme::TINT_BLUE), None, theme::ROW_BG)?;
+    glyph::draw(
+        t,
+        if light { Glyph::Sun } else { Glyph::Moon },
+        Point::new(badge.x + 7, badge.y + 4),
+        14,
+        theme::ACCENT,
+        theme::TINT_BLUE,
+    )?;
+    font::centered(
+        t,
+        if light { "Light" } else { "Dark" },
+        EgPoint::new(i32::from(badge.x + 41), i32::from(badge.y + 11)),
+        Role::Body,
+        theme::ACCENT_TEXT,
+        theme::TINT_BLUE,
     )
 }
 
@@ -224,7 +243,7 @@ pub fn render_remove_pin<D: DrawTarget<Color = Rgb565>>(
     state: crate::PinRemoval,
 ) -> Result<(), D::Error> {
     use crate::PinRemoval;
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     let (title, first, second, color) = match state {
         PinRemoval::Confirm => (
             "Remove device PIN?",
@@ -396,7 +415,7 @@ pub fn render_firmware<D>(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::ACCENT)?;
     text_left(
         t,
@@ -481,7 +500,7 @@ pub fn render_rebooting<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     glyph::draw(
         t,
         Glyph::Usb,
@@ -531,7 +550,7 @@ fn level_bar<D: DrawTarget<Color = Rgb565>>(t: &mut D, filled: u8) -> Result<(),
             EgPoint::new(x0 + i as i32 * (SEG_W + SEG_GAP) as i32, BAR_Y),
             Size::new(SEG_W as u32, SEG_H as u32),
         )
-        .into_styled(PrimitiveStyle::with_fill(fill))
+        .into_styled(PrimitiveStyle::with_fill(crate::theme::color(fill)))
         .draw(t)?;
     }
     Ok(())

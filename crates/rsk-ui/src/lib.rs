@@ -14,7 +14,7 @@
 //! single source of truth shared by the renderer and the hit-test, so a tap can
 //! never approve a region the screen didn't actually paint as "Allow".
 
-#![cfg_attr(not(test), no_std)]
+#![cfg_attr(not(any(test, all(feature = "std", not(target_os = "none")))), no_std)]
 
 pub mod aa;
 pub mod font;
@@ -689,6 +689,8 @@ pub enum DisplayEntry {
     /// Touch / presence-confirm timeout — how long a touch request waits for a tap (and how
     /// long a revealed PIN stays lit).
     Timeout,
+    /// Switch the display between light and dark.
+    Theme,
 }
 
 /// An entry on the Security sub-page list.
@@ -756,16 +758,16 @@ pub const fn settings_row_entry(i: u16) -> RootEntry {
     }
 }
 
-/// Number of Display sub-page rows (Brightness / Display sleep / Touch timeout).
-pub const DISPLAY_ROWS: u16 = 3;
+/// Number of rows under Settings → Display.
+pub const DISPLAY_ROWS: u16 = 4;
 
-/// The Display entry on row `i`, in list order (the two screen-output knobs first, then the
-/// touch timeout).
+/// The Display entry on row `i`, in list order.
 pub const fn display_row_entry(i: u16) -> DisplayEntry {
     match i {
         0 => DisplayEntry::Brightness,
         1 => DisplayEntry::Sleep,
-        _ => DisplayEntry::Timeout,
+        2 => DisplayEntry::Timeout,
+        _ => DisplayEntry::Theme,
     }
 }
 

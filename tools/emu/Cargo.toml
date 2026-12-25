@@ -91,7 +91,7 @@ sequential-storage = { version = "=8.0.0", features = ["_test"] }
 # panel — and because the renderer is generic over `DrawTarget`, neither of them
 # knows the difference.
 rsk-display = { path = "../../crates/rsk-display" }
-rsk-ui = { path = "../../crates/rsk-ui" }
+rsk-ui = { path = "../../crates/rsk-ui", features = ["std"] }
 embedded-graphics = "0.8"
 embedded-graphics-simulator = { version = "0.7", default-features = false }
 # `std` is the feature that makes `Instant::now()` link off-target: it supplies a

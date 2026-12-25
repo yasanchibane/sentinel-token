@@ -26,10 +26,16 @@ const fn solid_row(color: u16) -> [u8; ROW_BYTES] {
 const PANEL_BG: u16 = rgb565(theme::PANEL_RGB);
 const SURFACE: u16 = rgb565(theme::SURFACE_RGB);
 const KEY_BG: u16 = rgb565(theme::KEY_RGB);
+const LIGHT_PANEL_BG: u16 = rgb565(theme::LIGHT_PANEL_RGB);
+const LIGHT_SURFACE: u16 = rgb565(theme::LIGHT_SURFACE_RGB);
+const LIGHT_KEY_BG: u16 = rgb565(theme::LIGHT_KEY_RGB);
 
 static PANEL_BG_ROW: [u8; ROW_BYTES] = solid_row(PANEL_BG);
 static SURFACE_ROW: [u8; ROW_BYTES] = solid_row(SURFACE);
 static KEY_BG_ROW: [u8; ROW_BYTES] = solid_row(KEY_BG);
+static LIGHT_PANEL_BG_ROW: [u8; ROW_BYTES] = solid_row(LIGHT_PANEL_BG);
+static LIGHT_SURFACE_ROW: [u8; ROW_BYTES] = solid_row(LIGHT_SURFACE);
+static LIGHT_KEY_BG_ROW: [u8; ROW_BYTES] = solid_row(LIGHT_KEY_BG);
 
 /// Return the exact pre-rasterized row for a fixed page surface.
 pub(crate) fn row(color: u16) -> Option<&'static [u8; ROW_BYTES]> {
@@ -37,6 +43,9 @@ pub(crate) fn row(color: u16) -> Option<&'static [u8; ROW_BYTES]> {
         PANEL_BG => Some(&PANEL_BG_ROW),
         SURFACE => Some(&SURFACE_ROW),
         KEY_BG => Some(&KEY_BG_ROW),
+        LIGHT_PANEL_BG => Some(&LIGHT_PANEL_BG_ROW),
+        LIGHT_SURFACE => Some(&LIGHT_SURFACE_ROW),
+        LIGHT_KEY_BG => Some(&LIGHT_KEY_BG_ROW),
         _ => None,
     }
 }

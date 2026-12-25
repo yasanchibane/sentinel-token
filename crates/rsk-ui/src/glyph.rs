@@ -354,6 +354,7 @@ pub fn draw<D: DrawTarget<Color = Rgb565>>(
     color: Rgb565,
     bg: Rgb565,
 ) -> Result<(), D::Error> {
+    let [color, bg] = [color, bg].map(crate::theme::color);
     let bm = pick(table(g), s);
     let mut colors = [Rgb565::new(0, 0, 0); 16];
     for (coverage, blended) in colors.iter_mut().enumerate() {

@@ -58,7 +58,10 @@ pub fn group_card<D: DrawTarget<Color = Rgb565>>(
             EgPoint::new(first.x as i32 + 12, dy as i32),
             EgPoint::new((first.x + first.w) as i32 - 12, dy as i32),
         )
-        .into_styled(PrimitiveStyle::with_stroke(theme::DIVIDER, 1))
+        .into_styled(PrimitiveStyle::with_stroke(
+            crate::theme::color(theme::DIVIDER),
+            1,
+        ))
         .draw(t)?;
     }
     Ok(())

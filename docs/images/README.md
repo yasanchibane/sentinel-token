@@ -49,6 +49,7 @@ the mdBook site.
 | `display-passkeys.png` | Trusted display — Passkeys (empty) | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-apps.png` | Trusted display — Apps browser | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-settings.png` | Trusted display — Settings menu | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
+| `display-theme.png` | Trusted display — Display settings in light mode | original — rendered by `rsk_ui::render` at 240×320 (`rsk-emu raw --screenshots`) |
 | `display-locked.png` | Trusted display — Locked screen | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-approve.png` | Trusted display — Sign-in Approve / Deny prompt | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-approve-lookalike.png` | Trusted display — Approve prompt, padded look-alike rpId clipped to its registrable domain | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |

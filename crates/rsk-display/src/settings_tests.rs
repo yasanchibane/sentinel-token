@@ -111,8 +111,9 @@ fn back_on_an_adjust_page_returns_to_the_display_list() {
 
 #[test]
 fn the_display_list_drills_into_each_knob() {
+    let mut dirty = false;
     assert!(matches!(
-        settings_display(center(rsk_ui::TITLE_BACK_RECT)),
+        settings_display(center(rsk_ui::TITLE_BACK_RECT), &mut dirty),
         Nav::Goto(SettingsPage::Root)
     ));
     for (i, want) in [
@@ -124,13 +125,35 @@ fn the_display_list_drills_into_each_knob() {
     .enumerate()
     {
         let row = center(rsk_ui::settings_row_rect(i as u16));
-        let got = settings_display(row);
+        let got = settings_display(row, &mut dirty);
         assert!(
             matches!(got, Nav::Goto(page) if page == want),
             "display row {i} does not open {want:?}"
         );
     }
-    assert!(matches!(settings_display(nowhere()), Nav::Idle));
+    assert!(matches!(settings_display(nowhere(), &mut dirty), Nav::Idle));
+    assert!(!dirty);
+}
+
+#[test]
+fn theme_switches_in_place_and_survives_reboot() {
+    use rsk_ui::theme::Theme;
+
+    let env = Env::new();
+    let mut ui = env.ui(Pad::idle());
+    assert_eq!(Theme::current(), Theme::Dark);
+    let tap = center(rsk_ui::settings_row_rect(3));
+    for wanted in [Theme::Light, Theme::Dark] {
+        let previous = Theme::current();
+        let mut dirty = false;
+        assert!(matches!(settings_display(tap, &mut dirty), Nav::Stay));
+        assert!(dirty);
+        assert_eq!(Theme::current(), wanted);
+        env.local(&mut ui).persist_settings(dirty, false);
+        previous.apply();
+        ui = env.ui(Pad::idle());
+        assert_eq!(Theme::current(), wanted);
+    }
 }
 
 #[test]
@@ -566,7 +589,7 @@ fn a_quiet_display_or_presence_edit_is_on_flash_before_host_handoff() {
                             .presence_timeout,
                         Some(20)
                     ),
-                    DisplayEntry::Sleep => unreachable!("not a tested edit"),
+                    DisplayEntry::Sleep | DisplayEntry::Theme => unreachable!("not a tested edit"),
                 }
                 self.checked = true;
                 self.signal.set(crate::tests::PanelSignal::HostRequest);

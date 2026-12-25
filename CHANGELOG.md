@@ -40,6 +40,10 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ### Firmware
 
+- Choose **Dark** or **Light** on the key under **Settings → Display → Theme**.
+  The panel defaults to dark and remembers the selection across boots.
+  Blend icons and circular controls against the active background
+  (bcdDevice 0x0C0D).
 - Set up PIV and OpenPGP from the trusted display with USB power alone.
   Manage slots, PINs and touch policies, create public certificates and
   export them by QR. Local card changes revoke existing CCID logins

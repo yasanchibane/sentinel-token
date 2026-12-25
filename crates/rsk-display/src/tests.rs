@@ -1090,6 +1090,7 @@ fn boot_restores_the_saved_display_settings() {
         sleep_secs: 15,
         pin_declined: false,
         scramble_pin: false,
+        light_theme: false,
     };
     env.fs
         .borrow_mut()

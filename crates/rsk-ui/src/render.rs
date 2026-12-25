@@ -110,7 +110,7 @@ pub fn render<D>(target: &mut D, screen: &Screen) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    target.clear(BG)?;
+    target.clear(crate::theme::color(BG))?;
     match screen {
         Screen::Splash => splash(target),
         Screen::Locked(status) => locked(target, *status),
@@ -129,7 +129,7 @@ fn clear_region<D: DrawTarget<Color = Rgb565>>(t: &mut D, rect: Rect) -> Result<
         EgPoint::new(rect.x as i32, rect.y as i32),
         Size::new(rect.w as u32, rect.h as u32),
     )
-    .into_styled(PrimitiveStyle::with_fill(BG))
+    .into_styled(PrimitiveStyle::with_fill(crate::theme::color(BG)))
     .draw(t)
 }
 
@@ -836,7 +836,10 @@ fn group_divider<D: DrawTarget<Color = Rgb565>>(
         EgPoint::new(x as i32 + 12, y),
         EgPoint::new((x + w) as i32 - 12, y),
     )
-    .into_styled(PrimitiveStyle::with_stroke(theme::DIVIDER, 1))
+    .into_styled(PrimitiveStyle::with_stroke(
+        crate::theme::color(theme::DIVIDER),
+        1,
+    ))
     .draw(t)
 }
 
@@ -864,13 +867,18 @@ pub fn render_nav<D: DrawTarget<Color = Rgb565>>(
         EgPoint::new(0, NAV_TOP as i32),
         Size::new(PANEL_W as u32, NAV_H as u32),
     )
-    .into_styled(PrimitiveStyle::with_fill(theme::NAV_BG))
+    .into_styled(PrimitiveStyle::with_fill(crate::theme::color(
+        theme::NAV_BG,
+    )))
     .draw(t)?;
     Line::new(
         EgPoint::new(0, NAV_TOP as i32),
         EgPoint::new(PANEL_W as i32 - 1, NAV_TOP as i32),
     )
-    .into_styled(PrimitiveStyle::with_stroke(theme::HAIRLINE, 1))
+    .into_styled(PrimitiveStyle::with_stroke(
+        crate::theme::color(theme::HAIRLINE),
+        1,
+    ))
     .draw(t)?;
     nav_items(t, None, active)
 }
@@ -906,7 +914,10 @@ fn nav_items<D: DrawTarget<Color = Rgb565>>(
             } else {
                 theme::NAV_BG
             };
-            t.fill_solid(&eg_rect(Rect::new(cx - 13, NAV_TOP + 1, 26, 2)), marker)?;
+            t.fill_solid(
+                &eg_rect(Rect::new(cx - 13, NAV_TOP + 1, 26, 2)),
+                theme::color(marker),
+            )?;
         }
         glyph::draw(
             t,

@@ -16,7 +16,7 @@ pub fn render_backup<D>(t: &mut D, v: &BackupView) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar(t, "Backup", theme::ACCENT, true)?;
 
@@ -173,7 +173,7 @@ pub fn render_backup_format<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::ACCENT)?;
     text_left(
         t,
@@ -225,7 +225,7 @@ pub fn render_share_picker<D>(t: &mut D, threshold: u8, total: u8) -> Result<(),
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::ACCENT)?;
     text_left(
         t,
@@ -328,7 +328,7 @@ where
         RevealKind::Phrase => ("Reveal phrase", "Showing 24 secret words"),
         RevealKind::Shares => ("Reveal shares", "Showing secret shares"),
     };
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::ACCENT)?;
     text_left(
         t,
@@ -377,7 +377,7 @@ pub fn render_seal_confirm<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::ACCENT)?;
     text_left(
         t,
@@ -432,7 +432,7 @@ pub fn render_seed_phrase<D>(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar_wide(t, "Seed phrase", theme::ACCENT, true)?;
     word_grid(t, words, page)?;
@@ -510,7 +510,7 @@ pub fn render_slip39_share<D>(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     let mut buf = [0u8; 18];
     title_bar(

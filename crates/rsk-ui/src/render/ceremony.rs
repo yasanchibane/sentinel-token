@@ -229,7 +229,7 @@ fn confirm_header<D: DrawTarget<Color = Rgb565>>(
     t: &mut D,
     p: &ConfirmPrompt,
 ) -> Result<(), D::Error> {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     glyph::draw(
         t,
@@ -297,7 +297,7 @@ pub fn render_add_passkey<D>(t: &mut D, rp: &Label, account: &Label) -> Result<(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar(t, "Add passkey", theme::ACCENT, false)?;
     // Placeholder tile for the (logo-less) relying party. embedded-graphics has no

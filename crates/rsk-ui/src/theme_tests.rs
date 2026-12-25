@@ -4,6 +4,18 @@
 use super::*;
 
 #[test]
+fn reference_frames_restore_the_callers_palette() {
+    assert_eq!(Theme::current(), Theme::Dark);
+    Theme::Light.with(|| {
+        assert_eq!(color(BG), rgb(240, 248, 255));
+        assert_eq!(color(SURFACE), rgb(255, 255, 255));
+        assert_eq!(Theme::Dark.with(|| color(TEXT)), TEXT);
+        assert_eq!(color(TEXT), rgb(15, 34, 57));
+    });
+    assert_eq!(color(BG), BG);
+}
+
+#[test]
 fn palette_quantization_keeps_the_native_panel_high_bits() {
     let convert = std::hint::black_box(rgb as fn(u8, u8, u8) -> Rgb565);
     for ((red, green, blue), expected) in [

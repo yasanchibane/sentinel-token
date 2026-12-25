@@ -7,13 +7,9 @@ use super::gates::PinScope;
 use super::status::{adjust_sleep, adjust_timeout};
 use super::*;
 
-/// Persisted display-settings record: the backlight level and display-sleep timeout
-/// edited in Settings → Display, read at boot ([`Ui::new`]) and rewritten on
-/// Settings exit ([`Local::persist_settings`]) so they survive a reboot. In the system
-/// config FID range next to `EF_PHY` (`0xE020`) / `EF_META`, outside every applet's
-/// reset scope; not reachable by any host APDU. The touch timeout is *not* here — it
-/// rides `EF_PHY`'s `PresenceTimeout` tag, the same record `rsk hw --touch-timeout`
-/// writes (see [`rsk_ui::DisplayConfig`]).
+/// Local brightness, sleep, theme and PIN preferences, loaded at boot.
+/// The host cannot address this record. Touch timeout lives separately
+/// in the same `EF_PHY` field that `rsk hw --touch-timeout` writes.
 pub(super) const EF_DISPLAY: u16 = 0xE030;
 
 /// What a Settings page did with a tap. The menu used to carry this as three
@@ -54,8 +50,7 @@ fn adjust_exit(p: rsk_ui::Point) -> Nav {
     }
 }
 
-/// Display: the back chevron, or a drill-down into one of the three knobs.
-fn settings_display(p: rsk_ui::Point) -> Nav {
+fn settings_display(p: rsk_ui::Point, dirty: &mut bool) -> Nav {
     if rsk_ui::hit_title_back(p) {
         return Nav::Goto(SettingsPage::Root);
     }
@@ -63,6 +58,16 @@ fn settings_display(p: rsk_ui::Point) -> Nav {
         Some(DisplayEntry::Brightness) => Nav::Goto(SettingsPage::Brightness),
         Some(DisplayEntry::Sleep) => Nav::Goto(SettingsPage::Sleep),
         Some(DisplayEntry::Timeout) => Nav::Goto(SettingsPage::Timeout),
+        Some(DisplayEntry::Theme) => {
+            use rsk_ui::theme::Theme;
+            match Theme::current() {
+                Theme::Dark => Theme::Light,
+                Theme::Light => Theme::Dark,
+            }
+            .apply();
+            *dirty = true;
+            Nav::Stay
+        }
         None => Nav::Idle,
     }
 }
@@ -154,7 +159,7 @@ where
                 last = Instant::now();
                 let repaint = match match page {
                     SettingsPage::Root => self.settings_root(p, &mut last),
-                    SettingsPage::Display => settings_display(p),
+                    SettingsPage::Display => settings_display(p, &mut display_dirty),
                     SettingsPage::DevicePin => self.settings_device_pin(p, &mut last),
                     SettingsPage::Security => {
                         self.settings_security(p, &mut last, &mut display_dirty)
@@ -379,16 +384,15 @@ where
         }
     }
 
-    /// Write the live display settings (brightness + sleep) plus the persisted
-    /// `pin_declined` and `scramble_pin` flags to `EF_DISPLAY` in one record. Every `EF_DISPLAY` write goes
-    /// through here so the onboarding flag is never dropped by a brightness/sleep save (and
-    /// vice-versa) — the record carries all four fields. Synchronous; the worker is parked.
+    /// Persist the whole block so an edit never drops another setting or
+    /// the first-run PIN choice. The worker is parked during this write.
     pub(super) fn save_display_config(&mut self) -> Result<(), rsk_sdk::error::Error> {
         let cfg = rsk_ui::DisplayConfig {
             brightness: self.brightness,
             sleep_secs: (SLEEP_TIMEOUT_MS.load(Ordering::Relaxed) / 1000) as u16,
             pin_declined: self.pin_declined,
             scramble_pin: self.scramble_pin,
+            light_theme: rsk_ui::theme::Theme::current() == rsk_ui::theme::Theme::Light,
         };
         self.cells.fs.borrow_mut().put(EF_DISPLAY, &cfg.encode())
     }

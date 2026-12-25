@@ -4,6 +4,14 @@
 use super::*;
 
 #[test]
+fn the_circle_fringe_retains_partial_coverage_at_both_edges() {
+    assert_eq!(
+        core::array::from_fn(|i| sample_coverage(i as u8)),
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12, 13, 14, 15]
+    );
+}
+
+#[test]
 fn partial_coverage_blends_every_nonzero_background_channel() {
     assert_eq!(
         blend_coverage(Rgb565::BLACK, Rgb565::WHITE, 7),
