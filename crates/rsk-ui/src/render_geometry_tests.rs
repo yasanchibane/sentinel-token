@@ -15,16 +15,50 @@ fn same_pixels(actual: &Rec, expected: &Rec) {
 }
 
 #[test]
+fn back_buttons_share_a_round_face_inside_each_touch_target() {
+    for (rect, ink, fill) in [
+        (TITLE_BACK_RECT, theme::ACCENT, theme::TINT_BLUE),
+        (PK_BACK_RECT, theme::ACCENT, theme::TINT_BLUE),
+        (PK_BACK_RECT, theme::DENY, theme::DANGER_BG),
+        (PIN_CANCEL_RECT, theme::DENY, theme::DANGER_BG),
+    ] {
+        let mut frame = Rec::new();
+        back_button(&mut frame, rect, ink).unwrap();
+        let x = rect.x + rect.w / 2;
+        let y = rect.y + rect.h / 2;
+        let face = Rect::new(x - 14, y - 14, 28, 28);
+        assert!(
+            !frame.wrote_outside(face),
+            "unexpected frame around {rect:?}"
+        );
+        assert_eq!(frame.at(x - 12, y), fill);
+        assert_eq!(frame.at(x + 11, y), fill);
+        assert_eq!(frame.at(x - 12, y - 12), BG);
+        assert!(has_color(&frame, Rect::new(x - 5, y - 7, 10, 4), ink));
+        assert!(has_color(&frame, Rect::new(x - 5, y + 3, 10, 4), ink));
+    }
+}
+
+#[test]
 fn status_bar_places_the_wordmark_and_usb_indicator_at_the_panel_margins() {
     let mut actual = Rec::new();
     status_bar(&mut actual).unwrap();
     let mut expected = Rec::new();
+    glyph::draw(
+        &mut expected,
+        Glyph::Mark,
+        Point::new(12, 6),
+        14,
+        theme::ACCENT,
+        BG,
+    )
+    .unwrap();
     font::left(
         &mut expected,
         "RS-Key",
-        EgPoint::new(13, 13),
+        EgPoint::new(31, 13),
         Role::MonoSmall,
-        theme::FAINT,
+        theme::ACCENT,
         BG,
     )
     .unwrap();
@@ -342,7 +376,7 @@ fn plain_home_rows_align_the_leading_icon_label_and_trailing_count() {
             glyph,
             Point::new(16, rect.y + 10),
             14,
-            theme::GREY,
+            theme::ACCENT,
             theme::ROW_BG,
         )
         .unwrap();
@@ -401,7 +435,7 @@ fn a_chipped_drill_in_row_keeps_its_icon_and_text_inside_their_columns() {
             Glyph::Key,
             Point::new(15, 138),
             14,
-            theme::GREY,
+            theme::ACCENT,
             theme::CHIP,
         )
         .unwrap();
@@ -490,6 +524,9 @@ fn nav_icons_and_captions_share_the_centers_of_their_four_hit_cells() {
     Line::new(EgPoint::new(0, 284), EgPoint::new(239, 284))
         .into_styled(PrimitiveStyle::with_stroke(theme::HAIRLINE, 1))
         .draw(&mut expected)
+        .unwrap();
+    expected
+        .fill_solid(&eg_rect(Rect::new(137, 285, 26, 2)), theme::ACCENT)
         .unwrap();
     for (cx, glyph, label, active) in [
         (30, Glyph::Home, "Home", false),

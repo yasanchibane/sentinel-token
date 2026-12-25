@@ -95,23 +95,29 @@ where
             // trusted prompt is actually visible, and count it as activity.
             u.wake();
             note_activity();
-            let _ = rsk_ui::render(&mut u.frame(), &Screen::Confirm(prompt));
+            let tap = if let rsk_sdk::ConfirmKind::Permission { lines, tap } = confirm.kind {
+                let _ = rsk_ui::render_permission(&mut u.frame(), &prompt, lines, tap);
+                tap
+            } else {
+                let _ = rsk_ui::render(&mut u.frame(), &Screen::Confirm(prompt));
+                false
+            };
             u.shown = None; // force the status loop to repaint once we release it
             // Debounce: the CST328 reports a level, not an edge, so a finger still
             // down from a previous ceremony would start filling this hold on the
             // first poll — one press approving two ceremonies. Every other modal
             // waits for release for the same reason; so does the button build.
             u.touch.wait_release_ceremony(start, timeout);
-            // Deny is a single tap; Approve is a deliberate hold that fills the button
-            // as it builds (an accidental brush can't approve). The base button was
-            // painted by the `render(Screen::Confirm)` above; the fill then grows in
-            // place (no per-poll card clear → no flicker). Lifting the finger — or
-            // sliding off the button — repaints the base, clearing the fill.
+            // The one-tap grant precedes a separate sign-in hold. Never accept a
+            // finger left down through the release wait, even on a short timeout.
             let mut hold_start: Option<Instant> = None;
             let mut last_num: u16 = 0;
             loop {
                 if u.hooks.cancel_requested() {
                     break Outcome::Cancelled;
+                }
+                if start.elapsed() >= timeout {
+                    break Outcome::Timeout;
                 }
                 // The power button sleeps (and auto-locks) from a host confirm prompt too;
                 // aborting the ceremony (→ Cancelled) is the safe outcome, like a decline —
@@ -121,6 +127,7 @@ where
                 }
                 match u.touch.read().and_then(rsk_ui::hit_confirm) {
                     Some(Button::Deny) => break Outcome::Declined,
+                    Some(Button::Allow) if tap => break Outcome::Confirmed,
                     Some(Button::Allow) => {
                         let held = hold_start.get_or_insert_with(Instant::now).elapsed();
                         let num = held.as_millis().min(HOLD_MS) as u16;
@@ -289,14 +296,20 @@ where
     }
 
     fn request_ceremony(&mut self, confirm: rsk_sdk::Confirm<'_>) -> rsk_sdk::Presence {
-        // The design's incoming ceremony, picked by the request kind:
-        //  - Register (makeCredential) → "Save new passkey?" card (Cancel/Save tap)
-        //  - Generic (sign-in / selection / probe) → the trusted Approve/Hold prompt
         let outcome = match confirm.kind {
             rsk_sdk::ConfirmKind::Register => self.run_add_passkey(confirm),
-            rsk_sdk::ConfirmKind::Generic => self.confirm_wait(confirm),
+            rsk_sdk::ConfirmKind::Generic | rsk_sdk::ConfirmKind::Permission { .. } => {
+                self.confirm_wait(confirm)
+            }
         };
         match outcome {
+            // A grant can still be followed by a failed PIN check. Leave the
+            // success animation for the actual operation.
+            Outcome::Confirmed
+                if matches!(confirm.kind, rsk_sdk::ConfirmKind::Permission { .. }) =>
+            {
+                rsk_sdk::Presence::Confirmed
+            }
             Outcome::Confirmed => {
                 // A granted host ceremony gets the design's brief "Approved" pop.
                 // Scoped to the ceremony ask — one per make/getAssertion, or per

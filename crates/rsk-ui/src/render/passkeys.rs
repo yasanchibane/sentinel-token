@@ -288,18 +288,32 @@ where
     D: DrawTarget<Color = Rgb565>,
 {
     t.clear(BG)?;
-    render_rename_chrome(t)?;
+    render_rename_chrome(t, "Rename", "NICKNAME")?;
     render_rename_field(t, value, pending)?;
     render_rename_keys(t, active_group)
 }
 
+pub fn render_identity<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    value: &str,
+) -> Result<(), D::Error> {
+    t.clear(BG)?;
+    render_rename_chrome(t, "OpenPGP", "PUBLIC USER ID")?;
+    render_rename_field(t, value, None)?;
+    render_rename_keys(t, None)
+}
+
 /// Status + title bar + caption (static chrome).
-fn render_rename_chrome<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::Error> {
+fn render_rename_chrome<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    title: &str,
+    caption: &str,
+) -> Result<(), D::Error> {
     status_bar(t)?;
-    title_bar(t, "Rename", theme::ACCENT, true)?;
+    title_bar(t, title, theme::ACCENT, true)?;
     text_left(
         t,
-        "NICKNAME",
+        caption,
         EgPoint::new(14, RN_FIELD_RECT.y as i32 - 10),
         Role::Mono,
         theme::CAPTION,
@@ -403,7 +417,14 @@ pub fn render_rename_keys<D: DrawTarget<Color = Rgb565>>(
                 }
                 (3, 2) => {
                     crate::aa::rounded_rect(t, r, KEY_RADIUS, Some(ALLOW_FILL), None, BG)?;
-                    text_on(t, "Save", center(r), Role::Strong, FG, ALLOW_FILL)?;
+                    text_on(
+                        t,
+                        "Save",
+                        center(r),
+                        Role::Strong,
+                        theme::ON_ACTION,
+                        ALLOW_FILL,
+                    )?;
                 }
                 _ => {
                     let idx = if row < 3 { (row * 3 + col) as usize } else { 9 };
@@ -414,7 +435,11 @@ pub fn render_rename_keys<D: DrawTarget<Color = Rgb565>>(
                         KEY_FILL
                     };
                     key_surface(t, r, fill, !is_active)?;
-                    let color = if is_active { FG } else { theme::TEXT };
+                    let color = if is_active {
+                        theme::ON_ACTION
+                    } else {
+                        theme::TEXT
+                    };
                     let (digit, letters) = T9_KEY_LABELS[idx];
                     let cx = r.x as i32 + r.w as i32 / 2;
                     text_on(

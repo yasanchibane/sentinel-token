@@ -111,6 +111,7 @@ static CIRCLE_6: [u8; 36] = circle_mask::<6, 36>();
 static CIRCLE_8: [u8; 64] = circle_mask::<8, 64>();
 static CIRCLE_10: [u8; 100] = circle_mask::<10, 100>();
 static CIRCLE_12: [u8; 144] = circle_mask::<12, 144>();
+static CIRCLE_28: [u8; 784] = circle_mask::<28, 784>();
 static CIRCLE_39: [u8; 1521] = circle_mask::<39, 1521>();
 static CIRCLE_58: [u8; 3364] = circle_mask::<58, 3364>();
 static CIRCLE_61: [u8; 3721] = circle_mask::<61, 3721>();
@@ -208,6 +209,7 @@ fn fixed_circle_coverage(diameter: u32, x: usize, y: usize) -> Option<u8> {
         8 => Some(CIRCLE_8[index]),
         10 => Some(CIRCLE_10[index]),
         12 => Some(CIRCLE_12[index]),
+        28 => Some(CIRCLE_28[index]),
         39 => Some(CIRCLE_39[index]),
         58 => Some(CIRCLE_58[index]),
         61 => Some(CIRCLE_61[index]),

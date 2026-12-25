@@ -28,6 +28,7 @@ pub mod files;
 pub mod info;
 mod keygen;
 mod objects;
+pub mod panel;
 mod seal;
 mod x509;
 

@@ -293,6 +293,10 @@ impl rsk_display::TouchPad for Touch {
 #[cfg(test)]
 const DEFAULTED_HOOKS: &[(&str, &str)] = &[
     (
+        "usb_configured",
+        "the native panel starts with a virtual connection and has no physical USB cable to detect",
+    ),
+    (
         "secure_boot_enabled",
         "read from OTP; there are no fuses here, and `false` is what a device without \
          secure boot reports",
@@ -430,8 +434,8 @@ impl rsk_display::Hooks for EmuDisplayHooks {
     fn reboot_pending(&self) -> bool {
         self.links.reboot.get().is_some()
     }
-    fn note_local_piv_changed(&mut self) {
-        self.links.local_piv.set(true);
+    fn note_local_card_changed(&mut self) {
+        self.links.local_card.set(true);
     }
     fn note_local_pin_changed(&mut self) {
         self.links.local_pin.set(true);

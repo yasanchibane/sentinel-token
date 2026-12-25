@@ -20,15 +20,15 @@ fn home(status: StatusKind, pin_set: bool, passkeys: u16) -> Screen {
 }
 
 #[test]
-fn only_idle_home_uses_the_tab_touch_cadence() {
-    assert_eq!(
-        status_interval(Some(&home(StatusKind::Idle, true, 1))),
-        TOUCH_POLL_MS
-    );
+fn both_static_home_screens_use_the_tab_touch_cadence() {
+    for kind in [StatusKind::Idle, StatusKind::NoUsbData] {
+        assert_eq!(status_interval(Some(&home(kind, true, 1))), TOUCH_POLL_MS);
+    }
     for screen in [
+        home(StatusKind::Boot, true, 1),
         home(StatusKind::Processing, true, 1),
         home(StatusKind::Touch, true, 1),
-        Screen::Locked,
+        Screen::Locked(StatusKind::Idle),
         Screen::Onboard,
     ] {
         assert_eq!(status_interval(Some(&screen)), STATUS_TICK_MS);
@@ -54,7 +54,7 @@ fn returning_from_a_tab_keeps_the_status_bar_but_a_modal_needs_a_full_frame() {
             .all(|rect| rect.y >= rsk_ui::STATUS_BAR_H)
     );
     assert!(expected == ui.panel.pixels());
-    ui.paint(Screen::Locked);
+    ui.paint(Screen::Locked(StatusKind::Idle));
     ui.paint(ui.home_screen());
     assert_eq!(ui.panel.frames, full + 2);
     assert!(expected == ui.panel.pixels());
@@ -120,14 +120,20 @@ fn status_loop_respects_a_shared_borrow_quiet_handoff_sleep_and_button_wake() {
 }
 
 #[test]
-fn the_panel_shows_the_status_the_led_would() {
-    assert_eq!(status_to_kind(rsk_led::STATUS_IDLE), StatusKind::Idle);
-    assert_eq!(
-        status_to_kind(rsk_led::STATUS_PROCESSING),
-        StatusKind::Processing
-    );
-    assert_eq!(status_to_kind(rsk_led::STATUS_TOUCH), StatusKind::Touch);
-    assert_eq!(status_to_kind(u8::MAX), StatusKind::Boot);
+fn busy_status_takes_priority_over_the_usb_hint() {
+    let env = Env::new();
+    let mut ui = env.ui(Pad::idle());
+    ui.hooks.usb_configured = false;
+    ui.hooks.attach_ms = USB_SETUP_GRACE_MS;
+    for (led, expected) in [
+        (rsk_led::STATUS_IDLE, StatusKind::NoUsbData),
+        (rsk_led::STATUS_PROCESSING, StatusKind::Processing),
+        (rsk_led::STATUS_TOUCH, StatusKind::Touch),
+        (u8::MAX, StatusKind::Boot),
+    ] {
+        ui.hooks.led = led;
+        assert_eq!(status_to_kind(&ui.hooks), expected);
+    }
 }
 
 #[test]
@@ -148,12 +154,15 @@ fn a_changed_home_card_is_a_different_surface() {
     // passkey count are rows, not a glyph.
     assert!(!same_surface(Some(base), home(StatusKind::Idle, false, 3)));
     assert!(!same_surface(Some(base), home(StatusKind::Idle, true, 4)));
-    assert!(!same_surface(Some(base), Screen::Locked));
+    assert!(!same_surface(Some(base), Screen::Locked(StatusKind::Idle)));
     assert!(
         !same_surface(None, base),
         "nothing painted is never the same"
     );
-    assert!(same_surface(Some(Screen::Locked), Screen::Locked));
+    assert!(same_surface(
+        Some(Screen::Locked(StatusKind::Idle)),
+        Screen::Locked(StatusKind::Idle)
+    ));
 }
 
 #[test]
@@ -255,6 +264,82 @@ fn sleep_menu_steps_preserve_the_millisecond_unit() {
 }
 
 #[test]
+fn ambient_input_uses_the_status_painted_for_this_tick() {
+    let env = Env::new();
+    for locked in [false, true] {
+        let mut ui = env.ui(Pad::idle());
+        ui.onboarding = false;
+        ui.locked = locked;
+        ui.hooks.led_once.set(Some(rsk_led::STATUS_PROCESSING));
+        let mut local = env.local(&mut ui);
+        let kind = local.ambient_repaint(1, &mut 0, &mut 0);
+        assert_eq!(kind, StatusKind::Processing);
+        assert_eq!(local.ambient_repaint(2, &mut 0, &mut 0), StatusKind::Idle);
+    }
+}
+
+#[test]
+fn power_only_home_stops_spinning_until_usb_configures() {
+    let env = Env::new();
+    let mut ui = env.ui(Pad::idle());
+    ui.onboarding = false;
+    ui.hooks.led = rsk_led::STATUS_BOOT;
+    ui.hooks.usb_configured = false;
+    ui.hooks.attach_ms = USB_SETUP_GRACE_MS - 1;
+    let (mut spin, mut breathe) = (rsk_ui::STATUS_ARC_START, 0);
+    let mut local = env.local(&mut ui);
+    let first = local.ambient_repaint(1, &mut spin, &mut breathe);
+    assert_eq!(first, StatusKind::Boot);
+    local.hooks.attach_ms = USB_SETUP_GRACE_MS;
+    let waiting = local.ambient_repaint(2, &mut spin, &mut breathe);
+    assert_eq!(waiting, StatusKind::NoUsbData);
+    assert_eq!(local.shown, Some(home(waiting, false, 0)));
+    let writes = local.panel.writes;
+    let angle = spin;
+    local.touch_armed = true;
+    local.ambient_repaint(3, &mut spin, &mut breathe);
+    assert_eq!(local.panel.writes, writes);
+    assert_eq!(spin, angle);
+    // The host can configure during PIN entry while the saved LED is still Boot.
+    local.hooks.usb_configured = true;
+    local.ambient_repaint(4, &mut spin, &mut breathe);
+    assert_eq!(local.shown, Some(home(StatusKind::Idle, false, 0)));
+    assert!(local.touch_armed);
+    local.hooks.led = rsk_led::STATUS_IDLE;
+    local.hooks.usb_configured = false;
+    local.ambient_repaint(5, &mut spin, &mut breathe);
+    assert_eq!(local.shown, Some(home(StatusKind::NoUsbData, false, 0)));
+}
+
+#[test]
+fn usb_advice_preserves_onboarding_and_appears_while_locked() {
+    let env = Env::new();
+    let mut ui = env.ui(Pad::idle());
+    ui.hooks.usb_configured = false;
+    ui.hooks.attach_ms = USB_SETUP_GRACE_MS;
+    env.local(&mut ui).ambient_repaint(1, &mut 0, &mut 0);
+    assert_eq!(ui.shown, Some(Screen::Onboard));
+    ui.onboarding = false;
+    ui.locked = true;
+    env.local(&mut ui).ambient_repaint(2, &mut 0, &mut 0);
+    assert_eq!(ui.shown, Some(Screen::Locked(StatusKind::NoUsbData)));
+}
+
+#[test]
+fn waiting_for_usb_does_not_keep_the_display_awake() {
+    let env = Env::new();
+    let mut ui = env.ui(Pad::idle());
+    ui.onboarding = false;
+    ui.hooks.led = rsk_led::STATUS_BOOT;
+    ui.hooks.usb_configured = false;
+    ui.hooks.attach_ms = USB_SETUP_GRACE_MS;
+    backdate(DEFAULT_SLEEP_MS);
+    env.local(&mut ui).ambient_repaint(1, &mut 0, &mut 0);
+    ui.tick_deadlines();
+    assert!(ui.asleep);
+}
+
+#[test]
 fn an_unchanged_ambient_screen_is_not_repainted() {
     // The idle frame is the hot path: a repaint per 100 ms tick is SPI traffic the
     // panel does not need and a flicker the user would see.
@@ -343,7 +428,7 @@ fn a_new_surface_disarms_the_panel() {
     ui.locked = true;
     env.local(&mut ui)
         .ambient_repaint(2, &mut spin, &mut breathe);
-    assert_eq!(ui.shown, Some(Screen::Locked));
+    assert_eq!(ui.shown, Some(Screen::Locked(StatusKind::Idle)));
     assert!(!ui.touch_armed, "a screen that just appeared is untouched");
 }
 
@@ -363,9 +448,6 @@ fn a_busy_device_never_falls_asleep_mid_operation() {
 
 #[test]
 fn touch_is_read_before_a_host_has_configured_the_device() {
-    // `kind` is a *display* concern (which glyph to paint) and sits at `Boot` until
-    // a host completes SET_CONFIGURATION — so gating input on `Idle` left the panel
-    // animating but deaf on charger or battery power.
     let env = Env::new();
     let mut ui = env.ui(Pad::taps(&[center(rsk_ui::nav_tab_rect(0))]));
     ui.onboarding = false;
@@ -382,6 +464,8 @@ fn touch_is_read_before_a_host_has_configured_the_device() {
         (0..8).any(|_| env.local(&mut ui).handle_local_input(StatusKind::Boot)),
         "a tap on an unconfigured device is still input"
     );
+    ui.touch = Pad::taps(&[center(rsk_ui::nav_tab_rect(0))]);
+    assert!((0..8).any(|_| env.local(&mut ui).handle_local_input(StatusKind::NoUsbData)));
 }
 
 #[test]
@@ -434,7 +518,7 @@ fn display_sleep_off_still_arms_the_lock() {
     ui.tick_deadlines();
     assert!(!ui.asleep, "Off means the panel never blanks");
     assert!(ui.locked);
-    assert_eq!(ui.shown, Some(Screen::Locked));
+    assert_eq!(ui.shown, Some(Screen::Locked(StatusKind::Idle)));
 }
 
 #[test]
@@ -641,6 +725,16 @@ fn direct_tab_switches_return_to_a_refreshed_home() {
 }
 
 #[test]
+fn tapping_outside_unlock_never_opens_the_device_pin_pad() {
+    let env = Env::new();
+    env.set_device_pin(PIN);
+    let mut ui = env.ui(Pad::taps(&[nowhere(), center(rsk_ui::PIN_CANCEL_RECT)]));
+    assert!((0..8).any(|_| env.local(&mut ui).handle_local_input(StatusKind::Idle)));
+    assert!(ui.locked);
+    assert!(ui.panel.pin_pads_painted().is_empty());
+}
+
+#[test]
 fn ambient_input_routes_the_button_locked_tap_and_first_run_choice() {
     {
         let env = Env::new();
@@ -659,7 +753,7 @@ fn ambient_input_routes_the_button_locked_tap_and_first_run_choice() {
             env.set_device_pin(PIN);
         }
         let points = if locked {
-            vec![nowhere(), center(rsk_ui::PIN_CANCEL_RECT)]
+            vec![center(rsk_ui::UNLOCK_RECT), center(rsk_ui::PIN_CANCEL_RECT)]
         } else {
             vec![center(rsk_ui::ONBOARD_SKIP_RECT)]
         };
@@ -670,6 +764,7 @@ fn ambient_input_routes_the_button_locked_tap_and_first_run_choice() {
         assert_eq!(ui.locked, locked);
         assert_eq!(ui.hooks.sweeps, 1);
         if locked {
+            assert!(!ui.panel.pin_pads_painted().is_empty());
             assert_eq!(env.fs.borrow().write_gen(), generation);
         } else {
             assert!(!ui.onboarding);
@@ -728,7 +823,7 @@ fn a_direct_nav_call_on_an_awake_locked_ui_repaints_locked_instead_of_home() {
     env.local(&mut ui).tap_nav(center(rsk_ui::nav_tab_rect(0)));
     assert!(ui.locked);
     assert!(!ui.asleep);
-    assert_eq!(ui.shown, Some(Screen::Locked));
+    assert_eq!(ui.shown, Some(Screen::Locked(StatusKind::Idle)));
     assert_eq!(env.fs.borrow().write_gen(), generation);
     assert!(!ui.panel.oob);
 }

@@ -434,6 +434,15 @@ impl<S: Storage> Fs<S> {
         Ok(self.try_size(fid)?.is_some())
     }
 
+    /// Check the medium for a gate after removal, including malformed empty records.
+    pub fn try_medium_exists(&mut self, fid: u16) -> Result<bool> {
+        // If the probe fails, leave the FID undecided. A swallowed removal
+        // must not let a cached absence open the gate on the next access.
+        let (i, m) = slot(fid);
+        self.decided[i] &= !m;
+        self.try_exists(fid)
+    }
+
     /// [`try_exists`](Self::try_exists), with read failures collapsed to false.
     pub fn exists(&mut self, fid: u16) -> bool {
         self.try_exists(fid).unwrap_or(false)

@@ -152,15 +152,7 @@ impl Signer<'_> {
     pub fn sign(&self, digest: &[u8; 32], rng: &mut dyn Rng, out: &mut [u8]) -> Result<usize, Sw> {
         if self.rsa() {
             let key = crt::crt_from_plain(self.bytes).map_err(rsa_sw)?;
-            // RFC 8017 §9.2, SHA-256 DigestInfo.
-            const PREFIX: [u8; 19] = [
-                0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
-                0x01, 0x05, 0x00, 0x04, 0x20,
-            ];
-            let mut di = [0; PREFIX.len() + 32];
-            let (prefix, hash) = di.split_at_mut(PREFIX.len());
-            prefix.copy_from_slice(&PREFIX);
-            hash.copy_from_slice(digest);
+            let di = sha256_digest_info(digest);
             rsk_rsa::pkcs1v15::rsa_sign_crt(&key, &di, &mut RsaRng(rng), out).map_err(rsa_sw)
         } else {
             let mut raw = [0; rsk_ec::MAX_EC_SIG];
@@ -206,4 +198,17 @@ pub(crate) fn read<'a, S: Storage>(
         Some(body) => (true, body),
         None => (false, record),
     })
+}
+
+pub(crate) fn sha256_digest_info(digest: &[u8; 32]) -> [u8; 51] {
+    // RFC 8017 §9.2, SHA-256 DigestInfo.
+    const PREFIX: [u8; 19] = [
+        0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01,
+        0x05, 0x00, 0x04, 0x20,
+    ];
+    let mut di = [0; PREFIX.len() + 32];
+    let (prefix, hash) = di.split_at_mut(PREFIX.len());
+    prefix.copy_from_slice(&PREFIX);
+    hash.copy_from_slice(digest);
+    di
 }

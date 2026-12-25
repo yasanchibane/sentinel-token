@@ -13,7 +13,7 @@ fn partial_coverage_blends_every_nonzero_background_channel() {
 
 #[test]
 fn renderer_circle_sizes_retain_their_fixed_coverage_tables() {
-    for diameter in [6, 8, 10, 12, 39, 58, 61, 64, 70, 72, 76] {
+    for diameter in [6, 8, 10, 12, 28, 39, 58, 61, 64, 70, 72, 76] {
         let center = diameter as usize / 2;
         assert!(fixed_circle_coverage(diameter, center, center).is_some());
     }

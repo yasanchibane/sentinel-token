@@ -199,6 +199,10 @@ impl rsk_display::Hooks for DisplayHooks {
         crate::led::set_status(status);
     }
 
+    fn usb_configured(&self) -> bool {
+        crate::trustzone::usb::has_configuration()
+    }
+
     fn attach_elapsed_ms(&self) -> u64 {
         crate::usb_attach::elapsed_ms()
     }
@@ -219,8 +223,8 @@ impl rsk_display::Hooks for DisplayHooks {
         crate::vendor::reboot_pending()
     }
 
-    fn note_local_piv_changed(&mut self) {
-        crate::handler::note_local_piv_changed();
+    fn note_local_card_changed(&mut self) {
+        crate::handler::note_local_card_changed();
     }
 
     fn note_local_pin_changed(&mut self) {

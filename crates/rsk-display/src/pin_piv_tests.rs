@@ -76,7 +76,7 @@ fn each_piv_pin_menu_action_changes_only_its_selected_reference() {
         let mut ui = env.ui(Pad::taps(&taps));
         ui.hooks.presence_ms = 5000;
         env.local(&mut ui).run_piv_pins();
-        assert_eq!(ui.hooks.piv_changed, 1);
+        assert_eq!(ui.hooks.card_changed, 1);
         let changed = if selection == 1 {
             PinRef::Puk
         } else {
@@ -121,7 +121,7 @@ fn changing_each_reference_verifies_the_old_secret_and_accepts_the_new_one_over_
         let mut ui = env.ui(Pad::taps(&taps));
         ui.hooks.presence_ms = 3000;
         env.local(&mut ui).run_change_piv_ref(which);
-        assert_eq!(ui.hooks.piv_changed, 1);
+        assert_eq!(ui.hooks.card_changed, 1);
         assert_approval_was_delivered(&env, &ui);
         assert_eq!(verify(&env, which, NEW_PIN), rsk_sdk::Sw::OK);
         assert_ne!(verify(&env, which, default(which)), rsk_sdk::Sw::OK);
@@ -306,11 +306,11 @@ fn protecting_the_management_key_requires_device_pin_and_hold() {
     env.local(&mut ui).run_protect_mgm_key();
     assert!(!env.fs.borrow_mut().has_data(files::EF_PIVMAN_DATA));
     let mut ui = env.ui(Pad::taps_then_hold(
-        &pin_entry(PIN),
+        &[pin_entry(PIN), pin_entry(default(PinRef::Pin))].concat(),
         center(rsk_ui::DEL_HOLD_RECT),
     ));
     env.local(&mut ui).run_protect_mgm_key();
-    assert_eq!(ui.hooks.piv_changed, 1);
+    assert_eq!(ui.hooks.card_changed, 1);
     assert_approval_was_delivered(&env, &ui);
     let mut admin = [0; 64];
     let n = env
@@ -339,18 +339,16 @@ fn an_unread_fused_key_or_refused_write_cannot_protect_the_management_key() {
         let generation = env.fs.borrow().write_gen();
         env.local(&mut ui).run_protect_mgm_key();
         assert_eq!(env.fs.borrow().write_gen(), generation);
-        assert_eq!(ui.hooks.piv_changed, 0);
+        assert_eq!(ui.hooks.card_changed, 0);
         assert_eq!(ui.hooks.pin_changed, 0);
     }
     let (backend, medium) = rsk_fs::storage::faults::Cut::new();
     let env = Env::over(backend);
     files::scan_files(&dev(), &mut env.fs.borrow_mut(), &mut *env.rng.borrow_mut()).unwrap();
-    let mut samples = vec![None; 4];
-    samples.extend(core::iter::repeat_n(
-        Some(center(rsk_ui::DEL_HOLD_RECT)),
-        3 * (HOLD_MS / TOUCH_POLL_MS) as usize,
+    let mut ui = env.ui(Pad::taps_then_hold(
+        &pin_entry(default(PinRef::Pin)),
+        center(rsk_ui::DEL_HOLD_RECT),
     ));
-    let mut ui = env.ui(Pad::script(&samples));
     let generation = env.fs.borrow().write_gen();
     let fids = [
         files::key_fid(files::SLOT_CARDMGM).get(),

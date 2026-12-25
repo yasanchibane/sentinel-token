@@ -17,6 +17,7 @@ workspace = true
 # globals sit behind `Hooks` — so the emulator can drive the same flow against a
 # window.
 [dependencies]
+qrcodegen-no-heap = { workspace = true }
 rsk-sdk = { workspace = true }
 rsk-fs = { workspace = true }
 rsk-crypto = { workspace = true }

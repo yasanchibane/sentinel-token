@@ -100,8 +100,8 @@ fn service_head<D: DrawTarget<Color = Rgb565>>(
     glyph::draw(
         t,
         Glyph::Globe,
-        Point::new(chip.x + 8, chip.y + 8),
-        22,
+        Point::new(chip.x + 9, chip.y + 9),
+        20,
         theme::TEXT,
         theme::CHIP,
     )?;
@@ -210,6 +210,25 @@ pub(super) fn confirm<D: DrawTarget<Color = Rgb565>>(
     t: &mut D,
     p: &ConfirmPrompt,
 ) -> Result<(), D::Error> {
+    confirm_header(t, p)?;
+    // Caution — a deliberate, plain-language warning against phishing.
+    ceremony_plate(
+        t,
+        Glyph::Warn,
+        "Approve only if you",
+        "started this",
+        theme::WARN_BG,
+        theme::WARN_BORDER,
+        theme::WARN,
+    )?;
+    outline_button(t, DENY_RECT, "Deny", theme::DENY)?;
+    render_hold_button(t, ALLOW_RECT, "Hold to approve", theme::APPROVE)
+}
+
+fn confirm_header<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    p: &ConfirmPrompt,
+) -> Result<(), D::Error> {
     t.clear(BG)?;
     status_bar(t)?;
     glyph::draw(
@@ -237,19 +256,35 @@ pub(super) fn confirm<D: DrawTarget<Color = Rgb565>>(
     if !p.primary.is_empty() {
         service_head(t, CEREMONY_HEAD_TOP, &p.primary, &p.secondary)?;
     }
-    // Caution — a deliberate, plain-language warning against phishing.
-    ceremony_plate(
+    Ok(())
+}
+
+/// Keep the untrusted site apart from the firmware's description of the grant.
+pub fn render_permission<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    prompt: &ConfirmPrompt,
+    lines: &[&str],
+    tap: bool,
+) -> Result<(), D::Error> {
+    confirm_header(t, prompt)?;
+    let mut y = if prompt.primary.is_empty() { 94 } else { 124 };
+    for line in lines.iter().filter(|line| !line.is_empty()) {
+        text_left(t, line, EgPoint::new(14, y), Role::Body, theme::TEXT_2)?;
+        y += 19;
+    }
+    text_left(
         t,
-        Glyph::Warn,
-        "Approve only if you",
-        "started this",
-        theme::WARN_BG,
-        theme::WARN_BORDER,
+        "Only if you started this",
+        EgPoint::new(14, 224),
+        Role::BodyStrong,
         theme::WARN,
     )?;
-    // Deny is a single tap (low emphasis); Approve is a deliberate hold that fills.
     outline_button(t, DENY_RECT, "Deny", theme::DENY)?;
-    render_hold_button(t, ALLOW_RECT, "Hold to approve", theme::APPROVE)
+    if tap {
+        button(t, ALLOW_RECT, "Allow", theme::APPROVE)
+    } else {
+        render_hold_button(t, ALLOW_RECT, "Hold to approve", theme::APPROVE)
+    }
 }
 
 /// The trusted **add-passkey** prompt (the design's `makeCredential` step): a dashed
@@ -272,8 +307,8 @@ where
     glyph::draw(
         t,
         Glyph::Globe,
-        Point::new(tile.x + 18, tile.y + 18),
-        38,
+        Point::new(tile.x + 19, tile.y + 19),
+        36,
         theme::TEXT,
         BG,
     )?;

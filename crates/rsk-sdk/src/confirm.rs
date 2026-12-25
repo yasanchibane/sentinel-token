@@ -15,7 +15,7 @@
 /// host-test stand-in ignore it — they confirm on a press regardless — so a key
 /// with no screen behaves exactly as before.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ConfirmKind {
+pub enum ConfirmKind<'a> {
     /// An Approve/Deny presence prompt — the default for FIDO sign-in
     /// (`getAssertion`), FIDO selection/probe, and the OpenPGP/PIV/OATH/OTP touch
     /// policies.
@@ -23,6 +23,11 @@ pub enum ConfirmKind {
     /// A WebAuthn registration (`makeCredential`) — the display offers to save a new
     /// passkey for the named account instead of a bare Approve/Deny.
     Register,
+    /// Firmware-supplied scope lines. Only an ordinary sign-in grant can use a tap.
+    Permission {
+        lines: &'a [&'static str],
+        tap: bool,
+    },
 }
 
 /// What an on-screen Approve/Deny prompt should say while a touch is requested.
@@ -37,7 +42,7 @@ pub struct Confirm<'a> {
     pub title: &'static str,
     pub primary: &'a [u8],
     pub secondary: &'a [u8],
-    pub kind: ConfirmKind,
+    pub kind: ConfirmKind<'a>,
 }
 
 impl<'a> Confirm<'a> {

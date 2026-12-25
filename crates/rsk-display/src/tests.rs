@@ -355,6 +355,7 @@ pub enum PanelSignal {
 pub struct Board {
     pub backlight: u16,
     pub led: u8,
+    pub led_once: core::cell::Cell<Option<u8>>,
     /// How many more polls the wake button reports pressed. A press is *spent* as
     /// it is read, so the bounded release waits return on their next poll rather
     /// than running their two-second bound out.
@@ -374,10 +375,11 @@ pub struct Board {
     pub slot: rsk_device::reboot::RebootSlot,
     pub presence_ms: u32,
     pub secure_boot: bool,
+    pub usb_configured: bool,
     pub attach_ms: u64,
     /// How many times a panel-set PIN told the host side to end its sessions.
     pub pin_changed: usize,
-    pub piv_changed: usize,
+    pub card_changed: usize,
     /// …and how many times a failed clientPIN comparison at the pad did.
     pub pin_failed: usize,
     /// How many times a returned panel flow asked for the dead stack to be swept.
@@ -393,6 +395,7 @@ impl Board {
         Self {
             backlight: 0,
             led: rsk_led::STATUS_IDLE,
+            led_once: core::cell::Cell::new(None),
             wake_polls: core::cell::Cell::new(0),
             up_pending: false,
             cancel: false,
@@ -404,9 +407,10 @@ impl Board {
             // inside a test rather than the device's 30 s.
             presence_ms: 400,
             secure_boot: false,
+            usb_configured: true,
             attach_ms: 0,
             pin_changed: 0,
-            piv_changed: 0,
+            card_changed: 0,
             pin_failed: 0,
             sweeps: 0,
             rsa_key: None,
@@ -436,10 +440,13 @@ impl Hooks for Board {
         left > 0
     }
     fn led_status(&self) -> u8 {
-        self.led
+        self.led_once.take().unwrap_or(self.led)
     }
     fn set_led_status(&mut self, status: u8) {
         self.led = status;
+    }
+    fn usb_configured(&self) -> bool {
+        self.usb_configured
     }
     fn attach_elapsed_ms(&self) -> u64 {
         self.attach_ms
@@ -457,8 +464,8 @@ impl Hooks for Board {
     fn reboot_pending(&self) -> bool {
         self.slot.pending()
     }
-    fn note_local_piv_changed(&mut self) {
-        self.piv_changed += 1;
+    fn note_local_card_changed(&mut self) {
+        self.card_changed += 1;
     }
 
     fn note_local_pin_changed(&mut self) {
@@ -1001,6 +1008,7 @@ fn a_board_without_optional_hooks_reports_no_hardware_or_side_effects() {
     board.sweep_dead_stack();
     assert!(!board.wake_pressed());
     assert_eq!(board.led_status(), rsk_led::STATUS_IDLE);
+    assert!(board.usb_configured());
     assert_eq!(board.attach_elapsed_ms(), 0);
     assert!(!board.host_request_pending_after(Instant::now()));
     assert!(!board.host_request_pending());

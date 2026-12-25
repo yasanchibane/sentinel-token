@@ -361,6 +361,21 @@ audit or a proof of constant-time code generation. The existing 0.6.2 exemption
 remains the explicitly unaudited base; tests and target checks are separate.
 """
 
+[[audits.qrcodegen-no-heap]]
+who = "OpenAI Codex (automated source and integration review, 2026-12-25)"
+criteria = "safe-to-deploy"
+version = "1.8.1"
+notes = """
+Checked the crate archive against Cargo.lock and reviewed the manifest and
+Rust source. The encoder forbids unsafe code and uses no heap, build script,
+I/O or dependencies. Its low-level APIs can panic on invalid buffer sizes.
+RS-Key uses encode_binary for public card data with two buffers sized for
+version 21. A 624-byte chunk takes at most 918 bytes with Base64 and armor.
+Exercised lengths 0 through 918, all 21 symbol sizes, quiet-zone reads and
+over-capacity rejection. This automated review covers the display's binary
+encoder use. It does not certify QR conformance or handling of secret data.
+"""
+
 [[audits.sha1]]
 who = "OpenAI Codex (automated integration delta review, 2026-11-29)"
 criteria = "safe-to-deploy"

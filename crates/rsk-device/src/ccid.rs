@@ -451,8 +451,9 @@ impl<'a, S: Storage, R: rsk_sdk::Rng + 'static, VP: rsk_vendor::Platform>
         // panel's one-shot clientPIN signal is taken here as well: the token it ends
         // must not survive into the next command on either transport.
         crate::reset_token_on_local_pin_change(self.hooks, self.fido.state, self.rng);
-        if self.hooks.borrow_mut().local_piv_changed() {
+        if self.hooks.borrow_mut().local_card_changed() {
             self.piv.deselect(&mut *self.fs.borrow_mut());
+            self.openpgp.deselect(&mut *self.fs.borrow_mut());
             self.disp.clear_pending();
             self.disp.clear_chaining();
         }

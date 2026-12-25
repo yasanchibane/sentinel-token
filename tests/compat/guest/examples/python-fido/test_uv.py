@@ -34,8 +34,8 @@ def test_display(rskey):
     env.pop("RSK_TEST_LIVE_HID", None)
     with subprocess.Popen([sys.executable, "-c", source, "uv"], env=env, stdout=subprocess.PIPE) as run:
         try:
-            for action in ("save", "hold"):
-                rskey.confirmation("hold").hold()
+            for permission, action in (("hold", "save"), ("allow", "hold")):
+                rskey.confirmation(permission).approve()
                 with rskey.expect_prompt("confirmation", purpose=action):
                     rskey.pin("fido").enter(test_pin)
                 rskey.confirmation(action).approve()

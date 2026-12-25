@@ -20,6 +20,9 @@ fn home_updates_with_an_unchanged_pin_match_a_full_render() {
     for (old, new) in [
         (StatusKind::Idle, StatusKind::Idle),
         (StatusKind::Processing, StatusKind::Touch),
+        (StatusKind::Boot, StatusKind::NoUsbData),
+        (StatusKind::NoUsbData, StatusKind::Idle),
+        (StatusKind::Idle, StatusKind::NoUsbData),
     ] {
         let previous = HomeView {
             status: old,
@@ -326,6 +329,20 @@ impl DrawTarget for Rec {
 }
 
 #[test]
+fn splash_uses_the_three_part_landing_logo() {
+    let mut d = Rec::new();
+    render(&mut d, &Screen::Splash).unwrap();
+    let blue = Rgb565::new(0, 29, 31);
+    let white = Rgb565::new(31, 63, 31);
+    assert_eq!(d.at(112, 109), white);
+    assert_eq!(d.at(120, 109), blue);
+    assert_eq!(d.at(124, 109), white);
+    assert_eq!(d.at(101, 137), blue);
+    assert_eq!(d.at(120, 137), BG);
+    assert_eq!(d.at(139, 137), blue);
+}
+
+#[test]
 fn splash_fits_and_draws() {
     let mut d = Rec::new();
     render(&mut d, &Screen::Splash).unwrap();
@@ -360,13 +377,12 @@ fn pin_marquee_never_touches_chevron_or_lock() {
     assert!(d.any_non_bg_in(band), "marquee drew nothing in the band");
     // the back-button column (left of the band) must stay clear — the long title can
     // never slide onto the chevron (the reported bug), at any scroll offset.
-    let back = Rect::new(PIN_CANCEL_RECT.x, 6, PIN_CANCEL_RECT.w, 28);
-    let right = Rect::new(band.x + band.w, 6, PANEL_W - (band.x + band.w), 28);
+    let right = Rect::new(band.x + band.w, band.y, PANEL_W - (band.x + band.w), band.h);
     for off in [0u32, 40, 120, 400] {
         let mut e = Rec::new();
         render_pin_title(&mut e, "OpenPGP Sign PIN", off).unwrap();
         assert!(
-            !e.any_non_bg_in(back),
+            !e.any_non_bg_in(PIN_CANCEL_RECT),
             "title painted over the back button at off={off}"
         );
         assert!(
@@ -399,13 +415,13 @@ fn pin_marquee_scrolls_long_but_not_short() {
 #[test]
 fn locked_screen_fits_and_draws() {
     let mut d = Rec::new();
-    render(&mut d, &Screen::Locked).unwrap();
+    render(&mut d, &Screen::Locked(crate::StatusKind::Idle)).unwrap();
     assert!(!d.oob, "locked screen drew outside the panel");
     assert!(d.drew_anything());
-    // The lock circle (surface fill) + accent glyph sit in the upper-middle band.
+    // The public USB and sign-in rows replace the private Home statistics.
     assert!(
         d.any_non_bg_in(Rect::new(0, 96, PANEL_W, 80)),
-        "lock circle / glyph missing"
+        "locked status card missing"
     );
 }
 
@@ -425,6 +441,7 @@ fn pin_blocked_screen_fits_and_warns() {
 fn every_home_status_fits_and_draws_with_nav() {
     for status in [
         StatusKind::Boot,
+        StatusKind::NoUsbData,
         StatusKind::Idle,
         StatusKind::Processing,
         StatusKind::Touch,
@@ -1049,7 +1066,9 @@ fn onboard_paints_buttons_in_their_hit_rects() {
 fn onboard_button_labels_fit_their_buttons() {
     // Both captions are centred inside their button rect; the long secondary one
     // must fit so it never overruns the button or clips.
-    assert!(font::width("Set a PIN", Role::Strong).unwrap() <= crate::ONBOARD_SET_RECT.w as u32);
+    assert!(
+        font::width("Set device PIN", Role::Strong).unwrap() <= crate::ONBOARD_SET_RECT.w as u32
+    );
     assert!(
         font::width("Continue without PIN", Role::Body).unwrap()
             <= crate::ONBOARD_SKIP_RECT.w as u32
@@ -1059,7 +1078,7 @@ fn onboard_button_labels_fit_their_buttons() {
 #[test]
 fn onboard_body_text_clears_the_set_button() {
     // The body lines sit above the primary button; the strip just above the button must
-    // stay background — a body line that descends into it overlaps "Set a PIN" (the
+    // stay background — a body line that descends into it overlaps "Set device PIN" (the
     // reported bug). 6 px is wider than the Body font's descent.
     let mut d = Rec::new();
     render(&mut d, &Screen::Onboard).unwrap();
@@ -1274,7 +1293,13 @@ fn confirm_with_empty_rp_stays_on_panel() {
 /// not listed here.
 const CEREMONY_TITLES: &[&str] = &[
     "Allow host PIN entry?",
-    "Allow host access?",
+    "Allow sign-in?",
+    "Allow registration?",
+    "Allow passkey access?",
+    "Manage passkeys?",
+    "Change settings?",
+    "Allow data writes?",
+    "Allow FIDO access?",
     "Always list passkeys?",
     "Attestation sign?",
     "Authenticate?",
@@ -1463,7 +1488,7 @@ fn pin_pad_fits_and_paints_keys_in_their_hit_rects() {
     let ok = pin_key_rect(2, 3);
     assert_eq!(d.at(ok.x + crate::PIN_KEY_W / 2, ok.y + 3), ALLOW_FILL);
     assert!(d.any_non_bg_in(ok));
-    // A digit key carries paint; Cancel is the low-emphasis outline in the deny colour.
+    // Cancel keeps its decline color inside the original hit area.
     assert!(d.any_non_bg_in(pin_key_rect(0, 0)));
     assert!(has_color(&d, PIN_CANCEL_RECT, theme::DENY));
     // Four entered digits paint cyan masked dots in the band above the grid.
@@ -1646,6 +1671,7 @@ fn every_settings_page_fits_and_draws() {
         SettingsPage::Timeout,
         SettingsPage::Sleep,
         SettingsPage::Security,
+        SettingsPage::DevicePin,
     ] {
         let mut d = Rec::new();
         render(&mut d, &Screen::Settings(view(page))).unwrap();

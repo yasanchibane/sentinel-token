@@ -95,6 +95,7 @@ fn address_order_sleep_and_inversion_do_not_change_gram_color_bytes() {
         command(&mut panel, DISPON, &[]);
         command(&mut panel, INVON, &[]);
         assert!(panel.inverted && !panel.sleeping && panel.enabled);
+        assert_eq!(panel.first_enable_writes, Some(1));
         command(&mut panel, SLPIN, &[]);
         command(&mut panel, DISPOFF, &[]);
         command(&mut panel, INVOFF, &[]);
@@ -157,8 +158,12 @@ fn serial_commands_and_split_pixel_bands_reach_the_named_window() {
     );
     assert_eq!(panel.pixels.iter().filter(|p| **p != 0).count(), 2);
     assert_eq!(panel.writes, 2);
+    command(&mut panel, DISPOFF, &[]);
+    command(&mut panel, DISPON, &[]);
+    assert_eq!(panel.first_enable_writes, Some(0));
     assert_eq!(panel.error, None);
     panel.sample(0);
+    assert_eq!(panel.first_enable_writes, None);
     assert!(panel.sleeping && !panel.enabled);
     assert!(panel.pixels.iter().all(|p| *p == 0));
 }

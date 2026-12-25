@@ -90,7 +90,7 @@ pub(crate) fn rsa_size_from_algo(algo: u8) -> Option<usize> {
 /// resolution in `crate::auth`, which is the other owner of the same question: a
 /// `0` byte an older build stored means "the card's default", and a legacy slot
 /// and a new one have to agree about what that is.
-pub(crate) fn default_pin_policy(slot: u8) -> u8 {
+pub fn default_pin_policy(slot: u8) -> u8 {
     match slot {
         SLOT_SIGNATURE => PINPOLICY_ALWAYS,
         // SP 800-73-4 makes 9E the slot usable WITHOUT a PIN — physical access,
@@ -784,7 +784,7 @@ pub(crate) fn attest<S: Storage>(
     Sw::OK
 }
 
-fn subject_key<'a, S: Storage>(
+pub(crate) fn subject_key<'a, S: Storage>(
     dev: &Device,
     fs: &mut Fs<S>,
     slot: u8,

@@ -441,7 +441,7 @@ that budget. Use direct calls inside a manual claim.
 | `key.presence()` | `touch()` on a button prompt, or `deny()` if offered |
 | `key.pin("fido")` | `enter(test_pin)`. Pass a string of 1–63 ASCII digits. The firmware enforces its own policy |
 | `key.selection("onboarding")` | `choose("skip")` if listed in `choices` |
-| `key.confirmation("save")` | `approve()`, or `deny()` if offered |
+| `key.confirmation("save")` or `key.confirmation("allow")` | `approve()`, or `deny()` if offered |
 | `key.confirmation("hold")` | `hold()`. Other purposes reject this method with `unsupported` |
 
 Sync locators expose `key`, `kind` and `purpose`. In asyncio read these

@@ -105,7 +105,7 @@ pub fn row<D: DrawTarget<Color = Rgb565>>(
         icon,
         Point::new(gx, (cy - 7) as u16),
         14,
-        theme::GREY,
+        theme::ACCENT,
         if chip { theme::CHIP } else { theme::ROW_BG },
     )?;
 

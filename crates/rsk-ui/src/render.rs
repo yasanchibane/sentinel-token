@@ -37,6 +37,8 @@ use crate::{
 };
 
 mod applets;
+mod key_admin;
+pub use key_admin::*;
 mod audit;
 mod backup;
 mod boot;
@@ -62,18 +64,18 @@ pub use backup::{
     render_seal_confirm, render_seed_phrase, render_share_picker, render_slip39_share,
 };
 pub use boot::render_locked_breathe;
-pub use ceremony::render_add_passkey;
+pub use ceremony::{render_add_passkey, render_permission};
 pub use home::{STATUS_ARC_START, render_home_change, render_status_arc};
 pub use passkeys::{
-    render_confirm_delete, render_passkeys_list, render_passkeys_page, render_rename,
-    render_rename_field, render_rename_keys, render_service, render_service_page,
+    render_confirm_delete, render_identity, render_passkeys_list, render_passkeys_page,
+    render_rename, render_rename_field, render_rename_keys, render_service, render_service_page,
 };
 pub use pin::{PIN_TITLE_BAND, pin_title_overflows, render_pin_dots, render_pin_title};
 pub use reset::{
     render_confirm_factory_reset, render_erasing, render_pin_blocked, render_success,
     render_success_circle, render_wipe_failed,
 };
-pub use settings::{render_firmware, render_rebooting};
+pub use settings::{render_firmware, render_rebooting, render_remove_pin};
 pub use tabs::{TabState, TabView};
 
 use boot::{locked, onboard, splash};
@@ -94,19 +96,9 @@ pub const PUSHED_BODY_RECT: Rect = Rect::new(0, CONTENT_TOP, PANEL_W, PANEL_H - 
 const BG: Rgb565 = theme::PANEL_BG;
 const FG: Rgb565 = theme::TEXT;
 const MUTED: Rgb565 = theme::MUTED;
-/// Affirmative fill — the PIN pad's OK key and the brightness level bar. Calm
-/// sea-green, not vivid, so it reads as confirmation rather than alarm. The decline
-/// pair (Deny / Cancel) is a low-emphasis outline in [`theme::DENY`] instead, so
-/// there is no filled-red counterpart const here.
 const ALLOW_FILL: Rgb565 = theme::APPROVE;
-/// Corner radius for the floating buttons — the design's 11px, matching [`CARD_RADIUS`].
 const BTN_RADIUS: u32 = 11;
-/// Corner radius for the pad / stepper key surfaces — the design's 9px, tighter than the
-/// 11px buttons (handoff: "PIN keypad: … corner radius 9").
 const KEY_RADIUS: u32 = 9;
-/// Fill for the numeric PIN keys and the settings −/+ steppers — a dark neutral card
-/// ([`theme::KEY_BG`]) edged with [`theme::KEY_BORDER`]. The affirmative OK is a solid
-/// Allow-green key and Del a backspace glyph, so the special keys still stand out.
 const KEY_FILL: Rgb565 = theme::KEY_BG;
 
 /// Center the screen horizontally on a half-pixel-free integer midline.
@@ -121,7 +113,7 @@ where
     target.clear(BG)?;
     match screen {
         Screen::Splash => splash(target),
-        Screen::Locked => locked(target),
+        Screen::Locked(status) => locked(target, *status),
         Screen::Onboard => onboard(target),
         Screen::Home(v) => home(target, v),
         Screen::Confirm(prompt) => confirm(target, prompt),
@@ -283,7 +275,12 @@ fn button<D: DrawTarget<Color = Rgb565>>(
     fill: Rgb565,
 ) -> Result<(), D::Error> {
     crate::aa::rounded_rect(t, r, BTN_RADIUS, Some(fill), None, BG)?;
-    text_on(t, label, center(r), Role::Strong, FG, fill)
+    let ink = if fill == ALLOW_FILL {
+        theme::ON_ACTION
+    } else {
+        FG
+    };
+    text_on(t, label, center(r), Role::Strong, ink, fill)
 }
 
 /// Paint a rounded key surface at `r`: a `fill`, plus (when `bordered`) a subtle
@@ -324,19 +321,22 @@ fn glyph_centered<D: DrawTarget<Color = Rgb565>>(
     )
 }
 
-/// A back / cancel affordance with a **visible bounded tap target**: a rounded outline
-/// drawn around the whole hit `rect` (so it is obvious how large the pressable area is)
-/// with a centred chevron inside. Used for every small back/cancel chevron — the title
-/// bar, the chrome-less modals, the PIN pad — so they all read as real buttons rather
-/// than a lone glyph. The outline tints with the action `color` (accent for a plain
-/// back, the decline colour for a cancel).
+/// Keep the same round face inside the larger title, modal and PIN touch targets.
 fn back_button<D: DrawTarget<Color = Rgb565>>(
     t: &mut D,
     rect: Rect,
     color: Rgb565,
 ) -> Result<(), D::Error> {
-    crate::aa::rounded_rect(t, rect, 9, None, Some((color, 1)), BG)?;
-    glyph_centered(t, Glyph::Back, rect, 18, color, BG)
+    const DIAMETER: u32 = 28;
+    let radius = DIAMETER as i32 / 2;
+    let fill = if color == theme::DENY {
+        theme::DANGER_BG
+    } else {
+        theme::TINT_BLUE
+    };
+    let origin = center(rect) - EgPoint::new(radius, radius);
+    crate::aa::filled_circle(t, origin, DIAMETER, fill, BG)?;
+    glyph_centered(t, Glyph::Back, rect, 20, color, fill)
 }
 
 /// Draw `s` centered on `at` (horizontal center, vertical middle).
@@ -536,18 +536,16 @@ fn text_right_ellipsized_on<D: DrawTarget<Color = Rgb565>>(
     font::left(&mut t.clipped(&eg_rect(clip)), out, at, role, color, bg)
 }
 
-/// The persistent top **status bar** (the design's framing chrome): a mono "RS-Key"
-/// wordmark at the left and the USB power indicator at the right. Faint, so it frames
-/// the screen without competing with content. This is a bus-powered device, so the power
-/// indicator is always the USB plug + "USB" label — never a battery.
+/// Keep the RS-Key mark on the left and bus power on the right.
 pub fn status_bar<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::Error> {
     let cy = STATUS_BAR_H as i32 / 2 + 1;
+    glyph::draw(t, Glyph::Mark, Point::new(12, 6), 14, theme::ACCENT, BG)?;
     text_left(
         t,
         "RS-Key",
-        EgPoint::new(13, cy),
+        EgPoint::new(31, cy),
         Role::MonoSmall,
-        theme::FAINT,
+        theme::ACCENT,
     )?;
     // USB indicator: the "USB" label flush to the right edge, the plug glyph just left
     // of it (measured so they sit together regardless of the label's width).
@@ -748,7 +746,7 @@ fn row_body<D: DrawTarget<Color = Rgb565>>(
         icon,
         Point::new(gx, (cy - 7) as u16),
         14,
-        theme::GREY,
+        theme::ACCENT,
         if chip { theme::CHIP } else { theme::ROW_BG },
     )?;
     let mut right_x = rect.x as i32 + rect.w as i32 - 8;
@@ -901,6 +899,15 @@ fn nav_items<D: DrawTarget<Color = Rgb565>>(
         // Glyph high in the cell, its caption centred below — four tabs at 60px each
         // are tight, so the label disambiguates the (smaller, 16px) icon.
         let cx = r.x + r.w / 2;
+        // A tab switch repaints just the two affected cells, including the old marker.
+        if tab == active || previous == Some(tab) {
+            let marker = if tab == active {
+                theme::ACCENT
+            } else {
+                theme::NAV_BG
+            };
+            t.fill_solid(&eg_rect(Rect::new(cx - 13, NAV_TOP + 1, 26, 2)), marker)?;
+        }
         glyph::draw(
             t,
             g,
@@ -921,10 +928,7 @@ fn nav_items<D: DrawTarget<Color = Rgb565>>(
     Ok(())
 }
 
-/// The lighter progress wash a hold button grows as the finger holds — what the design's
-/// `rgba(255,255,255,.26)` overlay resolves to over the solid base: [`theme::HOLD_ON_RED`]
-/// over a red ([`theme::DANGER_FILL`]) base, else [`theme::HOLD_ON_BLUE`] over the blue
-/// primary. Keyed off the base colour so each caller passes only its one fill.
+/// Both hold colours retain dark text across the moving edge.
 fn hold_overlay(base: Rgb565) -> Rgb565 {
     if base == theme::DANGER_FILL {
         theme::HOLD_ON_RED
@@ -933,7 +937,7 @@ fn hold_overlay(base: Rgb565) -> Rgb565 {
     }
 }
 
-/// Re-stamp the centred white label of a hold button on top of the fill, so the advancing
+/// Re-stamp the centred label of a hold button on top of the fill, so the advancing
 /// progress edge never eats it. Small caption so longer labels ("Hold to approve") fit.
 fn hold_label<D: DrawTarget<Color = Rgb565>>(
     t: &mut D,
@@ -947,8 +951,8 @@ fn hold_label<D: DrawTarget<Color = Rgb565>>(
         t,
         label,
         center(rect),
-        Role::Body,
-        FG,
+        Role::BodyStrong,
+        theme::ON_ACTION,
         left_bg,
         right_bg,
         split_x,
@@ -956,7 +960,7 @@ fn hold_label<D: DrawTarget<Color = Rgb565>>(
 }
 
 /// The **static base** of a hold-to-confirm button: a solid `fill` card (the design's
-/// primary blue / danger red) with the centred white label. Painted once when the screen
+/// primary blue / danger red) with the centred label. Painted once when the screen
 /// appears and again on a hold reset; [`render_hold_fill`] then grows the lighter
 /// `hold_overlay` wash over it without re-clearing the card, so the build-up never
 /// flickers.

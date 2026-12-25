@@ -5,13 +5,11 @@
 
 use super::*;
 
-/// The built-in-UV PIN pad in the new design language: a lock-marked header with a
-/// low-emphasis outlined Cancel, the cyan masked entry, then the 3×4 grid of dark
-/// neutral key cards — Del a backspace glyph, OK a solid green check. Each key is
-/// painted in the exact [`pin_key_rect`] that [`crate::hit_pin`] maps a tap to, and
-/// only masked dots — never the digits — are shown.
-/// Vertical centre of the PIN-screen title row (matches the back button + Lock glyph).
-const PIN_TITLE_CY: i32 = 20;
+/// Align the title and lock with the centre of the cancel button.
+const PIN_TITLE_CY: i32 = (PIN_CANCEL_RECT.y + PIN_CANCEL_RECT.h / 2) as i32;
+const PIN_TITLE_HEIGHT: u16 = 28;
+const PIN_LOCK_SIZE: u16 = 18;
+const PIN_LOCK_X: u16 = PANEL_W - 8 - PIN_LOCK_SIZE;
 /// Gap (px) between the two looped copies of a scrolling (marquee) PIN title.
 const PIN_TITLE_GAP: u32 = 28;
 
@@ -22,9 +20,9 @@ const PIN_TITLE_GAP: u32 = 28;
 /// single-transaction blit.
 pub const PIN_TITLE_BAND: Rect = Rect::new(
     PIN_CANCEL_RECT.x + PIN_CANCEL_RECT.w + 4,
-    6,
-    (PANEL_W - 26) - 4 - (PIN_CANCEL_RECT.x + PIN_CANCEL_RECT.w + 4),
-    28,
+    PIN_TITLE_CY as u16 - PIN_TITLE_HEIGHT / 2,
+    PIN_LOCK_X - 4 - (PIN_CANCEL_RECT.x + PIN_CANCEL_RECT.w + 4),
+    PIN_TITLE_HEIGHT,
 );
 
 /// Whether `title` is too wide for the PIN title band — i.e. it needs the marquee.
@@ -85,16 +83,15 @@ pub fn render_pin_title<D: DrawTarget<Color = Rgb565>>(
 }
 
 pub(super) fn pin<D: DrawTarget<Color = Rgb565>>(t: &mut D, pad: &PinPad) -> Result<(), D::Error> {
-    // Custom header (not `render_header`): the Cancel back button keeps its top-left hit
-    // rect — clear of the digit grid, so a digit tap can never abandon entry. The title is
-    // drawn in the band *between* that button and the Lock — centred if it fits, else a
-    // marquee (here at offset 0 = head-first; `collect_pin` animates it) so a wide title
-    // like "OpenPGP Sign PIN" can't slide under either.
-    let lock_x = PANEL_W - 26;
     render_pin_title(t, pad.title, 0)?;
-    glyph::draw(t, Glyph::Lock, Point::new(lock_x, 6), 18, theme::ACCENT, BG)?;
-    // Cancel is an outlined back button (not a wide "Cancel" word that would collide
-    // with the centred title) in the decline colour, filling its PIN_CANCEL_RECT hit area.
+    glyph::draw(
+        t,
+        Glyph::Lock,
+        Point::new(PIN_LOCK_X, PIN_TITLE_CY as u16 - PIN_LOCK_SIZE / 2),
+        PIN_LOCK_SIZE,
+        theme::ACCENT,
+        BG,
+    )?;
     back_button(t, PIN_CANCEL_RECT, theme::DENY)?;
     // Entry starts masked; the reveal eye (drawn by `masked_entry`) toggles it live.
     masked_entry(t, pad.entered, pad.expected, None)?;
@@ -104,17 +101,13 @@ pub(super) fn pin<D: DrawTarget<Color = Rgb565>>(t: &mut D, pad: &PinPad) -> Res
         while col < PIN_COLS {
             let r = pin_key_rect(col, row);
             match pin_grid_key(col, row, &pad.layout) {
-                // OK is a solid green key with a white check; Del a backspace glyph on a
-                // dark card; the digits are dark cards with a white numeral.
                 PinKey::Ok => {
                     key_surface(t, r, ALLOW_FILL, false)?;
-                    glyph_centered(t, Glyph::Check, r, 24, FG, ALLOW_FILL)?;
+                    glyph_centered(t, Glyph::Check, r, 20, theme::ON_ACTION, ALLOW_FILL)?;
                 }
                 PinKey::Del => {
-                    // The design's darker backspace key (#101317), set apart from the
-                    // neutral digit cards (#15191F).
                     key_surface(t, r, theme::KEY_DARK, true)?;
-                    glyph_centered(t, Glyph::Backspace, r, 24, MUTED, theme::KEY_DARK)?;
+                    glyph_centered(t, Glyph::Backspace, r, 20, MUTED, theme::KEY_DARK)?;
                 }
                 key => {
                     key_surface(t, r, KEY_FILL, true)?;
@@ -181,6 +174,7 @@ fn pin_caption_text(c: PinCaption) -> &'static str {
         PinCaption::ChoosePin => "Choose a PIN",
         PinCaption::Reenter => "Re-enter to confirm",
         PinCaption::TooWeak => "Too easy to guess",
+        PinCaption::CreationDate => "YYYYMMDD · UTC",
     }
 }
 

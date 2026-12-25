@@ -11167,3 +11167,42 @@ mod move_absence;
 
 #[path = "raw_record_contract_tests.rs"]
 mod raw_record_contracts;
+
+#[test]
+fn offline_piv_rsa_certificate_matches_the_generated_slot() {
+    let mut fs = new_fs();
+    let mut rng = TestRng(311);
+    let dev = Device {
+        serial_hash: &HASH,
+        serial_id: &SERIAL,
+        otp_key: None,
+        latched: false,
+    };
+    scan_files(&dev, &mut fs, &mut rng).unwrap();
+    assert_eq!(protect_mgm_key(&dev, &mut fs, &mut rng), Sw::OK);
+    let key = rsk_rsa::generate_rsa(&mut crate::RsaRng(&mut rng), 2048).unwrap();
+    let slot = SLOT_SIGNATURE;
+    let action = panel::Action::Generate {
+        algo: ALGO_RSA2048,
+        pin: PINPOLICY_ALWAYS,
+        touch: TOUCHPOLICY_ALWAYS,
+        replace: false,
+        rsa: Some(&key),
+    };
+    panel::apply(&dev, &mut fs, &mut rng, slot, &DEFAULT_PIN, action).unwrap();
+    panel::apply(
+        &dev,
+        &mut fs,
+        &mut rng,
+        slot,
+        &DEFAULT_PIN,
+        panel::Action::SelfSign,
+    )
+    .unwrap();
+    let mut buf = [0; MAX_OBJECT];
+    let der = panel::certificate(&mut fs, slot, &mut buf).unwrap();
+    let (_, cert) = x509_parser::parse_x509_certificate(der).unwrap();
+    let mut spki = [0; MAX_OBJECT];
+    let n = panel::public_key(&dev, &mut fs, slot, &mut spki).unwrap();
+    assert_eq!(cert.public_key().raw, &spki[..n]);
+}

@@ -2,7 +2,95 @@
 // Copyright (C) 2026 RS-Key contributors
 
 use super::*;
-use crate::tests::{Env, Pad, center, nowhere, settings_row};
+use crate::tests::{
+    Env, NEW_PIN, PIN, Pad, WRONG_PIN, center, dev, nowhere, pin_entry, settings_row,
+};
+
+#[test]
+fn remove_device_pin_keeps_the_fido_pin_and_skips_onboarding_after_reboot() {
+    let env = Env::new();
+    env.set_device_pin(PIN);
+    let fs = &env.fs;
+    rsk_fido::passkeys::store_local_pin(&dev(), &mut fs.borrow_mut(), NEW_PIN).unwrap();
+    let _ = rsk_fido::passkeys::spend_and_verify_local_pin(&dev(), &mut fs.borrow_mut(), WRONG_PIN);
+    let left = rsk_fido::passkeys::pin_retries_left(&mut fs.borrow_mut());
+    assert_eq!(left, Some(rsk_fido::consts::MAX_PIN_RETRIES - 1));
+    let mut ui = env.ui(Pad::taps_then_hold(
+        &pin_entry(PIN),
+        center(rsk_ui::DEL_HOLD_RECT),
+    ));
+    ui.locked = false;
+    ui.hooks.presence_ms = 3000;
+    ui.hooks.host_pending = true;
+    let mut last = Instant::now();
+    let mut local = env.local(&mut ui);
+    assert!(matches!(
+        local.settings_security(center(rsk_ui::settings_row_rect(0)), &mut last, &mut false),
+        Nav::Goto(SettingsPage::DevicePin)
+    ));
+    assert!(matches!(
+        local.settings_device_pin(center(rsk_ui::PIN_REMOVE_RECT), &mut last),
+        Nav::Goto(SettingsPage::Security)
+    ));
+    assert!(!local.home_pin_set);
+    assert_eq!(local.hooks.pin_changed, 0);
+    let reboot = env.ui(Pad::idle());
+    assert!(!reboot.locked && !reboot.onboarding && reboot.pin_declined);
+    assert_eq!(
+        rsk_fido::passkeys::pin_retries_left(&mut fs.borrow_mut()),
+        left
+    );
+    assert!(matches!(
+        rsk_fido::passkeys::spend_and_verify_local_pin(&dev(), &mut fs.borrow_mut(), NEW_PIN),
+        rsk_fido::passkeys::LocalPin::Ok
+    ));
+}
+
+#[test]
+fn device_pin_removal_must_reach_the_medium_before_showing_success() {
+    let (backend, medium) = rsk_fs::storage::faults::Undead::new(u32::MAX);
+    let env = Env::over(backend);
+    env.set_device_pin(PIN);
+    let mut ui = env.ui(Pad::taps_then_hold(
+        &pin_entry(PIN),
+        center(rsk_ui::DEL_HOLD_RECT),
+    ));
+    ui.locked = false;
+    ui.hooks.presence_ms = 3000;
+    ui.hooks.host_pending = true;
+    env.local(&mut ui).run_remove_device_pin();
+    assert!(medium.removals() > 0);
+    assert!(ui.home_pin_set);
+    let mut reboot = env.ui(Pad::idle());
+    assert!(reboot.pin_declined && reboot.locked);
+    rsk_ui::render_remove_pin(&mut reboot.frame(), rsk_ui::PinRemoval::Failed).unwrap();
+    assert!(ui.panel.pixels() == reboot.panel.pixels());
+}
+
+#[test]
+fn device_pin_removal_needs_the_current_pin_and_a_fresh_hold() {
+    for pin in [PIN, WRONG_PIN] {
+        let env = Env::new();
+        env.set_device_pin(PIN);
+        let mut points = pin_entry(pin);
+        if pin == WRONG_PIN {
+            points.push(center(rsk_ui::PIN_CANCEL_RECT));
+        } else {
+            points.push(center(rsk_ui::DEL_HOLD_RECT));
+            points.push(center(rsk_ui::PK_BACK_RECT));
+        }
+        let mut ui = env.ui(Pad::taps(&points));
+        ui.locked = false;
+        ui.hooks.presence_ms = 2000;
+        env.local(&mut ui).run_remove_device_pin();
+        assert_eq!(
+            rsk_fido::passkeys::device_pin_retries_left(&mut env.fs.borrow_mut()),
+            Some(rsk_fido::consts::MAX_PIN_RETRIES - u8::from(pin == WRONG_PIN))
+        );
+        assert!(env.ui(Pad::idle()).locked);
+        assert!(!ui.pin_declined);
+    }
+}
 
 #[test]
 fn an_adjust_page_decodes_only_minus_and_plus() {
@@ -126,7 +214,7 @@ fn saving_the_display_settings_preserves_the_onboarding_choice() {
     ui.pin_declined = true;
     ui.set_brightness(2);
     SLEEP_TIMEOUT_MS.store(15_000, Ordering::Relaxed);
-    env.local(&mut ui).save_display_config();
+    env.local(&mut ui).save_display_config().unwrap();
 
     let mut buf = [0u8; rsk_ui::DISPLAY_CONF_LEN];
     let n = env
@@ -199,7 +287,7 @@ fn the_scramble_row_toggles_in_place_and_persists() {
         "a flip that is never written is a setting that forgets itself"
     );
 
-    env.local(&mut ui).save_display_config();
+    env.local(&mut ui).save_display_config().unwrap();
     let mut buf = [0u8; rsk_ui::DISPLAY_CONF_LEN];
     let n = env
         .fs
@@ -267,7 +355,7 @@ fn a_factory_reset_writes_no_edit_into_the_store_it_wiped() {
     let mut ui = env.ui(Pad::taps_then_hold(&taps, center(rsk_ui::DEL_HOLD_RECT)));
     // What declining onboarding leaves behind, so the wipe has a record to remove.
     ui.pin_declined = true;
-    env.local(&mut ui).save_display_config();
+    env.local(&mut ui).save_display_config().unwrap();
     let issuer = rsk_piv::files::EF_ATTESTATION_CERT;
     env.fs.borrow_mut().put(issuer, b"issuer").unwrap();
 
@@ -300,7 +388,7 @@ fn a_wipe_the_store_refuses_reboots_nothing() {
     script.extend([None, Some(hold), None]);
     let mut ui = env.ui(Pad::script(&script));
     ui.pin_declined = true;
-    env.local(&mut ui).save_display_config();
+    env.local(&mut ui).save_display_config().unwrap();
     assert!(
         medium.value(EF_DISPLAY).is_some(),
         "control: a record to wipe"
@@ -654,7 +742,7 @@ fn settings_adjustment_pages_show_the_live_values_in_seconds() {
             scramble_pin: false,
         };
         assert!(rsk_ui::render(&mut expected.frame(), &Screen::Settings(view)).is_ok());
-        ui.shown = Some(Screen::Locked);
+        ui.shown = Some(Screen::Locked(rsk_ui::StatusKind::Idle));
         env.local(&mut ui).render_settings(page);
         assert!(
             ui.panel.pixels() == expected.panel.pixels(),

@@ -2781,8 +2781,30 @@ fn a_panel_piv_rekey_revokes_the_verified_host_session() {
     assert_eq!(sw(ccid.handle_apdu(&select(rsk_piv::PIV_AID), 0)), Sw::OK);
     assert_eq!(sw(ccid.handle_apdu(&verify, 0)), Sw::OK);
     assert_eq!(sw(ccid.handle_apdu(&status, 0)), Sw::OK);
-    env.board.borrow_mut().local_piv_change = true;
+    env.board.borrow_mut().local_card_change = true;
     assert_ne!(sw(ccid.handle_apdu(&status, 0)), Sw::OK);
-    assert!(!env.board.borrow().local_piv_change);
+    assert!(!env.board.borrow().local_card_change);
+    assert_eq!(sw(ccid.handle_apdu(&verify, 0)), Sw::OK);
+}
+
+#[test]
+fn a_local_card_edit_revokes_openpgp_admin_before_the_next_apdu() {
+    use rsk_openpgp::consts::*;
+    let env = Env::new();
+    rsk_openpgp::scan_files(
+        &crate::tests::dev(),
+        &mut env.fs.borrow_mut(),
+        &mut *env.rng.borrow_mut(),
+    )
+    .unwrap();
+    let mut ccid = env.ccid();
+    let verify = apdu(0, 0x20, 0, PW3_MODE83, PW3_DEFAULT);
+    let status = apdu(0, 0x20, 0, PW3_MODE83, &[]);
+    assert_eq!(sw(ccid.handle_apdu(&select(OPENPGP_AID), 0)), Sw::OK);
+    assert_eq!(sw(ccid.handle_apdu(&verify, 0)), Sw::OK);
+    assert_eq!(sw(ccid.handle_apdu(&status, 0)), Sw::OK);
+    env.board.borrow_mut().local_card_change = true;
+    assert_ne!(sw(ccid.handle_apdu(&status, 0)), Sw::OK);
+    assert!(!env.board.borrow().local_card_change);
     assert_eq!(sw(ccid.handle_apdu(&verify, 0)), Sw::OK);
 }

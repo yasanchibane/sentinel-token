@@ -19,3 +19,13 @@ fn palette_quantization_keeps_the_native_panel_high_bits() {
         assert_eq!(convert(red, green, blue), expected);
     }
 }
+
+#[test]
+fn action_text_stays_dark_against_both_the_button_and_its_progress_fill() {
+    use embedded_graphics::prelude::RgbColor;
+    for fill in [ACCENT_FILL, DANGER_FILL, HOLD_ON_BLUE, HOLD_ON_RED] {
+        assert!(fill.r() >= ON_ACTION.r() + 15);
+        assert!(fill.g() >= ON_ACTION.g() + 30);
+        assert!(fill.b() >= ON_ACTION.b() + 15);
+    }
+}

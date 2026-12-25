@@ -62,7 +62,11 @@ fn every_draw_failure(draw: impl Fn(&mut Panel) -> Result<(), usize>) {
 
 #[test]
 fn top_level_frames_and_pin_updates_propagate_every_panel_error() {
-    for screen in [Screen::Splash, Screen::Locked, Screen::Onboard] {
+    for screen in [
+        Screen::Splash,
+        Screen::Locked(crate::StatusKind::Idle),
+        Screen::Onboard,
+    ] {
         every_draw_failure(|d| render(d, &screen));
     }
     every_draw_failure(|d| render_locked_breathe(d, 3));
@@ -95,6 +99,7 @@ fn home_and_settings_updates_propagate_every_panel_error() {
     };
     for status in [
         StatusKind::Boot,
+        StatusKind::NoUsbData,
         StatusKind::Idle,
         StatusKind::Processing,
         StatusKind::Touch,
@@ -113,6 +118,7 @@ fn home_and_settings_updates_propagate_every_panel_error() {
         SettingsPage::Root,
         SettingsPage::Display,
         SettingsPage::Security,
+        SettingsPage::DevicePin,
         SettingsPage::Brightness,
         SettingsPage::Timeout,
         SettingsPage::Sleep,

@@ -147,8 +147,8 @@ where
     glyph::draw(
         t,
         Glyph::Lock,
-        Point::new((MIDX - 17) as u16, (cyc - 17) as u16),
-        34,
+        Point::new((MIDX - 18) as u16, (cyc - 18) as u16),
+        36,
         theme::DANGER,
         theme::DANGER_BG,
     )?;
@@ -197,8 +197,8 @@ where
     glyph::draw(
         t,
         Glyph::Warn,
-        Point::new((MIDX - 17) as u16, (cyc - 17) as u16),
-        34,
+        Point::new((MIDX - 18) as u16, (cyc - 18) as u16),
+        36,
         theme::DANGER,
         theme::DANGER_BG,
     )?;
@@ -303,7 +303,7 @@ where
             "Done",
             center(DEL_HOLD_RECT),
             Role::Strong,
-            FG,
+            theme::ON_ACTION,
             theme::ACCENT_FILL,
         )?;
     }

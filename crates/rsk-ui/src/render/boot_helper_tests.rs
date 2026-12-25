@@ -3,65 +3,73 @@
 
 use super::*;
 use crate::render::tests::Rec;
-use embedded_graphics::prelude::RgbColor;
 
 #[test]
-fn runtime_breathe_rgb_conversion_preserves_the_high_component_bits() {
-    for channels in [(0, 0, 0), (255, 255, 255), (154, 163, 173), (75, 80, 87)] {
-        let (red, green, blue) = std::hint::black_box(channels);
-        let color = rgb(red, green, blue);
-        assert_eq!(color.r(), red / 8);
-        assert_eq!(color.g(), green / 4);
-        assert_eq!(color.b(), blue / 8);
+fn the_lock_hint_stays_legible_during_the_whole_pulse() {
+    for (phase, level) in [15, 13, 11, 9, 8, 9, 11, 13].into_iter().enumerate() {
+        let mut actual = Rec::new();
+        render_locked_breathe(&mut actual, phase as u8).unwrap();
+        let mut expected = Rec::new();
+        text(
+            &mut expected,
+            "Menus locked",
+            EgPoint::new(120, 228),
+            Role::Body,
+            crate::aa::blend_coverage(theme::MUTED, theme::BG, level),
+        )
+        .unwrap();
+        assert_eq!(actual.px, expected.px);
     }
 }
 
-/// The frozen-roster frame controls for the boot screens. The expected frames are
-/// rebuilt from independent literals (a circle centre/diameter, a glyph origin, a text
-/// anchor), not the geometry the mutants rewrite, so a moved coordinate or a changed
-/// size fails the pixel equality.
 #[test]
 fn locked_frame_matches_its_geometry() {
-    let mut actual = Rec::new();
-    locked(&mut actual).unwrap();
-
-    let mut expected = Rec::new();
-    crate::aa::filled_circle(
-        &mut expected,
-        EgPoint::new(85, 96),
-        70,
-        theme::SURFACE,
-        theme::BG,
-    )
-    .unwrap();
-    glyph::draw(
-        &mut expected,
-        Glyph::Lock,
-        Point::new(103, 114),
-        34,
-        theme::ACCENT,
-        theme::SURFACE,
-    )
-    .unwrap();
-    text(
-        &mut expected,
-        "Locked",
-        EgPoint::new(120, 200),
-        Role::Heading,
-        FG,
-    )
-    .unwrap();
-    text(
-        &mut expected,
-        "Touch to unlock",
-        EgPoint::new(120, 228),
-        Role::Body,
-        rgb(154, 163, 173),
-    )
-    .unwrap();
-
-    assert_eq!(actual.px, expected.px);
-    assert!(!actual.oob && !expected.oob);
+    for status in [
+        StatusKind::Idle,
+        StatusKind::NoUsbData,
+        StatusKind::Boot,
+        StatusKind::Processing,
+        StatusKind::Touch,
+    ] {
+        let mut actual = Rec::new();
+        locked(&mut actual, status).unwrap();
+        let mut expected = Rec::new();
+        status_bar(&mut expected).unwrap();
+        home::status_header(&mut expected, status).unwrap();
+        if status == StatusKind::Idle {
+            group_card(&mut expected, 130, 2).unwrap();
+            row_body(
+                &mut expected,
+                crate::row_rect(130, 0),
+                Glyph::Usb,
+                "USB connected",
+                None,
+                false,
+                false,
+            )
+            .unwrap();
+            row_body(
+                &mut expected,
+                crate::row_rect(130, 1),
+                Glyph::Key,
+                "Ready for sign-in",
+                None,
+                false,
+                false,
+            )
+            .unwrap();
+        }
+        render_locked_breathe(&mut expected, 0).unwrap();
+        outline_button(
+            &mut expected,
+            Rect::new(14, 248, 212, 56),
+            "Unlock menus",
+            theme::ACCENT,
+        )
+        .unwrap();
+        assert_eq!(actual.px, expected.px);
+        assert!(!actual.oob);
+    }
 }
 
 /// A full ramp cycle wraps: phase 8 is the brightest shade again, so the hint reads
@@ -74,10 +82,10 @@ fn locked_breathe_wraps_at_a_full_phase_cycle() {
     let mut expected = Rec::new();
     text(
         &mut expected,
-        "Touch to unlock",
+        "Menus locked",
         EgPoint::new(120, 228),
         Role::Body,
-        rgb(154, 163, 173),
+        theme::MUTED,
     )
     .unwrap();
 
@@ -110,7 +118,7 @@ fn onboard_frame_matches_its_geometry() {
     .unwrap();
     text(
         &mut expected,
-        "Set a PIN?",
+        "Protect device menus?",
         EgPoint::new(120, 120),
         Role::Heading,
         FG,
@@ -118,7 +126,7 @@ fn onboard_frame_matches_its_geometry() {
     .unwrap();
     text(
         &mut expected,
-        "A device PIN locks the",
+        "Use a separate device PIN.",
         EgPoint::new(120, 146),
         Role::Body,
         MUTED,
@@ -126,7 +134,7 @@ fn onboard_frame_matches_its_geometry() {
     .unwrap();
     text(
         &mut expected,
-        "on-device menus.",
+        "You can still sign in while locked.",
         EgPoint::new(120, 164),
         Role::Body,
         MUTED,
@@ -135,7 +143,7 @@ fn onboard_frame_matches_its_geometry() {
     button(
         &mut expected,
         ONBOARD_SET_RECT,
-        "Set a PIN",
+        "Set device PIN",
         theme::ACCENT_FILL,
     )
     .unwrap();
@@ -167,27 +175,19 @@ fn splash_frame_matches_its_geometry() {
     splash(&mut actual).unwrap();
 
     let mut expected = Rec::new();
-    glyph::draw(
-        &mut expected,
-        Glyph::Shield,
-        Point::new(100, 92),
-        40,
-        theme::ACCENT,
-        BG,
-    )
-    .unwrap();
+    logo::draw(&mut expected, EgPoint::new(84, 84)).unwrap();
     text(
         &mut expected,
         "RS-Key",
-        EgPoint::new(120, 158),
-        Role::Heading,
+        EgPoint::new(120, 184),
+        Role::Ready,
         FG,
     )
     .unwrap();
     text(
         &mut expected,
         "trusted display",
-        EgPoint::new(120, 186),
+        EgPoint::new(120, 216),
         Role::Body,
         MUTED,
     )

@@ -905,7 +905,7 @@ fn a_cancel_ends_a_config_lock_touch_on_its_own_channel() {
 }
 
 #[test]
-fn the_panel_piv_signal_reaches_the_worker_once_and_preserves_the_fido_signal() {
+fn the_panel_card_signal_reaches_the_worker_once_and_preserves_the_fido_signal() {
     let mut panel = crate::display::EmuDisplayHooks::new(
         Rc::new(Cell::new(0)),
         || false,
@@ -919,11 +919,11 @@ fn the_panel_piv_signal_reaches_the_worker_once_and_preserves_the_fido_signal() 
         led: Default::default(),
         warm: false,
         local_pin: links.local_pin,
-        local_piv: links.local_piv,
+        local_card: links.local_card,
     };
-    rsk_display::Hooks::note_local_piv_changed(&mut panel);
-    assert!(worker.local_piv_changed());
-    assert!(!worker.local_piv_changed());
+    rsk_display::Hooks::note_local_card_changed(&mut panel);
+    assert!(worker.local_card_changed());
+    assert!(!worker.local_card_changed());
     assert!(worker.local_pin_changed());
     assert!(!worker.local_pin_changed());
 }

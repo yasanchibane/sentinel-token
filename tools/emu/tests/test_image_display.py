@@ -10,7 +10,8 @@ from unittest.mock import Mock
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from image_display import HidProgress, cancel, keypad, rgb565
+from image_display import HidProgress, cancel
+from pixels import keypad, rgb565
 
 
 class PixelInputTests(unittest.TestCase):

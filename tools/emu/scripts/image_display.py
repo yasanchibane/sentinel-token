@@ -25,7 +25,7 @@ from PIL import Image
 import image_assurance as a
 from ctaphid import Protocol2, decode, write
 from pixels import (ACCENT, BODY, BODY_STRONG, DANGER, HEADING, HEIGHT, MUTED,
-                    SURFACE, WIDTH, Font, confirm, keypad, rgb565)
+                    STRONG, SURFACE, TINT_BLUE, WIDTH, Font, confirm, hold_prompt, keypad)
 
 HOST_WATCHDOG = 600
 
@@ -177,10 +177,6 @@ def worker():
         pool.shutdown(wait=False, cancel_futures=True)
 
 
-def hold_prompt(frame):
-    return BODY.find(frame, "Hold to approve", (90, 245, 230, 305), bg=rgb565(47, 125, 240))
-
-
 def ceremonies(dev, panel, report, cases=None):
     progress = HidProgress(dev.hid)
     dev.hid = progress
@@ -278,7 +274,7 @@ def tabs(dev, panel, report):
 
         return panel.wait(f"tabs-{label}", settled)
 
-    page("onboarding", "Set a PIN?")
+    page("onboarding", "Protect device menus?")
     panel.tap(120, 272)
     home = page("home", "Ready", Font("READY"))
 
@@ -301,7 +297,7 @@ def tabs(dev, panel, report):
 
 
 def timeout(dev, panel, report):
-    panel.text("timeout-onboarding", "Set a PIN?")
+    panel.text("timeout-onboarding", "Protect device menus?")
     panel.tap(120, 272)
     panel.elapsed(300_000_000)
     panel.tap(210, 302)
@@ -370,7 +366,7 @@ def device_pin(dev, panel, report):
     pin = "81726395"
 
     def provision():
-        panel.text("onboarding", "Set a PIN?")
+        panel.text("onboarding", "Protect device menus?")
         panel.tap(120, 272)
         panel.elapsed(300_000_000)
         panel.tap(210, 302)
@@ -393,7 +389,7 @@ def device_pin(dev, panel, report):
         panel.pin("device-new-retry", pin)
         panel.caption("device-confirm-retry", "Re-enter to confirm")
         panel.pin("device-confirm-good", pin)
-        panel.menu("device-set", "Change device PIN")
+        panel.menu("device-set", "Device PIN")
         assert layout != {str(n): (49 + 71 * ((n - 1) % 3), 108 + 55 * ((n - 1) // 3))
                           for n in range(1, 10)} | {"0": (120, 273)}, "PIN scrambling was not enabled"
         return layout
@@ -409,19 +405,19 @@ def device_pin(dev, panel, report):
         panel.elapsed(300_000_000)
         assert a.fields(dev.inspect("panel"))["backlight"] == "0", "wake button did not blank panel"
         panel.wake_button()
-        panel.text("device-locked", "Locked")
-        panel.tap(120, 200)
+        panel.text("device-locked", "Unlock menus", STRONG, fg=ACCENT, bg=TINT_BLUE)
+        panel.tap(120, 272)
         panel.pin("device-unlock-wrong", "91726395")
         panel.caption("device-wrong-refused", "Wrong PIN, 7 left", rejected=True)
         panel.tap(28, 23)
-        panel.text("device-unlock-cancelled", "Locked")
+        panel.text("device-unlock-cancelled", "Unlock menus", STRONG, fg=ACCENT, bg=TINT_BLUE)
 
     dev.measured("device-pin-refuse-unlock", refuse_unlock, report)
     dev.power_cycle()
 
     def unlock():
-        panel.text("device-locked-after-reboot", "Locked")
-        panel.tap(120, 200)
+        panel.text("device-locked-after-reboot", "Unlock menus", STRONG, fg=ACCENT, bg=TINT_BLUE)
+        panel.tap(120, 272)
         panel.caption("device-retries-persisted", "7 tries remaining")
         panel.pin("device-unlock-correct", pin)
         panel.elapsed(500_000_000)
@@ -435,7 +431,7 @@ def device_pin(dev, panel, report):
 
 
 def scramble(panel):
-    panel.text("onboarding", "Set a PIN?")
+    panel.text("onboarding", "Protect device menus?")
     panel.tap(120, 272)
     panel.elapsed(300_000_000)
     panel.tap(210, 302)
@@ -563,7 +559,7 @@ def main():
     parser.add_argument("--emulator", required=True, type=Path)
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--work", required=True, type=Path)
-    parser.add_argument("--only", choices=["ceremonies", "stale", "physical", "tabs", "timeout",
+    parser.add_argument("--only", choices=["startup", "ceremonies", "stale", "physical", "tabs", "timeout",
                                            "pin", "fido-pin", "ccid-pin"], default="ceremonies")
     parser.add_argument("--case", choices=["deny", "cancel", "short-hold", "approve"])
     args = parser.parse_args()
@@ -587,7 +583,13 @@ def main():
             report["frames"] = panel.frames
             try:
                 report["launch"] = dev.process.args
-                if args.only == "ceremonies":
+                if args.only == "startup":
+                    state = a.fields(dev.inspect("panel"))
+                    report["startup"] = state
+                    writes = state["first_enable_writes"]
+                    assert writes != "none", "display never enabled"
+                    assert int(writes) >= WIDTH * HEIGHT, f"display enabled after only {writes} pixels"
+                elif args.only == "ceremonies":
                     ceremonies(dev, panel, report, [args.case] if args.case else None)
                 else:
                     {"stale": stale_touch, "physical": physical, "tabs": tabs, "timeout": timeout, "pin": device_pin,

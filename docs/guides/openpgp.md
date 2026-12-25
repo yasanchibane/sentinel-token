@@ -141,6 +141,41 @@ restores the unhashed defaults.
 Both PIN retry counters go back to 3 with the PINs, and an admin PIN entered
 before the command stays valid after it — as on a YubiKey.
 
+## Set up OpenPGP on the display
+
+With only power connected, open **Apps → OpenPGP → Card setup**.
+
+1. In **PINs & recovery**, change the user PIN (PW1, at least six digits)
+   and admin PIN (PW3, at least eight). You can set or clear a reset code,
+   and unblock PW1 with that code or PW3. The keypad accepts digits.
+   If a host configured PIN derivation (KDF), use that host for administration.
+2. **Card holder** lets you set the public name, login and two-letter
+   language code. These fields are visible over USB.
+3. Choose **Create all keys** for three empty slots. The Curve25519 preset
+   uses Ed25519 for signing and authentication and Curve25519 for encryption.
+   P-256 and P-384 use the same curve across all three roles. To choose
+   algorithms separately, including RSA 2048, 3072 or 4096, open a role
+   and tap **Manage slot**.
+4. Select a touch policy. **Permanent** stays enabled until an applet reset.
+   Enter the creation date as `YYYYMMDD` (midnight UTC). The card uses
+   this date to compute the OpenPGP v4 fingerprint. Verify the summary and
+   hold to create the keys. The card writes one slot at a time. If power
+   fails, check each role before filling any remaining empty slots.
+5. Choose **Create certificate** or return to **Issue certificate** later.
+   Enter a public user ID and both PINs. This signs the identity and the two
+   subkey bindings. Each signature uses the normal signing counter and
+   touch policy. Cancelling leaves completed signatures counted.
+6. **View certificate → Export** shows the [QR pages](display.md#apps).
+   Save the combined text as `public.asc`. On any computer where you want
+   the public identity, run `gpg --import public.asc`.
+
+Issuance needs three generated keys with matching fingerprints and dates,
+and an empty first cardholder certificate (7F21). The certificate must fit
+in 2048 bytes. Large RSA combinations may exceed that limit. **Erase
+certificate** clears the first occurrence only. Remove any other stored
+certificates with your card tool before erasing a role. Erasing a private
+decryption key can make old messages unreadable.
+
 ## Generate keys on-card
 
 ```sh

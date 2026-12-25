@@ -1052,7 +1052,15 @@ fn census_full_frames(label: crate::Label) {
     };
     let screens = [
         ("render splash", Screen::Splash),
-        ("render locked", Screen::Locked),
+        (
+            "home without USB data",
+            Screen::Home(HomeView {
+                status: StatusKind::NoUsbData,
+                pin_set: true,
+                passkeys: u16::MAX,
+            }),
+        ),
+        ("render locked", Screen::Locked(crate::StatusKind::Idle)),
         ("render onboard", Screen::Onboard),
         (
             "render home",
@@ -1078,6 +1086,31 @@ fn census_full_frames(label: crate::Label) {
         ),
         ("render settings", Screen::Settings(settings)),
     ];
+    for state in [
+        crate::PinRemoval::Confirm,
+        crate::PinRemoval::Removed,
+        crate::PinRemoval::Failed,
+    ] {
+        retained_frame_fits("render_remove_pin", |scene| {
+            crate::render_remove_pin(scene, state)
+        });
+    }
+    for tap in [false, true] {
+        retained_frame_fits("render_permission", |scene| {
+            crate::render_permission(
+                scene,
+                &confirm,
+                &[
+                    "Create and use passkeys",
+                    "Manage saved passkeys",
+                    "Change security settings",
+                    "Write associated data",
+                    "Unknown permission",
+                ],
+                tap,
+            )
+        });
+    }
     for (name, screen) in screens {
         retained_frame_fits(name, |scene| crate::render(scene, &screen));
     }
@@ -1088,6 +1121,7 @@ fn census_full_frames(label: crate::Label) {
         SettingsPage::Timeout,
         SettingsPage::Sleep,
         SettingsPage::Security,
+        SettingsPage::DevicePin,
     ] {
         let view = SettingsView { page, ..settings };
         retained_frame_fits("render settings", |scene| {
@@ -1109,6 +1143,31 @@ fn census_full_frames(label: crate::Label) {
     });
     retained_frame_fits("render_service", |scene| {
         crate::render_service(scene, &label, true, &account_rows, u16::MAX - 1, u16::MAX)
+    });
+    retained_frame_fits("render_identity", |scene| {
+        crate::render_identity(scene, label.as_str())
+    });
+    retained_frame_fits("render_key_menu", |scene| {
+        crate::render_key_menu(
+            scene,
+            "Key management",
+            &[("Authentication", "Permanent"); 6],
+        )
+    });
+    retained_frame_fits("render_key_confirm", |scene| {
+        crate::render_key_confirm(
+            scene,
+            "Delete certificate?",
+            &["All keys remain on card"; 5],
+            "Hold to erase",
+            crate::theme::DANGER_FILL,
+        )
+    });
+    retained_frame_fits("render_key_note", |scene| {
+        crate::render_key_note(scene, "Key generation", &["Generating new keys"; 5])
+    });
+    retained_frame_fits("render_key_bytes", |scene| {
+        crate::render_key_bytes(scene, "Public certificate", &[0xff; 90], 99, 100)
     });
     retained_frame_fits("render_rename", |scene| {
         crate::render_rename(scene, label.as_str(), Some(b'Z'), Some(9))
@@ -1365,12 +1424,19 @@ const FULL_FRAME_RENDERERS: &[&str] = &[
     "render_confirm_factory_reset",
     "render_erasing",
     "render_firmware",
+    "render_identity",
+    "render_key_menu",
+    "render_key_note",
+    "render_key_confirm",
+    "render_key_bytes",
     "render_oath",
     "render_oath_cred",
     "render_openpgp",
     "render_openpgp_cardholder",
     "render_openpgp_key",
     "render_passkeys_list",
+    "render_permission",
+    "render_remove_pin",
     "render_pin_blocked",
     "render_piv",
     "render_piv_extra",

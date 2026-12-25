@@ -101,7 +101,7 @@ Run this when you need to alternate between a test and a second client.
 It uses the first screen on a fresh display key. Check that the
 [display build is available](../backends.md). Leave the export unattached.
 
-[![The first screen offers Set a PIN and Continue without PIN](../../images/emulator/panel.png)](../../images/emulator/panel.png)
+![The first screen offers Set device PIN and Continue without PIN](../../images/display-onboard.png)
 
 Choose one language. Save the program under the name shown, then
 run the command below it. Use `picoem` instead of `native` to run the
@@ -251,7 +251,7 @@ Save [screen.toml](../verification.md#verify-on-the-display) in the working dire
 The example uses its disposable **device** PIN. The separate FIDO PIN
 in the same file belongs to a later verification prompt.
 
-[![The locked display requests the device PIN before the application can proceed](../../images/emulator/unlock-display.png)](../../images/emulator/unlock-display.png)
+![The display offers Unlock menus while the key is ready for sign-in](../../images/display-locked.png)
 
 Save as `unlock.py` and run `python unlock.py native`.
 
@@ -298,12 +298,13 @@ node unlock.js native
 Expect `Unlock prompt closed`. The example checks the screen transition
 on an unimported key. For a local application, enable local import and
 wait for the required interface too. A HID path can appear while the
-screen is still locked. See [verification on the display](../verification.md#unlock-before-opening-a-client).
+screen is still locked. See [verification on the display](../verification.md#unlock-the-menus).
 
 | Prompt or gesture | Python | TypeScript |
 | --- | --- | --- |
 | Skip setup | `key.selection("onboarding").choose("skip")` | `await key.selection("onboarding").choose("skip")` |
 | Save a registration | `key.confirmation("save").approve()` | `await key.confirmation("save").approve()` |
+| Allow a sign-in request | `key.confirmation("allow").approve()` | `await key.confirmation("allow").approve()` |
 | Hold to approve | `key.confirmation("hold").hold()` | `await key.confirmation("hold").hold()` |
 | Enter the FIDO PIN on screen | `key.pin("fido").enter(value)` | `await key.pin("fido").enter(value)` |
 | Refuse a button request | `key.presence().deny()` | `await key.presence().deny()` |

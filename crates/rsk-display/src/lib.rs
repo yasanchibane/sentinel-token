@@ -97,6 +97,11 @@ pub trait Hooks {
         rsk_led::STATUS_IDLE
     }
     fn set_led_status(&mut self, _status: u8) {}
+    /// A physical panel reads the bus configuration. The native simulator
+    /// starts with an available virtual connection.
+    fn usb_configured(&self) -> bool {
+        true
+    }
     /// Milliseconds since the USB *attach*, so a panel-originated audit entry is
     /// stamped on the same clock as a host-originated one.
     fn attach_elapsed_ms(&self) -> u64 {
@@ -118,8 +123,8 @@ pub trait Hooks {
     /// A device PIN was re-keyed from the panel: the host side must end every
     /// session credential the old PIN authorized (CTAP 2.1 §6.5.5.6).
     fn note_local_pin_changed(&mut self) {}
-    /// A panel operation replaced a PIV PIN, PUK or management key.
-    fn note_local_piv_changed(&mut self) {}
+    /// A panel operation changed PIV or OpenPGP credentials.
+    fn note_local_card_changed(&mut self) {}
     /// A clientPIN comparison *failed* at the panel's pad. Same consequence — the
     /// host's outstanding `pinUvAuthToken` ends — for the other reason: the pad's
     /// current-PIN prompt is `changePIN`'s old-PIN check, and over USB that check

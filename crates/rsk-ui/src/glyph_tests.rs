@@ -28,7 +28,7 @@ struct Sym {
 fn sym(g: Glyph) -> Sym {
     use Glyph::*;
     match g {
-        Chevron | Backspace => Sym { v: false, h: true },
+        Chevron | Back | Backspace => Sym { v: false, h: true },
         Lock | Home | Shield | Warn | Usb | User => Sym { v: true, h: false },
         Sun | Globe | Gear | Eye | Lifebuoy | Cpu | Apps => Sym { v: true, h: true },
         _ => Sym { v: false, h: false },
@@ -70,7 +70,7 @@ impl DrawTarget for Rec {
     }
 }
 
-const ALL: [Glyph; 24] = [
+const ALL: [Glyph; 25] = [
     Glyph::Usb,
     Glyph::Check,
     Glyph::Backspace,
@@ -95,6 +95,7 @@ const ALL: [Glyph; 24] = [
     Glyph::Apps,
     Glyph::Terminal,
     Glyph::User,
+    Glyph::Mark,
 ];
 
 #[test]
@@ -150,7 +151,7 @@ fn generated_source_nibbles_preserve_all_authored_bitmap_coverage() {
 }
 
 /// Every glyph carries exactly the canonical sizes, and each bitmap is a square grid
-/// of `size` rows × `size` columns over the `'#'`/`'.'` alphabet — the invariant the
+/// of `size` rows × `size` columns of valid coverage values — the invariant the
 /// blitter and the symmetry test both rely on.
 #[test]
 fn every_bitmap_is_square_and_canonical() {
@@ -166,11 +167,15 @@ fn every_bitmap_is_square_and_canonical() {
             assert_eq!(b.rows.len(), n, "{g:?}@{} wrong row count", b.size);
             for (y, r) in b.rows.iter().enumerate() {
                 assert_eq!(r.len(), n, "{g:?}@{} row {y} wrong width", b.size);
-                assert!(
-                    r.bytes().all(|c| c == b'#' || c == b'.'),
-                    "{g:?}@{} row {y} has a non-#/. char",
-                    b.size
-                );
+                for (x, byte) in r.bytes().enumerate() {
+                    let level = b".123456789abcde#".iter().position(|&c| c == byte);
+                    assert_eq!(
+                        level,
+                        Some(usize::from(source_coverage(b, x as i32, y as i32))),
+                        "{g:?}@{} at ({x}, {y})",
+                        b.size
+                    );
+                }
             }
         }
     }
@@ -204,26 +209,27 @@ fn every_glyph_paints_inside_its_box() {
 }
 
 #[test]
-fn nav_size_glyphs_also_fit() {
-    // The bottom-nav tabs render at 20px — still inside the box.
-    for g in [Glyph::Home, Glyph::Key, Glyph::Gear] {
-        let mut d = Rec {
-            w: 28,
-            h: 28,
-            drew: false,
-            partial: false,
-            oob: false,
-        };
-        draw(
-            &mut d,
-            g,
-            Point::new(4, 4),
-            20,
-            Rgb565::WHITE,
-            Rgb565::BLACK,
-        )
-        .unwrap();
-        assert!(d.drew && !d.oob, "{g:?} did not fit at nav size");
+fn nav_glyphs_fit_at_both_small_sizes() {
+    for g in [Glyph::Home, Glyph::Key, Glyph::Apps, Glyph::Gear] {
+        for size in [16, 20] {
+            let mut d = Rec {
+                w: 28,
+                h: 28,
+                drew: false,
+                partial: false,
+                oob: false,
+            };
+            draw(
+                &mut d,
+                g,
+                Point::new(4, 4),
+                size,
+                Rgb565::WHITE,
+                Rgb565::BLACK,
+            )
+            .unwrap();
+            assert!(d.drew && !d.oob, "{g:?} did not fit at {size}px");
+        }
     }
 }
 
@@ -345,13 +351,7 @@ impl DrawTarget for Grid {
     }
 }
 
-/// Each glyph must be authored mirror-symmetric about the axes [`sym`] claims for it,
-/// at every canonical size — this is what guards against the "crooked" look. On an even
-/// box there is no true centre column, so a 1px centred stroke can't be mirror-exact;
-/// the centre band (the column/row that maps to its own neighbour) is exempt. Glyphs
-/// with a directional mark claim no axis, so the mark is not flagged. Checked only at
-/// canonical sizes — that is where the art is authored; off-canonical scaling is
-/// best-effort and not part of the symmetry contract.
+/// Partial coverage keeps even a stroke centred between two pixels symmetric.
 #[test]
 fn glyphs_respect_their_symmetry_axes() {
     for g in ALL {
@@ -371,18 +371,17 @@ fn glyphs_respect_their_symmetry_axes() {
                 Rgb565::BLACK,
             )
             .unwrap();
-            let center = |a: usize| (a as i32 - (s as i32 - 1 - a as i32)).abs() <= 1;
             for y in 0..s {
                 for x in 0..s {
-                    if sy.v && !center(x) {
+                    if sy.v {
                         assert!(
-                            grid.px[y * s + x].abs_diff(grid.px[y * s + (s - 1 - x)]) <= 2,
+                            grid.px[y * s + x] == grid.px[y * s + (s - 1 - x)],
                             "{g:?} at {s}px not left-right symmetric (row {y}, col {x})"
                         );
                     }
-                    if sy.h && !center(y) {
+                    if sy.h {
                         assert!(
-                            grid.px[y * s + x].abs_diff(grid.px[(s - 1 - y) * s + x]) <= 2,
+                            grid.px[y * s + x] == grid.px[(s - 1 - y) * s + x],
                             "{g:?} at {s}px not top-bottom symmetric (row {y}, col {x})"
                         );
                     }
@@ -422,6 +421,14 @@ fn runtime_bitmap_selection_prefers_the_larger_tie_in_either_table_order() {
         assert_eq!(pick(table, size).size, 5);
         assert_eq!(table[pick_index(table, size)].size, 5);
     }
+}
+
+#[test]
+fn status_bar_and_keypad_icons_have_precomputed_runs() {
+    assert!(fixed_coverage(Glyph::Mark, 14).is_some());
+    assert!(fixed_coverage(Glyph::Check, 20).is_some());
+    assert!(fixed_coverage(Glyph::Backspace, 20).is_some());
+    assert!(fixed_coverage(Glyph::Back, 20).is_some());
 }
 
 #[test]

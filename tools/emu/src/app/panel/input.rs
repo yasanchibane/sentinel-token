@@ -66,7 +66,8 @@ fn digits(engine: &mut Engine, pin: &str, purpose: &str) -> Result<()> {
         "expected numeric device PIN"
     );
     let scope = if purpose == "unlock" {
-        tap(engine, 120, 200, 320)?;
+        let r = rsk_ui::UNLOCK_RECT;
+        tap(engine, (r.x + r.w / 2).into(), (r.y + r.h / 2).into(), 320)?;
         wait(engine, |f| {
             f.describe().is_some_and(|s| s.purpose == "device")
         })?;

@@ -370,6 +370,7 @@ python tools/emu/scripts/image_display.py \
 
 | `--only` | What the test checks |
 | --- | --- |
+| `startup` | Check that the firmware writes a full frame before the first ST7789 display-on command. |
 | `ceremonies` | Approve, deny and cancel registration. Test the hold for sign-in and verify the signature. |
 | `tabs` | Visit each tab and applet, measure stack use and compare the final Home frame with the original. |
 | `stale`, `physical`, `timeout` | Exercise held and sliding contacts, release, cancellation and expiry. |

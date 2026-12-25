@@ -88,6 +88,17 @@ disposition = "must-read"
 why = "the record IS the configuration lock; a verifier that survives a clear keeps refusing the config writes the host was just told it may make."
 
 [[site]]
+file = "crates/rsk-display/src/settings.rs"
+method = "run_remove_device_pin"
+call = "let removal = fs.delete(fid);"
+verb = "delete"
+answer = "read"
+class = "secret-or-gate"
+metadata = "none"
+disposition = "must-read"
+why = "The device PIN gates local menus. The panel requires both a successful deletion and a fresh probe confirming absence before it reports the PIN removed."
+
+[[site]]
 file = "crates/rsk-fido/src/config.rs"
 method = "toggle_always_uv"
 call = "ctx.fs.delete(EF_ALWAYS_UV).map_err(|_| CtapError::Other)?;"
@@ -442,6 +453,39 @@ disposition = "best-effort"
 why = "one instance of the cardholder certificate: a public data object the host reads back with GET DATA and can overwrite, gating nothing."
 
 [[site]]
+file = "crates/rsk-openpgp/src/panel.rs"
+method = "remove"
+call = "fs.delete_key(role.key()).map_err(|_| Sw::MEMORY_FAILURE)?;"
+verb = "delete_key"
+answer = "read"
+class = "secret-or-gate"
+metadata = "none"
+disposition = "must-read"
+why = "If the private key survives, the card can still use it. A storage error stops the operation before the panel removes the public records."
+
+[[site]]
+file = "crates/rsk-openpgp/src/panel.rs"
+method = "remove"
+call = "fs.force_delete(fid).map_err(|_| Sw::MEMORY_FAILURE)?;"
+verb = "force_delete"
+answer = "read"
+class = "bookkeeping"
+metadata = "none"
+disposition = "must-read"
+why = "A stale public key, fingerprint or creation time keeps the role occupied. The panel must report incomplete cleanup even if the private key is gone."
+
+[[site]]
+file = "crates/rsk-openpgp/src/panel.rs"
+method = "apply"
+call = "Action::DeleteCertificate => fs.force_delete(EF_CH_1).map_err(|_| Sw::MEMORY_FAILURE),"
+verb = "force_delete"
+answer = "read"
+class = "bookkeeping"
+metadata = "none"
+disposition = "must-read"
+why = "The user asked to remove the certificate in 7F21 slot 1. A surviving certificate also blocks key removal, so the panel must surface the storage error."
+
+[[site]]
 file = "crates/rsk-openpgp/src/pin.rs"
 method = "load_dek"
 call = "let _ = fs.delete_key_over(stage, Some(&rearmed));"
@@ -616,6 +660,28 @@ class = "bookkeeping"
 metadata = "none"
 disposition = "must-read"
 why = "Only initial provisioning and legacy repair retire a stale F9 certificate here. A refused removal stops SELECT so GET DATA cannot return it after a later write failure. Administrator-provisioned F9 records skip repair."
+
+[[site]]
+file = "crates/rsk-piv/src/panel.rs"
+method = "apply"
+call = "fs.force_delete(cert).map_err(|_| Sw::MEMORY_FAILURE)"
+verb = "force_delete"
+answer = "read"
+class = "bookkeeping"
+metadata = "none"
+disposition = "must-read"
+why = "Removing the slot certificate is a separate panel action. A surviving certificate blocks key replacement or deletion, so the user needs the result."
+
+[[site]]
+file = "crates/rsk-piv/src/panel.rs"
+method = "apply"
+call = "fs.delete_key(key_fid(slot)).map_err(|_| Sw::MEMORY_FAILURE)?;"
+verb = "delete_key"
+answer = "read"
+class = "metadata"
+metadata = "drops-head"
+disposition = "must-read"
+why = "Deleting a PIV slot must retire both the private key and its EF_META head. An error from either stops the panel before it drops the remaining slot metadata."
 
 [[site]]
 file = "crates/rsk-piv/src/objects.rs"

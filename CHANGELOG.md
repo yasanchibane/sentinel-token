@@ -40,6 +40,25 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ### Firmware
 
+- Set up PIV and OpenPGP from the trusted display with USB power alone.
+  Manage slots, PINs and touch policies, create public certificates and
+  export them by QR. Local card changes revoke existing CCID logins
+  (bcdDevice 0x0C0C).
+- Keep the screen dark until the panel has refreshed with the full RS-Key
+  logo to prevent a flash of colored noise on startup (bcdDevice 0x0C0B).
+- Show USB status while device menus are locked. Explain each FIDO access
+  request and show the site when the permission is site-specific. A tap
+  allows a sign-in request. The sign-in itself still takes a hold.
+  Owners can remove the device PIN in Settings without resetting the key
+  or changing the FIDO PIN (bcdDevice 0x0C0A).
+- Show “No USB data” on Home after three seconds without USB configuration.
+  The display stops spinning, can sleep normally and returns to “Ready” when
+  a host configures the key (bcdDevice 0x0C09).
+- Give the trusted display the dark palette of the RS-Key sites and emulator.
+  Show the full RS-Key logo at startup. Redraw the icons at six sizes and
+  mark the active tab with a blue line.
+  Give the back button a round face while keeping its full touch area.
+  Hold buttons keep their dark labels as the progress bar advances.
 - Keep the reproducible UF2 builds and the separate Secure and Non-secure
   dependency inventories in the same release as the emulator.
 

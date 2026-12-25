@@ -3,6 +3,10 @@
 
 //! The Passkeys/Apps browse tabs: per-applet lists, details, keygen, audit log.
 
+mod key_admin;
+mod pgp_admin;
+mod piv_admin;
+mod public_qr;
 use super::gates::PinScope;
 use super::status::{KEYGEN_SPIN_MS, audit_kind, paged};
 use super::*;
@@ -461,12 +465,12 @@ where
         }
     }
 
-    /// The OpenPGP overview (read-only): the three key slots + a drill-in to each present
+    /// OpenPGP roles, cardholder data and setup. Each role opens its
     /// slot's detail. Same modal shape as [`Self::run_apps`]; `None` returns to the Apps
     /// chooser, `Some(tab)` leaves the hub to that tab.
     #[inline(never)]
     fn run_openpgp(&mut self) -> Option<NavTab> {
-        let view = self.load_openpgp();
+        let mut view = self.load_openpgp();
         let _ = rsk_ui::render_openpgp(&mut self.frame(), &view);
         self.shown = None;
         self.touch
@@ -483,16 +487,18 @@ where
                     break None;
                 }
                 if let Some(i) = rsk_ui::hit_list(p, rsk_ui::PK_LIST_TOP, rsk_ui::OPENPGP_ROWS) {
-                    // Rows 0..2 are the key slots (each drills in — an empty slot's detail
-                    // explains its role); row 3 opens the card-holder detail.
+                    // Cardholder data and setup follow the three key roles.
                     if (i as usize) < view.slots.len() {
                         self.run_openpgp_key(i as usize);
-                    } else {
+                    } else if i == 3 {
                         self.run_openpgp_cardholder();
+                    } else {
+                        self.pgp_setup();
                     }
                     if self.asleep {
                         break None;
                     }
+                    view = self.load_openpgp();
                     let _ = rsk_ui::render_openpgp(&mut self.frame(), &view);
                     self.shown = None;
                     self.touch.wait_release(Instant::now(), idle_limit);
@@ -517,7 +523,7 @@ where
         next
     }
 
-    /// One OpenPGP key's detail screen (back-only, no nav). Read-only; back chevron / power
+    /// OpenPGP key details and management. The back chevron, power
     /// button / a queued host command / inactivity all return to the overview.
     fn run_openpgp_key(&mut self, slot: usize) {
         let view = self.load_openpgp_key(slot);
@@ -534,6 +540,10 @@ where
             if let Some(p) = self.touch.read() {
                 last = Instant::now();
                 if rsk_ui::hit_title_back(p) {
+                    break;
+                }
+                if rsk_ui::KEY_ACTION.contains(p) {
+                    self.pgp_slot(rsk_openpgp::panel::ROLES[slot], view.present);
                     break;
                 }
                 self.touch.wait_release(last, idle_limit);
@@ -617,7 +627,7 @@ where
         }
     }
 
-    /// The PIV overview (read-only): the four primary slots + a drill-in to each populated
+    /// The PIV overview: the four primary slots + a drill-in to each
     /// slot's detail. Mirrors [`Self::run_openpgp`].
     #[inline(never)]
     fn run_piv(&mut self) -> Option<NavTab> {
@@ -690,6 +700,10 @@ where
             if let Some(p) = self.touch.read() {
                 last = Instant::now();
                 if rsk_ui::hit_title_back(p) {
+                    break;
+                }
+                if rsk_ui::KEY_ACTION.contains(p) && rsk_piv::files::is_key(slot) {
+                    self.manage_piv(slot);
                     break;
                 }
                 self.touch.wait_release(last, idle_limit);
@@ -779,12 +793,18 @@ where
                     last = Instant::now();
                     continue;
                 }
-                if let Some(i) = rsk_ui::hit_list(p, rsk_ui::PK_LIST_TOP, n as u16) {
-                    let row = rows[i as usize];
-                    if row.generate {
-                        self.run_piv_generate();
-                    } else {
-                        self.run_piv_slot(row.slot);
+                let choose = rsk_ui::RETIRED_ACTION.contains(p);
+                let tapped = rsk_ui::hit_list(p, rsk_ui::PK_LIST_TOP, n as u16);
+                if choose || tapped.is_some() {
+                    if choose {
+                        self.choose_retired();
+                    } else if let Some(i) = tapped {
+                        let row = rows[i as usize];
+                        if row.generate {
+                            self.run_piv_generate();
+                        } else {
+                            self.run_piv_slot(row.slot);
+                        }
                     }
                     if self.asleep {
                         break;
@@ -811,7 +831,7 @@ where
     /// The on-device PIV key-generate flow (from the "Retired & F9" screen's Generate row):
     /// target the next free retired slot, gate on the device PIN (when set), pick an EC curve,
     /// require a deliberate hold, then generate + seal the key. EC only — RSA's prime search
-    /// would block the panel. Physical presence here is the authorisation (no management key),
+    /// would block the panel. A provisioned card goes through the managed slot flow,
     /// and generation only ever *adds* a key to an empty slot. Returns when done or cancelled.
     fn run_piv_generate(&mut self) {
         let idle_limit = Duration::from_millis(MENU_INACTIVITY_MS);
@@ -819,6 +839,17 @@ where
         let Some(slot) = rsk_piv::info::next_free_retired(&mut self.cells.fs.borrow_mut()) else {
             return;
         };
+        let managed = {
+            let mut fs = self.cells.fs.borrow_mut();
+            !matches!(
+                fs.try_has_key(rsk_piv::files::key_fid(rsk_piv::files::SLOT_CARDMGM)),
+                Ok(false)
+            )
+        };
+        if managed {
+            self.manage_piv(slot);
+            return;
+        }
         // PIN gate first (when set) so the chooser doesn't flash behind the pad.
         if !self.local_pin_gate(PinScope::Device) {
             return;
@@ -837,7 +868,9 @@ where
         if !self.hold_to_confirm("Hold to generate", rsk_ui::theme::ACCENT_FILL) {
             return;
         }
-        if self.piv_store_generated(algo) {
+        let stored = self.piv_store_generated(algo);
+        self.hooks.note_local_card_changed();
+        if stored {
             self.show_success(SuccessKind::Generated, Some(SUCCESS_POP_MS));
         }
     }
@@ -906,12 +939,7 @@ where
     /// The keygen + seal holds the dev/rng/fs borrows across a synchronous, no-await
     /// span, so the worker cannot preempt and the borrows stay safe.
     fn piv_store_generated(&mut self, algo: u8) -> bool {
-        let rsa_nbits = match algo {
-            rsk_piv::files::ALGO_RSA2048 => Some(2048usize),
-            rsk_piv::files::ALGO_RSA3072 => Some(3072),
-            rsk_piv::files::ALGO_RSA4096 => Some(4096),
-            _ => None,
-        };
+        let rsa_nbits = rsk_piv::panel::rsa_bits(algo);
         let Some(nbits) = rsa_nbits else {
             // EC / Ed25519 / X25519 are instant.
             let mkek = read_fused(self.cells.keys.mkek_source);

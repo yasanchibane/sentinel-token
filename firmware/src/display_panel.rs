@@ -37,6 +37,7 @@ pub(crate) enum ColorOrder {
 const DIRECT_CHUNK_BYTES: usize = rsk_ui::PANEL_W as usize * 2;
 const SOLID_CHUNK_BYTES: usize = DIRECT_CHUNK_BYTES * 2;
 const PANEL_PIXEL_FORMAT_RGB565: u8 = 0x55;
+const PANEL_SETTLE_TIME: Duration = Duration::from_millis(120);
 
 /// TX-only mode-0 PIO transport. Two instructions generate one clock period.
 pub(crate) struct PioDisplayTx {
@@ -131,6 +132,7 @@ pub(crate) struct Panel {
     damage_key: rsk_ui::scene::DamageKey,
     tile_tags: [rsk_ui::scene::DamageTag; rsk_ui::scene::DAMAGE_TILES],
     tags_valid: bool,
+    display_on: bool,
 }
 
 impl OriginDimensions for Panel {
@@ -159,6 +161,7 @@ impl Panel {
             damage_key,
             tile_tags: [0; rsk_ui::scene::DAMAGE_TILES],
             tags_valid: false,
+            display_on: false,
         };
         panel.reset_and_init(invert, color_order);
         panel
@@ -202,8 +205,6 @@ impl Panel {
         block_for(Duration::from_millis(10));
         self.command(0x13, &[]);
         block_for(Duration::from_millis(10));
-        self.command(0x29, &[]);
-        block_for(Duration::from_millis(120));
     }
 
     fn begin_window(&mut self, rect: rsk_ui::Rect) {
@@ -315,6 +316,13 @@ impl rsk_ui::scene::FrameTarget for Panel {
         let len = scene.damage_rects(&self.tile_tags, previous_valid, &mut next_tags, &mut rects);
         for rect in &rects[..len] {
             self.present_rect(scene, *rect);
+        }
+        // Reset leaves display RAM undefined. Start scanning only after the
+        // full splash has drained over SPI, then let it settle before backlight.
+        if !self.display_on {
+            self.command(0x29, &[]);
+            block_for(PANEL_SETTLE_TIME);
+            self.display_on = true;
         }
         self.tile_tags = next_tags;
         self.tags_valid = true;

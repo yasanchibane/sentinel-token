@@ -22,6 +22,7 @@ fn every_navigation_tab_has_its_public_label() {
 fn every_status_and_audit_kind_has_its_public_label() {
     for (kind, label) in [
         (StatusKind::Boot, "Starting..."),
+        (StatusKind::NoUsbData, "No USB data"),
         (StatusKind::Idle, "Ready"),
         (StatusKind::Processing, "Working..."),
         (StatusKind::Touch, "Touch to confirm"),

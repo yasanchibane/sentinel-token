@@ -234,25 +234,23 @@ rsk-emu start --name panel --profile screen.toml
 rsk-emu attach panel
 ```
 
-### Unlock before opening a client
+### Unlock the menus
 
-[![The Native display says Locked and Touch to unlock while the desktop reports a PIN request](../images/emulator/unlock-display.png)](../images/emulator/unlock-display.png)
+![Home shows the connection status and an Unlock menus button](../images/display-locked.png)
 
-Tap the locked screen and enter **681902**. Wait for the key to
-become ready. In the Picoem run, `status` initially showed
-`ready=false` and `hid=null`. After unlock, `ready` became true and
-the owner reported a HID path. Native already had a path on the
-locked screen. Check the screen as well as the connection.
+Once USB is ready you can use FIDO with the menus locked. To browse
+the key, tap **Unlock menus** and enter **681902**. Check `status` for
+`ready=true` and a HID path before starting a client. Native and Picoem
+can take different amounts of time to expose the interface.
 
 ### Recognize a FIDO prompt
 
-Start the local site with `--uv` and register again. These frames
-show the Native display during an operation with built-in verification.
+Start the local site with `--uv` and register again. If the client requests
+a token, read the permissions first. Hold to approve registration or a
+combined request. For sign-in alone, tap **Allow**. The domain in this
+example will differ from the one on your local site.
 
-[![The key asks Allow host access while the event stream shows ClientPIN traffic](../images/emulator/uv-access.png)](../images/emulator/uv-access.png)
-
-**Allow host access?** Hold to approve only if you just started
-the operation. The next screen names the PIN it needs.
+![The key asks whether to allow an app to request sign-in for github.com](../images/display-sign-in-access.png)
 
 [![The firmware keypad is labelled FIDO PIN. The previous host access prompt has closed](../images/emulator/uv-keypad.png)](../images/emulator/uv-keypad.png)
 

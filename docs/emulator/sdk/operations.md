@@ -337,6 +337,7 @@ test into a successful login.
 | Submit a test PIN on the display | `key.pin("fido").enter(test_pin)` | `key.pin("fido").enter(testPin)` |
 | Skip first-use setup | `key.selection("onboarding").choose("skip")` | `key.selection("onboarding").choose("skip")` |
 | Save the credential | `key.confirmation("save").approve()` | `key.confirmation("save").approve()` |
+| Allow a sign-in request | `key.confirmation("allow").approve()` | `key.confirmation("allow").approve()` |
 | Complete a hold | `key.confirmation("hold").hold()` | `key.confirmation("hold").hold()` |
 
 `key.wait_for_touch()` returns the first nonempty `status.request`.

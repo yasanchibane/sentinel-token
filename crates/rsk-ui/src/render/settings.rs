@@ -18,6 +18,20 @@ pub(super) fn settings<D: DrawTarget<Color = Rgb565>>(
     match v.page {
         SettingsPage::Root => settings_root(t, v.version),
         SettingsPage::Display => settings_display(t),
+        SettingsPage::DevicePin => {
+            status_bar(t)?;
+            title_bar(t, "Device PIN", theme::ACCENT, true)?;
+            components::rect_card(t, crate::PIN_CHANGE_RECT)?;
+            components::rect_row(
+                t,
+                crate::PIN_CHANGE_RECT,
+                Glyph::Lock,
+                "Change device PIN",
+                None,
+                true,
+            )?;
+            danger_row(t, crate::PIN_REMOVE_RECT, "Remove device PIN")
+        }
         SettingsPage::Brightness => settings_brightness(t, v.brightness),
         SettingsPage::Timeout => settings_timeout(t, v.timeout_secs),
         SettingsPage::Sleep => settings_sleep(t, v.sleep_secs),
@@ -135,7 +149,7 @@ fn settings_security<D: DrawTarget<Color = Rgb565>>(
         settings_row_rect(0),
         Glyph::Lock,
         if device_pin_set {
-            "Change device PIN"
+            "Device PIN"
         } else {
             "Set device PIN"
         },
@@ -202,6 +216,71 @@ fn settings_security<D: DrawTarget<Color = Rgb565>>(
         true,
     )?;
     danger_row(t, settings_row_rect(6), "Factory reset")
+}
+
+/// The device PIN is also a second gate on sensitive host commands.
+pub fn render_remove_pin<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    state: crate::PinRemoval,
+) -> Result<(), D::Error> {
+    use crate::PinRemoval;
+    t.clear(BG)?;
+    let (title, first, second, color) = match state {
+        PinRemoval::Confirm => (
+            "Remove device PIN?",
+            "Anyone can open menus.",
+            "Backup exports and admin",
+            theme::WARN,
+        ),
+        PinRemoval::Removed => (
+            "Device PIN removed",
+            "Menus are now unlocked.",
+            "Your FIDO PIN is unchanged.",
+            theme::OK,
+        ),
+        PinRemoval::Failed => (
+            "Storage error",
+            "Could not verify removal.",
+            "Check Device PIN in Settings.",
+            theme::DANGER,
+        ),
+    };
+    glyph::draw(
+        t,
+        Glyph::Lock,
+        Point::new(PANEL_W / 2 - 16, 51),
+        32,
+        color,
+        BG,
+    )?;
+    text(t, title, EgPoint::new(MIDX, 109), Role::Heading, FG)?;
+    text(t, first, EgPoint::new(MIDX, 141), Role::Body, theme::TEXT_2)?;
+    text(
+        t,
+        second,
+        EgPoint::new(MIDX, 161),
+        Role::Body,
+        theme::TEXT_2,
+    )?;
+    if state == PinRemoval::Confirm {
+        back_button(t, PK_BACK_RECT, theme::ACCENT)?;
+        text(
+            t,
+            "actions lose this PIN check.",
+            EgPoint::new(MIDX, 180),
+            Role::Body,
+            theme::TEXT_2,
+        )?;
+        text(
+            t,
+            "Your FIDO PIN stays the same.",
+            EgPoint::new(MIDX, 212),
+            Role::Body,
+            theme::MUTED,
+        )?;
+        render_hold_button(t, DEL_HOLD_RECT, crate::PIN_REMOVE_HOLD, theme::DANGER_FILL)?;
+    }
+    Ok(())
 }
 
 /// A destructive option row: a red-tinted rounded card with a warning glyph, label,

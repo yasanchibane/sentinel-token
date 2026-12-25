@@ -27,20 +27,21 @@ pub mod theme;
 pub mod touch;
 pub use glyph::Glyph;
 pub use render::{
-    PIN_TITLE_BAND, SEED_WORDS_PER_PAGE, STATUS_ARC_START, TabState, TabView, pin_title_overflows,
-    render, render_add_passkey, render_apps, render_audit_log, render_audit_page, render_backup,
-    render_backup_format, render_confirm_delete, render_confirm_factory_reset, render_erasing,
-    render_firmware, render_hold_button, render_hold_fill, render_home_change,
-    render_locked_breathe, render_oath, render_oath_cred, render_oath_page, render_openpgp,
-    render_openpgp_cardholder, render_openpgp_key, render_passkeys_list, render_passkeys_page,
-    render_pin_blocked, render_pin_dots, render_pin_title, render_piv, render_piv_extra,
-    render_piv_extra_page, render_piv_keygen_confirm, render_piv_keygen_pick,
-    render_piv_keygen_rsa_pick, render_piv_keygen_working, render_piv_pin_menu,
-    render_piv_protect_confirm, render_piv_slot, render_rebooting, render_rename,
-    render_rename_field, render_rename_keys, render_reveal_warning, render_seal_confirm,
-    render_seed_phrase, render_service, render_service_page, render_share_picker,
-    render_slip39_share, render_status_arc, render_success, render_success_circle,
-    render_wipe_failed,
+    KEY_ACTION, PIN_TITLE_BAND, SEED_WORDS_PER_PAGE, STATUS_ARC_START, TabState, TabView,
+    pin_title_overflows, render, render_add_passkey, render_apps, render_audit_log,
+    render_audit_page, render_backup, render_backup_format, render_confirm_delete,
+    render_confirm_factory_reset, render_erasing, render_firmware, render_hold_button,
+    render_hold_fill, render_home_change, render_identity, render_key_bytes, render_key_confirm,
+    render_key_menu, render_key_note, render_locked_breathe, render_oath, render_oath_cred,
+    render_oath_page, render_openpgp, render_openpgp_cardholder, render_openpgp_key,
+    render_passkeys_list, render_passkeys_page, render_permission, render_pin_blocked,
+    render_pin_dots, render_pin_title, render_piv, render_piv_extra, render_piv_extra_page,
+    render_piv_keygen_confirm, render_piv_keygen_pick, render_piv_keygen_rsa_pick,
+    render_piv_keygen_working, render_piv_pin_menu, render_piv_protect_confirm, render_piv_slot,
+    render_rebooting, render_remove_pin, render_rename, render_rename_field, render_rename_keys,
+    render_reveal_warning, render_seal_confirm, render_seed_phrase, render_service,
+    render_service_page, render_share_picker, render_slip39_share, render_status_arc,
+    render_success, render_success_circle, render_wipe_failed,
 };
 pub use settings_store::{CONF_LEN as DISPLAY_CONF_LEN, DisplayConfig};
 
@@ -284,6 +285,8 @@ pub const ONBOARD_SET_RECT: Rect = Rect::new(
     ONBOARD_BTN_W,
     BTN_H,
 );
+/// Only this control on locked Home opens the device PIN pad.
+pub const UNLOCK_RECT: Rect = Rect::new(BTN_SIDE, BTN_BAND_TOP, PANEL_W - 2 * BTN_SIDE, BTN_H);
 /// **Continue without PIN** (secondary, outlined): the bottom band.
 pub const ONBOARD_SKIP_RECT: Rect = Rect::new(BTN_SIDE, BTN_BAND_TOP, ONBOARD_BTN_W, BTN_H);
 
@@ -412,6 +415,8 @@ pub enum PinCaption {
     /// The set flow refused a trivially guessable PIN (the `strong-pin` / `fips-profile`
     /// policy): a danger-coloured re-prompt.
     TooWeak,
+    /// A public key creation date entered on the numeric pad.
+    CreationDate,
 }
 
 impl PinCaption {
@@ -604,7 +609,20 @@ pub enum SettingsPage {
     /// the audit log, the backup status, and the (danger) Factory reset. Reached from the
     /// Root "Security" row; the title-bar back chevron returns to Root.
     Security,
+    /// Change or remove the existing device PIN.
+    DevicePin,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PinRemoval {
+    Confirm,
+    Removed,
+    Failed,
+}
+
+pub const PIN_CHANGE_RECT: Rect = settings_row_rect(0);
+pub const PIN_REMOVE_RECT: Rect = settings_row_rect(1);
+pub const PIN_REMOVE_HOLD: &str = "Hold to remove";
 
 /// Discrete backlight steps the brightness page cycles through (1 = dimmest kept on,
 /// never 0 — the menu never blanks the panel you're navigating).
@@ -1075,21 +1093,31 @@ const _: () = {
     assert!(CONTENT_TOP <= PK_LIST_TOP && CONTENT_TOP <= ROW_Y0);
 };
 
-/// The device's current status, mirrored from the LED status engine so the panel
-/// can show the same idle/working/touch state the onboard LED would.
+/// USB availability and device activity on Home.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum StatusKind {
     Boot,
+    NoUsbData,
     Idle,
     Processing,
     Touch,
 }
 
 impl StatusKind {
-    /// A short status caption for the idle screen.
+    /// Only a live operation owns the panel and keeps it awake.
+    pub const fn is_busy(self) -> bool {
+        matches!(self, Self::Processing | Self::Touch)
+    }
+
+    pub const fn shows_spinner(self) -> bool {
+        self.is_busy() || matches!(self, Self::Boot)
+    }
+
+    /// A short status caption for the Home screen.
     pub const fn label(self) -> &'static str {
         match self {
             StatusKind::Boot => "Starting...",
+            StatusKind::NoUsbData => "No USB data",
             StatusKind::Idle => "Ready",
             StatusKind::Processing => "Working...",
             StatusKind::Touch => "Touch to confirm",
@@ -1097,7 +1125,7 @@ impl StatusKind {
     }
 }
 
-/// What the Home tab shows: the device status (mirrored from the LED engine) plus the two
+/// What the Home tab shows: the USB and activity status plus the two
 /// live facts the status card states — whether a device PIN is set and how many resident
 /// passkeys are stored. The firmware fills `pin_set` / `passkeys` from a cached
 /// enumeration refreshed at modal boundaries (never per idle frame).
@@ -1244,7 +1272,7 @@ pub fn hit_del_hold(p: Point) -> bool {
 /// T9 key groups: each press cycles to the next character in the group.
 /// Order: digit first, then letters, then symbols (like old phone keypads).
 pub const T9_GROUPS: &[&[u8]] = &[
-    b"1.-_",  // key (0,0)
+    b"1.-_@", // key (0,0)
     b"2abc",  // key (0,1)
     b"3def",  // key (0,2)
     b"4ghi",  // key (1,0)
@@ -1265,7 +1293,7 @@ const _: () = assert!(
 
 /// Labels shown on the T9 keypad keys: (digit, letters).
 pub const T9_KEY_LABELS: &[(&str, &str)] = &[
-    ("1", ".-_"),
+    ("1", ".-_@"),
     ("2", "ABC"),
     ("3", "DEF"),
     ("4", "GHI"),
@@ -1657,9 +1685,10 @@ const _: () = assert!(APP_ROWS <= PK_ROWS_MAX as u16);
 pub const PIV_KEYGEN_PICK_TOP: u16 = CONTENT_TOP + 34;
 
 /// OpenPGP overview rows: the three key slots + the card-holder row.
-pub const OPENPGP_ROWS: u16 = 4;
+pub const OPENPGP_ROWS: u16 = 5;
 /// PIV overview rows: the four primary slots + the "Retired & F9" row.
 pub const PIV_ROWS: u16 = 5;
+pub const RETIRED_ACTION: Rect = Rect::new(13, 282, PANEL_W - 26, 34);
 // Both lists share the tab-modal row band, which holds at most `PK_ROWS_MAX` rows
 // above the footer; the const-asserts here keep the footer (`NAV_TOP - 10`) clear.
 const _: () = assert!(OPENPGP_ROWS <= PK_ROWS_MAX as u16);
@@ -1819,10 +1848,8 @@ pub struct OathDetailView {
 pub enum Screen {
     /// One-time boot splash.
     Splash,
-    /// The device-locked screen: a padlock, "Locked", and a "touch to unlock" hint. The
-    /// whole screen is the unlock affordance (any tap starts the on-screen PIN entry).
-    /// Gates only the on-device UI — host CTAP ceremonies are unaffected.
-    Locked,
+    /// Only the USB state is public. Host ceremonies work while menus are locked.
+    Locked(StatusKind),
     /// The first-run onboarding prompt shown on a fresh, PIN-less device: offers to
     /// set a device PIN ([`ONBOARD_SET_RECT`]) or continue without one
     /// ([`ONBOARD_SKIP_RECT`], a remembered choice). Host ceremonies paint over it.

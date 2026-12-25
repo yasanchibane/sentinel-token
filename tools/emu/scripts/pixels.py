@@ -12,13 +12,15 @@ FONT = Path(os.environ["RSK_TEST_FONT"]) if "RSK_TEST_FONT" in os.environ else (
     Path(__file__).resolve().parents[3] / "third_party/ibm-plex/font_data.rs")
 
 WIDTH, HEIGHT = 240, 320
-BG = 0x0862
-FG = 0xEF9E
-KEY_BG = 0x10C3
 
 
 def rgb565(r, g, b):
     return (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
+
+
+BG = rgb565(0x18, 0x18, 0x18)
+FG = rgb565(0xE7, 0xE8, 0xE5)
+KEY_BG = rgb565(0x28, 0x29, 0x29)
 
 
 def blend(fg, bg, alpha):
@@ -84,10 +86,12 @@ STRONG = Font("STRONG")
 HEADING = Font("HEADING")
 BODY = Font("BODY")
 BODY_STRONG = Font("BODY_STRONG")
-MUTED = rgb565(154, 163, 173)
-DANGER = rgb565(255, 112, 116)
-SURFACE = rgb565(19, 23, 29)
-ACCENT = rgb565(77, 155, 255)
+MUTED = rgb565(0xA9, 0xAD, 0xAA)
+DANGER = rgb565(0xE2, 0x9B, 0x99)
+SURFACE = rgb565(0x20, 0x21, 0x21)
+ACCENT = rgb565(0x8D, 0xB9, 0xDC)
+ON_ACTION = rgb565(0x10, 0x10, 0x10)
+TINT_BLUE = rgb565(0x25, 0x33, 0x3E)
 
 
 def keypad(frame):
@@ -101,6 +105,11 @@ def keypad(frame):
     return result if len(result) == 10 else None
 
 
+def hold_prompt(frame):
+    return BODY_STRONG.find(frame, "Hold to approve", (90, 245, 230, 305), fg=ON_ACTION, bg=ACCENT)
+
+
 def confirm(frame):
-    return (STRONG.find(frame, "Save", (90, 245, 230, 305), bg=rgb565(47, 125, 240))
-            or BODY.find(frame, "Hold to approve", (90, 245, 230, 305), bg=rgb565(47, 125, 240)))
+    return (STRONG.find(frame, "Save", (90, 245, 230, 305), fg=ON_ACTION, bg=ACCENT)
+            or STRONG.find(frame, "Allow", (90, 245, 230, 305), fg=ON_ACTION, bg=ACCENT)
+            or hold_prompt(frame))

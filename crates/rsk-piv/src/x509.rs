@@ -31,7 +31,7 @@ pub struct AttestExt {
     pub policy: [u8; 2],
 }
 
-fn slot_label(attestation: bool, slot: u8) -> ([u8; 40], usize) {
+pub(crate) fn slot_label(attestation: bool, slot: u8) -> ([u8; 40], usize) {
     let mut buf = [0u8; 40];
     let prefix: &[u8] = if attestation {
         b"RS-Key PIV Attestation "

@@ -129,7 +129,7 @@ async function answerScreen(key, result, decline) {
     const { kind, purpose, actions, request, session, attachment } = prompt
     const address = { request, session, attachment }
     const pin = kind === "pin" && purpose === "fido"
-    const confirm = kind === "confirmation" && ["save", "hold"].includes(purpose)
+    const confirm = kind === "confirmation" && ["save", "allow", "hold"].includes(purpose)
     if (!pin && !confirm) throw new Error("Unexpected display prompt")
     const action = pin ? (decline ? "deny" : "enter-pin") : "approve"
     expect(actions).toContain(action)

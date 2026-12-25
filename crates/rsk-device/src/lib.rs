@@ -97,8 +97,8 @@ pub trait Hooks<S: rsk_fs::Storage> {
         false
     }
 
-    /// A panel operation replaced PIV authentication material; revoke its host session.
-    fn local_piv_changed(&mut self) -> bool {
+    /// Revoke host card logins after panel edits, including changes to credentials.
+    fn local_card_changed(&mut self) -> bool {
         false
     }
 

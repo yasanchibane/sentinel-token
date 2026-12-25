@@ -22,12 +22,23 @@ The whole feature is `dep:`-gated. A standard key without a screen compiles
 from the default firmware image), so an ordinary build is byte-for-byte
 unaffected.
 
+At startup, the backlight stays off until the panel has refreshed with the
+full RS-Key logo. The logo stays visible for about 600 ms.
+
+![RS-Key startup screen with the blue logo above the name and “trusted display”](../images/display-splash.png)
 ![The trusted display's Home screen: a bright "Ready" status beside a check, a status card reading USB connected / Device PIN set / Passkeys 0, and a bottom navigation bar with Home, Passkeys, Apps and Settings tabs](../images/display-home.png)
 
-The full GUI uses always-on antialiasing. Text uses four-bit IBM Plex Sans and
-Mono coverage data. Icons, circles, status rings, rounded cards, and controls
-blend their edges into the surface below them. The device does this with integer
-geometry even for controls narrower than their rounded corners.
+The display uses the dark palette from the RS-Key demo and emulator. A short
+blue line marks the active tab. The round back button in the upper left
+returns to the previous screen or cancels a prompt. When you hold a button,
+the fill lightens from left to right and the label stays dark.
+
+The screen uses IBM Plex Sans and Mono. Text and icons use four bits of
+coverage per pixel. Each icon has its own mask at 14, 16, 18, 20, 36 and 44
+pixels. Other sizes scale from the nearest mask. The renderer blends edges
+into the surface below using integer arithmetic, even on controls narrower
+than their rounded corners.
+
 It uses retained panel writes without a framebuffer or a heap. A full
 page is recorded once as compact drawing commands. The firmware compares keyed
 128-bit tags for 32×32 visual-state tiles and merges the changed tiles. Typed UI
@@ -148,24 +159,37 @@ A bottom **navigation bar** carries four peer tabs, each captioned:
 
 | Tab | What it shows |
 |---|---|
-| **Home** | A calm "Ready" and a status card: USB, whether a device PIN is set, and the resident-passkey count (cached, refreshed only at modal boundaries). |
+| **Home** | USB connection status. Once connected and unlocked, the card shows whether a device PIN is set and how many resident passkeys are stored. The count refreshes when a menu or prompt closes. |
 | **Passkeys** | The resident credentials, one row per relying party. |
-| **Apps** | A read-only browser for the OpenPGP / PIV / OATH applets. |
+| **Apps** | Manage PIV and OpenPGP keys or inspect OATH accounts. |
 | **Settings** | Display, Security, Firmware, Audit log, Backup, Factory reset. |
+
+### No USB data
+
+If a host hasn’t configured USB within three seconds of USB startup, Home
+changes from **Starting...** to **No USB data**. This can happen with a
+wall charger or a charge-only cable. Connect the key to a computer or phone
+with a USB data cable. Home switches to **Ready** as soon as the host
+configures the key.
+
+You can still use the touchscreen and menus while waiting. The usual sleep
+and PIN lock timers apply.
+
+![Home with a USB plug and a prompt to use a data cable](../images/display-no-usb.png)
 
 ## Approve / Deny — the anti-phishing core
 
-Any operation that needs user presence paints a **trusted prompt** naming the
-operation and the **real relying party**, and waits for a deliberate action:
+The display names the operation and shows the relying party when the
+request includes one. Check the site before you approve.
 
-- A WebAuthn **registration** shows a *Save new passkey?* card (relying party +
+- A WebAuthn **registration** shows an *Add passkey* card (relying party +
   account, **Cancel / Save**).
 - A **sign-in** and the generic OpenPGP / PIV touch prompts share an **approve**
   screen (shield + relying party + a hold-to-approve button). **Deny** refuses
   with `OPERATION_DENIED`.
 
 ![The trusted display's sign-in prompt: the trusted title "Sign in?", a globe glyph beside the relying party "github.com" with the account "maxmur" under it, an amber "Approve only if you started this" caution, and a red Deny button beside a blue Hold to approve button](../images/display-approve.png)
-![The trusted display's registration prompt: the same card under the trusted title "Save new passkey?", showing relying party github.com and account maxmur above Deny and Hold to approve](../images/display-register.png)
+![The trusted display's registration prompt: a card titled "Add passkey", showing relying party github.com and account maxmur above Cancel and Save](../images/display-register.png)
 
 Every prompt waits for the previous finger to lift before it will accept a tap,
 and a prompt that runs out of time is denied rather than approved — a finger
@@ -182,7 +206,7 @@ its real domain (`…attacker.com`) behind the cut.
 
 ![The same sign-in prompt against a padded look-alike relying party: the name is clipped from the front with a leading ellipsis so it reads "…m.attacker.com", leaving the real registrable domain in view rather than the "accounts.google.com" head the attacker padded it with](../images/display-approve-lookalike.png)
  This holds on every screen that
-shows an attacker-chosen `rpId`: the approve and enrollment prompts and the
+shows an attacker-chosen `rpId`: the permission, approval and enrollment prompts and the
 Passkeys manager's list, service-detail title and Confirm-Delete card. A
 device-local nickname (which you set, not the host) keeps its head instead.
 
@@ -198,11 +222,24 @@ PUK**, or the OpenPGP PINs), so the independent PINs are never confused. The
 New / Confirm / current step rides in the caption beneath. The PIN never leaves
 the device.
 
-Whichever way the PIN arrives — typed on the pad or sent by the host — the panel asks
-before a `pinUvAuthToken` is issued (CTAP 2.1 §6.5.5.7 requires the consent on any
-authenticator with a display). Declining ends the operation with `OPERATION_DENIED`
-and costs no PIN retry, since the question comes before the PIN is checked. So
-`ykman fido` and anything else needing a token waits on a tap here.
+When an app requests a `pinUvAuthToken`, the display explains what the
+app will be able to do. It shows the domain for a site-specific permission.
+You can choose **Deny** before the key checks the PIN, whether you enter it
+on the host or on the display. This returns `OPERATION_DENIED` and costs
+no PIN retry (CTAP 2.3 §6.5.5.7).
+
+- **Allow sign-in?** Tap **Allow** for a sign-in request alone (`ga`).
+  Check the site and account again on **Sign in?** and hold to approve
+  the actual sign-in.
+- **Always list passkeys?** Hold to let an app read sites and accounts
+  after you reconnect the key. This read-only permission (`pcmr`) lasts
+  until a FIDO PIN change or reset. It cannot authorize a sign-in.
+- Other permissions and combined requests take a hold. These include
+  registration, managing passkeys, changing settings, writing associated
+  data and the legacy grant to both create and use passkeys.
+
+![A sign-in permission request for github.com with Deny and Allow](../images/display-sign-in-access.png)
+![A persistent request to list sites and accounts with Hold to approve](../images/display-list-access.png)
 
 This backs four things:
 
@@ -232,9 +269,11 @@ This backs four things:
   authenticate names itself on screen (*Register key?* / *Sign in?*) and then collects
   the PIN on the panel. Turning `alwaysUv` on before setting a PIN still disables it;
   there would be nothing to verify against.
-- **First-run onboarding.** A fresh, PIN-less device offers a *Set a PIN?* screen
-  at first run. Declining is remembered (a flag in `EF_DISPLAY`) so the offer
-  isn't repeated until a factory reset.
+- **First boot.** At **Protect device menus?**, choose **Set device PIN**
+  or **Continue without PIN**. The key remembers a skip in `EF_DISPLAY`
+  until a factory reset. You can set the device PIN later in Settings.
+
+![First boot offers a separate PIN for the device menus](../images/display-onboard.png)
 
 ## Passkeys
 
@@ -252,31 +291,36 @@ device-local and not seen by host credential managers.
 
 ![The trusted display's per-service passkey detail for github.com: a back chevron and a pencil rename affordance beside the title, two account rows (maxmur, and maxmur-work marked UV), and a "2 accounts" footer](../images/display-service.png)
 
-## Apps — a read-only credential browser
+## Apps
 
-![The trusted display's Apps tab listing three applets as read-only rows: OpenPGP (0 keys), PIV (0 slots) and OATH (0 codes), each with a chevron to drill in](../images/display-apps.png)
+![Apps with OpenPGP, PIV and OATH](../images/display-apps.png)
 
-The Apps tab reads applet state **without a PIN**. No key material, PIN or public
-point is ever shown, and no OATH code is computed (the device has no clock).
+USB power is enough for setup. Open **Apps** and choose an applet. You
+can inspect slot details without entering an applet PIN. For changes,
+enter the device PIN if you set one, then the credentials of that applet.
+Changing the card locally ends the host's PIV and OpenPGP sessions before
+its next command.
 
-- **OpenPGP**: the Signature / Encryption / Authentication slots with each one's
-  algorithm, the signature counter and PW1/PW3 attempts; a per-slot detail with
-  the SHA-1 fingerprint and touch policy; and a **Card holder** row (name / login
-  / URL / language).
-- **PIV**: the 9A/9C/9D/9E slots with algorithm and PIN/PUK attempts, a per-slot
-  detail (PIN/touch policy, key origin, cert presence), and a **Retired & F9** row
-  listing the *populated* retired key-management slots (82–95) and F9. From it,
-  **Generate key** creates a key (EC P-256/P-384, Ed25519, X25519, or RSA
-  2048/3072/4096) into the next *free* retired slot, gated by the device PIN and
-  a hold, restricted to empty slots (add-only, never overwrite). It writes the key
-  alone, as a host generate does; make its certificate from the host. A slot whose key
-  was moved or deleted still holds its certificate, so it is not free until that
-  certificate is deleted (`ykman piv certificates delete 82`). There is no
-  management-key auth: physical presence at the panel *is* the authorisation.
-- **OATH**: the stored credentials (label, TOTP/HOTP, a padlock when
-  touch-gated), each with a detail (type, HMAC algorithm, digits, TOTP step).
+- **[PIV](piv.md#manage-a-slot-on-the-display)**. Choose 9A, 9C, 9D or 9E.
+  For 82–95 open **Retired & F9 → Choose slot**. Each slot shows its
+  algorithm, PIN and touch policies, key origin and certificate status.
+  You can generate a key, issue a self-signed certificate and export the
+  certificate. F9 is read-only.
+- **[OpenPGP](openpgp.md#set-up-openpgp-on-the-display)**. Open **Card setup**
+  for PINs, recovery, cardholder fields, three-key setup and the public
+  certificate. Tap Signature, Encryption or Authentication to see its
+  fingerprint and manage that role separately.
+- **OATH**. Inspect the label, touch requirement, OTP type, HMAC algorithm,
+  digits and TOTP step. The panel doesn't compute codes.
 
-![The trusted display's OpenPGP overview: Signature (Ed25519), Encryption (X25519), an empty Authentication slot and a Card holder row, with the signature counter and PIN attempts along the bottom](../images/display-openpgp.png)
+**Export** displays a QR code. Scan each page as text, in order, and
+join the pages with a newline between them. The first and last pages of
+a locally issued certificate include its armor markers. For an individual
+OpenPGP role you get the Base64 public key packet body. Use the complete
+certificate to import the identity into GnuPG. Private keys never appear
+in these exports.
+
+![The trusted display's OpenPGP overview: Signature (Ed25519), Encryption (X25519), an empty Authentication slot, Card holder and Card setup, with the signature counter and PIN attempts along the bottom](../images/display-openpgp.png)
 ![The trusted display's PIV overview: Authentication (P-256), Signature (RSA-2048), empty Key Management and Card Auth slots, a "Retired & F9" row showing 2 populated slots, and the PIN / PUK attempt counts](../images/display-piv.png)
 ![The trusted display's OATH list: three credentials — GitHub:maxmur (TOTP, padlocked for touch), AWS:root (TOTP) and Bank:counter (HOTP) — above the note that codes are shown in the RS-Key app](../images/display-oath.png)
 
@@ -292,8 +336,9 @@ Grouped into three domains, plus the journal / backup / reset actions:
   `EF_PHY`'s `PresenceTimeout`, the same field `rsk hw --touch-timeout` writes,
   so the panel and the host tool stay in sync. A configuration lock shuts the host
   tool's write and not the panel's, which no host can reach.
-- **Security**: set / change the **device PIN** and the **FIDO clientPIN** (each
-  chosen entirely on the panel). Changing the clientPIN asks for the current one
+- **Security** lets you set the **device PIN** or open **Device PIN** to
+  [change or remove it](#security-model). You can also set or change the
+  **FIDO clientPIN** on the panel. Changing the clientPIN asks for the current one
   first, and that prompt *is* the card's `changePIN` check: a **wrong** entry
   spends a retry **and** ends any `pinUvAuthToken` a plugged-in platform holds,
   exactly as a wrong old PIN sent over USB does — the platform just asks for the
@@ -302,7 +347,7 @@ Grouped into three domains, plus the journal / backup / reset actions:
   key**. *Protect mgmt key* generates a random AES-256 management key, seals it
   and marks it PIN-protected, the ykman `--protect` scheme, so a host then uses
   the management key with just the PIV PIN (which alone grants management access,
-  a trade-off the panel states and gates behind the device PIN and a hold). Any
+  the panel asks for the device PIN if set, the PIV PIN and a hold). Any
   existing host `PivmanData` (its PIN-change timestamp and other flags) is
   preserved (the obsolete derived-key salt is dropped, exactly as ykman does).
   Last on the page, **Scramble PIN pad** — a toggle, **off by default**. On, the
@@ -318,7 +363,7 @@ Grouped into three domains, plus the journal / backup / reset actions:
   check it isn't doing), and the hold-to-**reboot into BOOTSEL** for an over-USB
   update.
 
-![The trusted display's Firmware screen: the installed build 0x0875 under a chip glyph, "Updates arrive over USB." and an amber warning that updates are NOT verified, the chip serial, and a blue Verify & install button](../images/display-firmware.png)
+![The trusted display's Firmware screen: the installed build number under a chip glyph, "Updates arrive over USB." and an amber warning that updates are NOT verified, the chip serial, and a blue Verify & install button](../images/display-firmware.png)
 - **Audit log**: the most recent device-journal events (sign-ins, passkeys
   added, PIN changes, lockouts, resets, power cycles), colour-coded, newest first.
 
@@ -344,14 +389,25 @@ so a host reset is accepted whenever you confirm it on screen — no replug.
 
 ## Security model
 
-![The trusted display's Locked screen: a padlock glyph centred above "Locked" and the hint "Touch to unlock"](../images/display-locked.png)
+![Home shows USB connected, Ready for sign-in, Menus locked and Unlock menus](../images/display-locked.png)
 
-The device PIN (`EF_DEVICE_PIN`, its own sealed record + retry counter) gates the
-on-device UI (unlock, on-device delete, factory reset) independently of FIDO.
-The device **boot-locks** when a device PIN is set. A *forgotten* device PIN is
-cleared only by a host `authenticatorReset` (the sole recovery, since the lock
-gates on-device Settings). Every device-driven ceremony (a granted Approve, an
-on-device delete, a factory wipe) ends on a brief success confirmation.
+With a device PIN set, the key locks the menus at boot and after inactivity.
+Home still shows USB status and hides the passkey count. You can sign in
+while the menus are locked. Tap **Unlock menus** and enter the device PIN
+to browse the key. A FIDO PIN request during sign-in uses a separate PIN
+and retry counter.
+
+To remove the device PIN, open **Settings → Security → Device PIN →
+Remove device PIN**. Enter the current device PIN and **Hold to remove**.
+This removes the menu lock and the extra device PIN check on backup exports
+and administrative commands that use it. It keeps your credentials, FIDO
+PIN and FIDO retry count. On the next boot the key skips the setup offer.
+
+![Removal warns that anyone can open menus and that the FIDO PIN stays the same](../images/display-remove-pin.png)
+
+If you forget the device PIN, recovery still requires a host
+`authenticatorReset`. This erases credentials. Removing a known device PIN
+in Settings preserves them.
 
 This is an experimental variant. Read [threat-model.md](../threat-model.md) and
 [limitations.md](../limitations.md) for what the trusted display does and does not

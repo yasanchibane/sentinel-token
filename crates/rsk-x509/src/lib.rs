@@ -197,6 +197,14 @@ fn name(w: &mut DerRev, cn: &[u8]) -> Result<(), Error> {
     w.close(0x30, m)
 }
 
+pub fn public_key_der(key: &Spki<'_>, out: &mut [u8]) -> Result<usize, Error> {
+    let mut w = DerRev::new(out);
+    spki(&mut w, key)?;
+    let start = w.p;
+    out.copy_within(start.., 0);
+    Ok(out.len() - start)
+}
+
 fn spki(w: &mut DerRev, key: &Spki) -> Result<(), Error> {
     let m = w.mark();
     match key {
@@ -356,6 +364,7 @@ pub enum Signature {
     EcdsaSha256,
     EcdsaSha384,
     RsaSha256,
+    Ed25519,
 }
 
 fn sigalg(w: &mut DerRev, algorithm: Signature) -> Result<(), Error> {
@@ -363,6 +372,7 @@ fn sigalg(w: &mut DerRev, algorithm: Signature) -> Result<(), Error> {
     match algorithm {
         Signature::EcdsaSha256 => w.oid(OID_ECDSA_SHA256)?,
         Signature::EcdsaSha384 => w.oid(OID_ECDSA_SHA384)?,
+        Signature::Ed25519 => w.oid(OID_ED25519)?,
         Signature::RsaSha256 => {
             w.raw(&[0x05, 0x00])?;
             w.oid(&[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 0x0b])?;
@@ -426,13 +436,45 @@ pub fn issue(
     sign: impl FnOnce(&[u8; 32], &mut [u8]) -> Result<usize, Sw>,
     out: &mut [u8],
 ) -> Result<usize, Sw> {
-    if matches!(algorithm, Signature::EcdsaSha384) || c.ca_pathlen.is_some() {
+    if matches!(algorithm, Signature::EcdsaSha384 | Signature::Ed25519) || c.ca_pathlen.is_some() {
         return Err(Sw::WRONG_DATA);
     }
     let mut buf = [0; rsk_sdk::applet::RESP_BUILD];
     let bytes = tbs(c, issuer, algorithm, serial, &mut buf).map_err(|_| Sw::WRONG_LENGTH)?;
     let mut sig = [0; 512];
     let n = sign(&sha256(bytes), &mut sig)?;
+    certificate(bytes, algorithm, sig.get(..n).ok_or(Sw::EXEC_ERROR)?, out)
+        .map_err(|_| Sw::WRONG_LENGTH)
+}
+
+const VALIDITY: &[u8] = b"\x30\x20\x17\x0d240325000000Z\x18\x0f20741231235959Z";
+
+/// A self-signed end-entity certificate. Ed25519 signs the TBS directly.
+pub fn self_signed_leaf(
+    cn: &[u8],
+    key: Spki,
+    algorithm: Signature,
+    serial: &[u8; 20],
+    sign: impl FnOnce(&[u8], &mut [u8]) -> Result<usize, Sw>,
+    out: &mut [u8],
+) -> Result<usize, Sw> {
+    let c = Cert {
+        subject_cn: cn,
+        issuer_cn: cn,
+        spki: key,
+        sha384: false,
+        ca_pathlen: None,
+        extra: &[],
+    };
+    let issuer = Issuer {
+        name_der: &[],
+        validity_der: VALIDITY,
+        key_id: &pub_hash(&key).map_err(|_| Sw::WRONG_DATA)?,
+    };
+    let mut buf = [0; MAX_CERT];
+    let bytes = tbs(&c, &issuer, algorithm, serial, &mut buf).map_err(|_| Sw::WRONG_LENGTH)?;
+    let mut sig = [0; 512];
+    let n = sign(bytes, &mut sig)?;
     certificate(bytes, algorithm, sig.get(..n).ok_or(Sw::EXEC_ERROR)?, out)
         .map_err(|_| Sw::WRONG_LENGTH)
 }
@@ -467,7 +509,7 @@ pub fn build(
     };
     let issuer = Issuer {
         name_der: &[],
-        validity_der: b"\x30\x20\x17\x0d240325000000Z\x18\x0f20741231235959Z",
+        validity_der: VALIDITY,
         key_id: &issuer_hash,
     };
     let tbs_bytes = tbs(c, &issuer, algorithm, &serial, &mut tbs_buf)?;

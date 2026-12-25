@@ -113,7 +113,7 @@ pub struct EmuHooks {
     led: Rc<Cell<rsk_led::LedConfig>>,
     /// Set by `EmuDisplayHooks` when the panel re-keyed or refused the clientPIN.
     local_pin: Rc<Cell<bool>>,
-    local_piv: Rc<Cell<bool>>,
+    local_card: Rc<Cell<bool>>,
 }
 
 impl Hooks<EmuStore> for EmuHooks {
@@ -127,8 +127,8 @@ impl Hooks<EmuStore> for EmuHooks {
         self.local_pin.replace(false)
     }
 
-    fn local_piv_changed(&mut self) -> bool {
-        self.local_piv.replace(false)
+    fn local_card_changed(&mut self) -> bool {
+        self.local_card.replace(false)
     }
 
     /// The phy record was rewritten. A real key re-enumerates under its new USB
@@ -325,7 +325,7 @@ impl Queued {
 #[derive(Clone)]
 pub struct PanelLinks {
     pub local_pin: Rc<Cell<bool>>,
-    pub local_piv: Rc<Cell<bool>>,
+    pub local_card: Rc<Cell<bool>>,
     pub attach: Rc<Cell<Instant>>,
     /// A reboot the panel queued for the worker; `Some(true)` asks for BOOTSEL.
     pub reboot: Rc<Cell<Option<bool>>>,
@@ -335,7 +335,7 @@ impl Default for PanelLinks {
     fn default() -> Self {
         Self {
             local_pin: Rc::new(Cell::new(false)),
-            local_piv: Rc::new(Cell::new(false)),
+            local_card: Rc::new(Cell::new(false)),
             attach: Rc::new(Cell::new(Instant::now())),
             reboot: Rc::new(Cell::new(None)),
         }
@@ -603,7 +603,7 @@ async fn serve<PR: crate::pinpad::Pad + 'static>(
         led: vendor_platform.led.clone(),
         warm: false,
         local_pin: links.local_pin,
-        local_piv: links.local_piv,
+        local_card: links.local_card,
     });
     let reboot_requested = vendor_platform.reboot.clone();
     // One FIDO session state for the whole device, as the firmware worker holds it:

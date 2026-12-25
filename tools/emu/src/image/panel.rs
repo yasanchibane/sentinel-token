@@ -35,6 +35,7 @@ pub struct Panel {
     pub enabled: bool,
     pub inverted: bool,
     pub writes: u64,
+    first_enable_writes: Option<u64>,
     pub bytes: u64,
     previous: u64,
     bits: u8,
@@ -58,6 +59,7 @@ impl Default for Panel {
             enabled: false,
             inverted: false,
             writes: 0,
+            first_enable_writes: None,
             bytes: 0,
             previous: 0,
             bits: 0,
@@ -194,7 +196,10 @@ impl Panel {
                 INVOFF => self.inverted = false,
                 INVON => self.inverted = true,
                 DISPOFF => self.enabled = false,
-                DISPON => self.enabled = true,
+                DISPON => {
+                    self.first_enable_writes.get_or_insert(self.writes);
+                    self.enabled = true;
+                }
                 RAMWR => self.cursor = (self.columns.0, self.rows.0),
                 NORON | CASET | RASET | MADCTL | COLMOD => {}
                 _ => self.error = Some(format!("unsupported ST7789 command {byte:#04x}")),
@@ -287,8 +292,15 @@ impl Panel {
 
     pub fn status(&self) -> String {
         format!(
-            "width={WIDTH} height={HEIGHT} sleeping={} enabled={} inverted={} madctl={} writes={} bytes={}",
-            self.sleeping, self.enabled, self.inverted, self.madctl, self.writes, self.bytes
+            "width={WIDTH} height={HEIGHT} sleeping={} enabled={} inverted={} madctl={} writes={} bytes={} first_enable_writes={}",
+            self.sleeping,
+            self.enabled,
+            self.inverted,
+            self.madctl,
+            self.writes,
+            self.bytes,
+            self.first_enable_writes
+                .map_or_else(|| "none".into(), |n| n.to_string())
         )
     }
 

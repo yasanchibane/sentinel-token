@@ -217,7 +217,7 @@ def display_uv(options):
                         sleep(0.1)
                         continue
                     seen.add(prompt.request)
-                    if prompt.kind == "confirmation" and prompt.purpose in ("hold", "save"):
+                    if prompt.kind == "confirmation" and prompt.purpose in ("hold", "save", "allow"):
                         device.confirmation(prompt.purpose).approve(request=prompt.request)
                     elif prompt.kind == "pin" and prompt.purpose == "fido":
                         if attempts == 0:

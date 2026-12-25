@@ -87,11 +87,16 @@ Start a new key with **Touchscreen board** selected. What you see in
 **Workspace** is the firmware framebuffer. The desktop forwards
 touches at the position you choose.
 
-[![Firmware onboarding asks Set a PIN and offers Set a PIN or Continue without PIN](../../images/emulator/panel.png)](../../images/emulator/panel.png)
+![Protect device menus offers Set device PIN or Continue without PIN](../../images/display-onboard.png)
 
 **First boot.** Choose **Continue without PIN** for a disposable demo.
-If you set a device PIN, the key can require unlock before USB becomes
-available. A FIDO client can ask for a separate Client PIN.
+If you set a device PIN, use **Unlock menus** to browse the key. Once USB
+is ready, FIDO requests work while the menus are locked. The FIDO PIN
+is separate.
+
+**Permissions.** If the client requests a token, check the permissions.
+Tap **Allow** for a sign-in request alone. Other permissions require a
+hold. The key asks you to confirm the sign-in separately.
 
 [![The firmware asks to save a new passkey for localhost and offers Cancel or Save](../../images/emulator/screen-save.png)](../../images/emulator/screen-save.png)
 

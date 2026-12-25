@@ -89,3 +89,23 @@ fn a_hold_starting_at_the_panel_edge_blends_its_label_over_the_visible_wash() {
     assert_eq!(difference, None);
     assert!(!actual.oob);
 }
+
+#[test]
+fn hold_captions_keep_dark_ink_across_the_progress_edge() {
+    let rect = Rect::new(14, 248, 212, 56);
+    let left = Rect::new(40, 260, 80, 32);
+    let right = Rect::new(120, 260, 80, 32);
+    for (fill, wash) in [
+        (theme::APPROVE, theme::HOLD_ON_BLUE),
+        (theme::DANGER_FILL, theme::HOLD_ON_RED),
+    ] {
+        let mut frame = Rec::new();
+        render_hold_button(&mut frame, rect, "Hold", fill).unwrap();
+        render_hold_fill(&mut frame, rect, "Hold", 0, 1, 2, fill).unwrap();
+        assert!(has_color(&frame, left, wash));
+        assert!(has_color(&frame, right, fill));
+        for half in [left, right] {
+            assert!(has_color(&frame, half, theme::ON_ACTION));
+        }
+    }
+}

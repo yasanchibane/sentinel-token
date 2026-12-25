@@ -195,7 +195,14 @@ fn run<S: rsk_fs::Storage>(
 /// min-length gate the real pad enforces. An explicit `outcome` overrides the
 /// entry to exercise the decline / timeout / cancel branches. Every `Confirm`
 /// title it is shown is recorded, so a test can assert what the card *named*.
+struct Grant {
+    rp: std::vec::Vec<u8>,
+    lines: std::vec::Vec<&'static str>,
+    tap: bool,
+}
+
 struct UvPad {
+    grants: std::vec::Vec<Grant>,
     digits: std::vec::Vec<u8>,
     outcome: Option<PinEntry>,
     titles: std::vec::Vec<&'static str>,
@@ -206,6 +213,7 @@ impl UvPad {
             digits: pin.to_vec(),
             outcome: None,
             titles: std::vec::Vec::new(),
+            grants: std::vec::Vec::new(),
         }
     }
     fn ending(outcome: PinEntry) -> Self {
@@ -213,12 +221,20 @@ impl UvPad {
             digits: std::vec::Vec::new(),
             outcome: Some(outcome),
             titles: std::vec::Vec::new(),
+            grants: std::vec::Vec::new(),
         }
     }
 }
 impl crate::UserPresence for UvPad {
     fn request(&mut self, c: crate::Confirm<'_>) -> crate::Presence {
         self.titles.push(c.title);
+        if let crate::ConfirmKind::Permission { lines, tap } = c.kind {
+            self.grants.push(Grant {
+                rp: c.primary.to_vec(),
+                lines: lines.iter().copied().filter(|s| !s.is_empty()).collect(),
+                tap,
+            });
+        }
         crate::Presence::Confirmed
     }
     // A PIN pad implies a screen, so this backend also answers the §6.5.5.7 consent.
@@ -2492,6 +2508,74 @@ fn every_ef_pin_verifier_write_revokes_the_persistent_token() {
     assert!(crate::seed::load_ppuat(&dev(), &mut fs).is_none());
 }
 
+#[test]
+fn the_permission_card_names_the_grant_before_either_pin_path() {
+    let (mut fs, mut rng, mut state, plat) = setup_with_pin(PIN);
+    let mut pad = UvPad::typing(PIN);
+    let mut out = [0; 256];
+    for (perm, title) in [
+        (PERM_GA, "Allow sign-in?"),
+        (PERM_MC, "Allow registration?"),
+        (PERM_MC | PERM_GA, "Allow passkey access?"),
+        (PERM_CM, "Manage passkeys?"),
+        (PERM_ACFG, "Change settings?"),
+        (PERM_LBW, "Allow data writes?"),
+        (PERM_PCMR, "Always list passkeys?"),
+        (
+            PERM_GA | PERM_MC | PERM_LBW | PERM_ACFG | PERM_CM,
+            "Allow FIDO access?",
+        ),
+    ] {
+        let data = plat.get_token_perms_req(PIN, u64::from(perm));
+        run_with(&mut pad, &mut fs, &mut rng, &mut state, &data, &mut out).unwrap();
+        assert_eq!(pad.titles.last(), Some(&title));
+        let grant = pad.grants.last().unwrap();
+        assert_eq!(grant.tap, perm == PERM_GA);
+        assert!(grant.rp.is_empty());
+        assert!(!grant.lines.is_empty());
+    }
+    assert_eq!(
+        pad.grants.last().unwrap().lines,
+        [
+            "Create and use passkeys",
+            "Manage saved passkeys",
+            "Change security settings",
+            "Write associated data"
+        ]
+    );
+    run_with(
+        &mut pad,
+        &mut fs,
+        &mut rng,
+        &mut state,
+        &plat.get_token_req(PIN),
+        &mut out,
+    )
+    .unwrap();
+    assert_eq!(pad.titles.last(), Some(&"Allow passkey access?"));
+    assert!(!pad.grants.last().unwrap().tap);
+
+    for perm in [PERM_GA, PERM_PCMR] {
+        let data = build(&[
+            (1, V::U(plat.wire)),
+            (2, V::U(6)),
+            (3, V::Cose(&plat.x, &plat.y)),
+            (9, V::U(u64::from(perm))),
+            (10, V::Raw(b"\x6brp.test.com")),
+        ]);
+        run_with(&mut pad, &mut fs, &mut rng, &mut state, &data, &mut out).unwrap();
+        let grant = pad.grants.last().unwrap();
+        if perm == PERM_GA {
+            assert_eq!(grant.rp, b"rp.test.com");
+            assert!(grant.tap);
+        } else {
+            assert!(grant.rp.is_empty());
+            assert!(!grant.tap);
+            assert!(grant.lines.contains(&"even after reconnecting."));
+        }
+    }
+}
+
 /// The `pcmr` consent card must name what it grants: a flash record that outlives
 /// every power cycle until a PIN change or a reset. On the built-in-UV path the host
 /// sends no PIN at all, so this screen is the entire disclosure — and it used to be
@@ -2522,6 +2606,7 @@ fn pcmr_consent_card_names_the_permission() {
     .unwrap();
 
     assert_eq!(pad.titles.len(), 2);
+    assert_eq!(pad.titles[0], "Allow sign-in?");
     assert_ne!(
         pad.titles[0], pad.titles[1],
         "a permanent directory grant must not be approved behind the session card"

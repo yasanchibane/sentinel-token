@@ -124,11 +124,29 @@ where
     /// [`rsk_fido::passkeys::set_rp_nickname`]. Returns the committed nickname on
     /// success, `None` on cancel / sleep / timeout / failed store.
     pub(super) fn run_rename(&mut self, current: &Label, hash: &[u8; 32]) -> Option<Label> {
+        let committed = self.collect_label(current, false)?;
+        let mkek = read_fused(self.cells.keys.mkek_source);
+        let dev = self.cells.keys.device(&mkek)?;
+        let saved = rsk_fido::passkeys::set_rp_nickname(
+            &dev,
+            &mut self.cells.fs.borrow_mut(),
+            hash,
+            committed.as_str(),
+        );
+        saved.then_some(committed)
+    }
+
+    pub(super) fn collect_label(&mut self, current: &Label, identity: bool) -> Option<Label> {
         let idle_limit = Duration::from_millis(MENU_INACTIVITY_MS);
         let mut t9 = T9::new(current);
 
         // Initial full-frame paint.
-        let _ = rsk_ui::render_rename(&mut self.frame(), t9.value().as_str(), t9.pending, t9.group);
+        if identity {
+            rsk_ui::render_identity(&mut self.frame(), t9.value().as_str()).ok()?;
+        } else {
+            rsk_ui::render_rename(&mut self.frame(), t9.value().as_str(), t9.pending, t9.group)
+                .ok()?;
+        }
         self.shown = None;
         self.touch.wait_release(Instant::now(), idle_limit);
 
@@ -153,16 +171,7 @@ where
                         rsk_ui::RenameKey::Backspace => t9.backspace(),
                         rsk_ui::RenameKey::Save => {
                             t9.commit();
-                            let committed = t9.value();
-                            let mkek = read_fused(self.cells.keys.mkek_source);
-                            let dev = self.cells.keys.device(&mkek)?;
-                            let saved = rsk_fido::passkeys::set_rp_nickname(
-                                &dev,
-                                &mut self.cells.fs.borrow_mut(),
-                                hash,
-                                committed.as_str(),
-                            );
-                            return saved.then_some(committed);
+                            return Some(t9.value());
                         }
                     }
                     self.repaint_rename(&t9, &mut painted_group);
@@ -349,14 +358,14 @@ where
         let mut entered = 0usize;
         // The entry starts masked; the eye toggle flips this. `last_input` tracks the last
         // key so a revealed PIN can auto re-mask after a short idle.
-        let mut reveal = false;
+        let mut reveal = matches!(caption, Some(PinCaption::CreationDate));
         let mut last_input = Instant::now();
 
         // One layout for this entry, drawn AND hit-tested through the same value: a pad
         // painted from one order and tapped through another types digits nobody pressed,
         // and nothing on screen would look wrong. Off unless the owner asked for it in
         // Settings -> Security; each entry (and so each of "New" / "Confirm") gets its own.
-        let layout = if self.scramble_pin {
+        let layout = if self.scramble_pin && !matches!(caption, Some(PinCaption::CreationDate)) {
             let mut entropy = self.shuffle_entropy();
             let laid = rsk_ui::PinLayout::shuffled(entropy.expose());
             entropy.wipe();
@@ -447,7 +456,10 @@ where
             }
             // Auto re-mask a revealed PIN after a short idle (a walked-away device must not
             // keep the cleartext digits lit until the presence timeout).
-            if reveal && last_input.elapsed() >= Duration::from_millis(REVEAL_MASK_MS) {
+            if reveal
+                && !matches!(caption, Some(PinCaption::CreationDate))
+                && last_input.elapsed() >= Duration::from_millis(REVEAL_MASK_MS)
+            {
                 reveal = false;
                 assert!(
                     rsk_ui::render_pin_dots(&mut self.panel, entered, expected, None).is_ok(),
@@ -512,7 +524,7 @@ where
 
     /// Hold a controlless notice until a tap, the power button, a queued host command
     /// or ~5 s, letting the tap that opened it lift first.
-    fn hold_notice(&mut self) {
+    pub(super) fn hold_notice(&mut self) {
         self.shown = None;
         let start = Instant::now();
         self.touch
@@ -941,7 +953,9 @@ where
             if let Some(dev) = self.cells.keys.device(&mkek) {
                 let mut rng = self.cells.rng.borrow_mut();
                 let mut fs = self.cells.fs.borrow_mut();
-                let _ = rsk_piv::files::scan_files(&dev, &mut fs, &mut *rng);
+                if rsk_piv::files::scan_files(&dev, &mut fs, &mut *rng).is_err() {
+                    return;
+                }
             }
         }
         loop {
@@ -995,7 +1009,11 @@ where
     /// CHANGE / RESET RETRY COUNTER, which a YubiKey lets a host's standing PIN
     /// status outlive — blocking the reference here included (`rsk-piv`'s
     /// `only_a_failed_verify_revokes_the_standing_one`).
-    fn gate_piv_ref(&mut self, which: rsk_piv::PinRef, buf: &mut [u8]) -> Option<Secret<[u8; 8]>> {
+    pub(super) fn gate_piv_ref(
+        &mut self,
+        which: rsk_piv::PinRef,
+        buf: &mut [u8],
+    ) -> Option<Secret<[u8; 8]>> {
         let title = piv_ref_title(which);
         let mut caption = rsk_piv::reference_retries_left(&mut self.cells.fs.borrow_mut(), which)
             .map(|left| PinCaption::TriesRemaining { left });
@@ -1025,7 +1043,16 @@ where
             }
             if sw == rsk_sdk::Sw::PIN_BLOCKED {
                 pad.wipe();
-                self.show_pin_blocked();
+                match which {
+                    rsk_piv::PinRef::Pin => self.key_note(
+                        "PIV PIN blocked",
+                        &["Use your PUK in", "Security / PIV PIN"],
+                    ),
+                    rsk_piv::PinRef::Puk => self.key_note(
+                        "PIV PUK blocked",
+                        &["PIN recovery unavailable", "Keep your PIN safe"],
+                    ),
+                }
                 return None;
             }
             let left = rsk_piv::reference_retries_left(&mut self.cells.fs.borrow_mut(), which)
@@ -1134,7 +1161,7 @@ where
         };
         cur_pad.wipe();
         if applied {
-            self.hooks.note_local_piv_changed();
+            self.hooks.note_local_card_changed();
             self.show_success(SuccessKind::Approved, Some(SUCCESS_POP_MS));
         } else {
             self.end_modal();
@@ -1178,7 +1205,7 @@ where
         };
         puk_pad.wipe();
         if applied {
-            self.hooks.note_local_piv_changed();
+            self.hooks.note_local_card_changed();
             self.show_success(SuccessKind::Approved, Some(SUCCESS_POP_MS));
         } else {
             self.end_modal();
@@ -1191,7 +1218,7 @@ where
     /// set) and a deliberate hold — physical presence at the trusted panel is the authorisation
     /// (no management-key auth). It REPLACES the current management key, and afterwards the PIV
     /// PIN alone grants PIV admin (the confirm screen states this).
-    fn run_protect_mgm_key(&mut self) {
+    pub(super) fn run_protect_mgm_key(&mut self) {
         let idle = Duration::from_millis(MENU_INACTIVITY_MS);
         self.touch.wait_release(Instant::now(), idle);
         // Materialise the PIV defaults first (a never-host-selected display unit) so the host
@@ -1201,12 +1228,30 @@ where
             if let Some(dev) = self.cells.keys.device(&mkek) {
                 let mut rng = self.cells.rng.borrow_mut();
                 let mut fs = self.cells.fs.borrow_mut();
-                let _ = rsk_piv::files::scan_files(&dev, &mut fs, &mut *rng);
+                if rsk_piv::files::scan_files(&dev, &mut fs, &mut *rng).is_err() {
+                    return;
+                }
             }
         }
         if !self.local_pin_gate(PinScope::Device) {
             return;
         }
+        let mkek = read_fused(self.cells.keys.mkek_source);
+        let Some(dev) = self.cells.keys.device(&mkek) else {
+            return;
+        };
+        if rsk_piv::panel::can_enroll(&dev, &mut self.cells.fs.borrow_mut()) != Ok(true) {
+            self.key_note("External admin key", &["Protect it with ykman."]);
+            return;
+        }
+        let mut current = Secret::<[u8; 8]>::zeroed();
+        if self
+            .gate_piv_ref(rsk_piv::PinRef::Pin, current.expose_mut())
+            .is_none()
+        {
+            return;
+        }
+        current.wipe();
         let _ = rsk_ui::render_piv_protect_confirm(&mut self.frame());
         self.shown = None;
         self.touch.wait_release(Instant::now(), idle);
@@ -1226,7 +1271,7 @@ where
             rsk_piv::protect_mgm_key(&dev, &mut fs, &mut *rng) == rsk_sdk::Sw::OK
         };
         if ok {
-            self.hooks.note_local_piv_changed();
+            self.hooks.note_local_card_changed();
             self.show_success(SuccessKind::Approved, Some(SUCCESS_POP_MS));
         } else {
             self.end_modal();

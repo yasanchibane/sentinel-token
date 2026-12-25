@@ -155,6 +155,7 @@ where
                 let repaint = match match page {
                     SettingsPage::Root => self.settings_root(p, &mut last),
                     SettingsPage::Display => settings_display(p),
+                    SettingsPage::DevicePin => self.settings_device_pin(p, &mut last),
                     SettingsPage::Security => {
                         self.settings_security(p, &mut last, &mut display_dirty)
                     }
@@ -253,7 +254,12 @@ where
             return Nav::Goto(SettingsPage::Root);
         }
         match rsk_ui::hit_security(p) {
-            Some(SecurityEntry::DevicePin) => self.run_set_pin(PinScope::Device),
+            Some(SecurityEntry::DevicePin) => {
+                if rsk_fido::passkeys::device_pin_is_set(&mut self.cells.fs.borrow_mut()) {
+                    return Nav::Goto(SettingsPage::DevicePin);
+                }
+                self.run_set_pin(PinScope::Device);
+            }
             Some(SecurityEntry::FidoPin) => self.run_set_pin(PinScope::Fido),
             Some(SecurityEntry::PivPin) => self.run_piv_pins(),
             // A toggle, so it stays on this page: flip, mark the record dirty, repaint.
@@ -278,6 +284,55 @@ where
         }
         *last = Instant::now();
         Nav::Stay
+    }
+
+    fn settings_device_pin(&mut self, p: rsk_ui::Point, last: &mut Instant) -> Nav {
+        if rsk_ui::hit_title_back(p) {
+            return Nav::Goto(SettingsPage::Security);
+        }
+        if rsk_ui::PIN_CHANGE_RECT.contains(p) {
+            self.run_set_pin(PinScope::Device);
+        } else if rsk_ui::PIN_REMOVE_RECT.contains(p) {
+            self.run_remove_device_pin();
+        } else {
+            return Nav::Idle;
+        }
+        *last = Instant::now();
+        Nav::Goto(SettingsPage::Security)
+    }
+
+    fn run_remove_device_pin(&mut self) {
+        use rsk_ui::PinRemoval;
+        let idle = Duration::from_millis(MENU_INACTIVITY_MS);
+        self.touch.wait_release(Instant::now(), idle);
+        if !self.verify_local_pin(PinScope::Device) {
+            return;
+        }
+        let _ = rsk_ui::render_remove_pin(&mut self.frame(), PinRemoval::Confirm);
+        let opened = Instant::now();
+        self.touch.wait_release(opened, idle);
+        if opened.elapsed() >= idle
+            || !self.hold_to_confirm(rsk_ui::PIN_REMOVE_HOLD, rsk_ui::theme::DANGER_FILL)
+        {
+            return;
+        }
+        // Remember the choice first. If power fails here the existing PIN still
+        // gates boot. Deleting its owner also retires its own retry counter.
+        self.pin_declined = true;
+        let removed = self.save_display_config().is_ok() && {
+            let mut fs = self.cells.fs.borrow_mut();
+            let fid = rsk_fido::consts::EF_DEVICE_PIN;
+            let removal = fs.delete(fid);
+            fs.try_medium_exists(fid) == Ok(false) && removal.is_ok()
+        };
+        let result = if removed {
+            self.home_pin_set = false;
+            PinRemoval::Removed
+        } else {
+            PinRemoval::Failed
+        };
+        let _ = rsk_ui::render_remove_pin(&mut self.frame(), result);
+        self.hold_notice();
     }
 
     /// Brightness: −/+ applies live, and only a value that actually moved marks the
@@ -315,7 +370,7 @@ where
     /// parked while this runs.
     fn persist_settings(&mut self, save_display: bool, save_presence: bool) {
         if save_display {
-            self.save_display_config();
+            let _ = self.save_display_config();
         }
         if save_presence {
             let secs = (self.hooks.presence_timeout_ms() / 1000) as u8;
@@ -328,14 +383,14 @@ where
     /// `pin_declined` and `scramble_pin` flags to `EF_DISPLAY` in one record. Every `EF_DISPLAY` write goes
     /// through here so the onboarding flag is never dropped by a brightness/sleep save (and
     /// vice-versa) — the record carries all four fields. Synchronous; the worker is parked.
-    pub(super) fn save_display_config(&mut self) {
+    pub(super) fn save_display_config(&mut self) -> Result<(), rsk_sdk::error::Error> {
         let cfg = rsk_ui::DisplayConfig {
             brightness: self.brightness,
             sleep_secs: (SLEEP_TIMEOUT_MS.load(Ordering::Relaxed) / 1000) as u16,
             pin_declined: self.pin_declined,
             scramble_pin: self.scramble_pin,
         };
-        let _ = self.cells.fs.borrow_mut().put(EF_DISPLAY, &cfg.encode());
+        self.cells.fs.borrow_mut().put(EF_DISPLAY, &cfg.encode())
     }
 }
 

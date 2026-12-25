@@ -4,6 +4,44 @@
 use super::super::Panel;
 use super::*;
 
+fn identify(draw: impl FnOnce(&mut Template)) -> Screen {
+    let mut pixels = Template::default();
+    draw(&mut pixels);
+    let mut frame = Frame(vec![0; 240 * 320]);
+    for (p, value) in pixels.0 {
+        frame.0[(p.y * 240 + p.x) as usize] = value;
+    }
+    frame.describe().expect("unrecognized firmware prompt")
+}
+
+#[test]
+fn panel_inputs_follow_the_firmware_controls() {
+    use rsk_ui::{ConfirmPrompt, PinPad, Screen as View, StatusKind};
+    for (view, purpose) in [
+        (View::Onboard, "onboarding"),
+        (View::Locked(StatusKind::Idle), "unlock"),
+        (View::Locked(StatusKind::NoUsbData), "unlock"),
+        (
+            View::Pin(PinPad::with_caption(0, "Device PIN", None)),
+            "device",
+        ),
+        (View::Pin(PinPad::with_caption(0, "FIDO PIN", None)), "fido"),
+        (
+            View::Confirm(ConfirmPrompt::new("Sign in?", b"example.org", &[])),
+            "hold",
+        ),
+    ] {
+        let screen = identify(|p| rsk_ui::render(p, &view).unwrap());
+        assert_eq!(screen.purpose, purpose);
+    }
+    let grant = ConfirmPrompt::new("Allow sign-in?", b"example.org", &[]);
+    let screen = identify(|p| rsk_ui::render_permission(p, &grant, &["Sign in"], true).unwrap());
+    assert_eq!(screen.purpose, "allow");
+    let screen =
+        identify(|p| rsk_ui::render_add_passkey(p, &grant.primary, &grant.secondary).unwrap());
+    assert_eq!(screen.purpose, "save");
+}
+
 fn pin(footer: u8) -> Screen {
     Screen {
         kind: "pin",

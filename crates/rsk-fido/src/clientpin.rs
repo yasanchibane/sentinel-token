@@ -38,7 +38,7 @@ use crate::cose::cose_key_ecdh;
 use crate::error::{CtapError, CtapResult};
 use crate::journal;
 use crate::seed::{clear_ppuat, ensure_ppuat, migrate_keydev_pin};
-use crate::state::{PERM_ACFG, PERM_BE, PERM_GA, PERM_MC, PERM_PCMR};
+use crate::state::{PERM_ACFG, PERM_BE, PERM_CM, PERM_GA, PERM_LBW, PERM_MC, PERM_PCMR};
 use crate::{Ctx, PinEntry, Rng, UserPresence};
 
 pub(crate) const PIN_FILE_LEN: usize = 35; // retries(1) + len(1) + format(1) + verifier(32)
@@ -379,9 +379,15 @@ fn get_pin_token<S: Storage, R: Rng>(
         shared.wipe();
         return Err(CtapError::InvalidParameter);
     }
+    // Display exactly the grant we will issue, including the legacy default.
+    let permissions = if req.subcommand == CP_GET_PIN_TOKEN {
+        PERM_MC | PERM_GA
+    } else {
+        permissions
+    };
     // §6.5.5.7.1/.2 place the display's consent between the key agreement and the
     // PIN check, so a decline costs no retry.
-    if let Err(e) = consent_for_permissions(ctx, permissions) {
+    if let Err(e) = consent_for_permissions(ctx, permissions, req.rp_id) {
         shared.wipe();
         return Err(e);
     }
@@ -416,13 +422,6 @@ fn get_pin_token<S: Storage, R: Rng>(
         });
     }
 
-    // The legacy getPinToken (0x05) grants the fixed mc|ga permission set; the
-    // permissions-based variant (0x09) uses exactly what was requested.
-    let permissions = if req.subcommand == CP_GET_PIN_TOKEN {
-        PERM_MC | PERM_GA
-    } else {
-        permissions
-    };
     let res = issue_token(
         ctx,
         proto,
@@ -537,7 +536,7 @@ fn get_uv_token<S: Storage, R: Rng>(
     // `builtin_uv` re-checks readiness for its other caller (makeCredential /
     // getAssertion), which reaches it without passing through here.
     builtin_uv_ready(ctx)?;
-    consent_for_permissions(ctx, permissions)?;
+    consent_for_permissions(ctx, permissions, req.rp_id)?;
     builtin_uv(ctx)?;
 
     // A pending forced PIN change still blocks token issuance (changePIN first).
@@ -645,29 +644,100 @@ fn builtin_uv_ready<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>) -> Result<(), CtapE
     Ok(())
 }
 
-/// §6.5.5.7: "If the authenticator has a display, request user consent for the
-/// requested permissions. If this is not approved, return CTAP2_ERR_OPERATION_DENIED."
-/// Gated on `shows_confirm` — the same "has a display" test `authenticatorReset` uses
-/// for its §6.6 exemption — so a screenless build never polls its button here.
-///
-/// `pcmr` is named on the card because it is not a session grant: it mints a flash record
-/// that outlives every power cycle until a PIN change or a reset, and on the built-in-UV
-/// path (0x06) the host sends no PIN, so this screen is the whole disclosure. One title
-/// for both would have the user approve it exactly as they approve a ten-minute `mc|ga`
-/// token (audit run-37).
+/// CTAP §6.5.5.7 requires consent before the PIN check on a display.
+/// A persistent listing grant has no RP binding, even if a host supplies an rpId.
 fn consent_for_permissions<S: Storage, R: Rng>(
     ctx: &mut Ctx<S, R>,
     permissions: u8,
+    rp_id: Option<&str>,
 ) -> Result<(), CtapError> {
-    let title = if permissions & PERM_PCMR != 0 {
-        "Always list passkeys?"
-    } else {
-        "Allow host access?"
-    };
-    if ctx.presence.shows_confirm() && !ctx.check_user_presence(crate::Confirm::titled(title)) {
-        return Err(CtapError::OperationDenied);
+    if !ctx.presence.shows_confirm() {
+        return Ok(());
     }
-    Ok(())
+    const BOTH: u8 = PERM_MC | PERM_GA;
+    let combined = [
+        match permissions & BOTH {
+            PERM_MC => "Create passkeys",
+            PERM_GA => "Sign in with passkeys",
+            BOTH => "Create and use passkeys",
+            _ => "",
+        },
+        if permissions & PERM_CM != 0 {
+            "Manage saved passkeys"
+        } else {
+            ""
+        },
+        if permissions & PERM_ACFG != 0 {
+            "Change security settings"
+        } else {
+            ""
+        },
+        if permissions & PERM_LBW != 0 {
+            "Write associated data"
+        } else {
+            ""
+        },
+        if permissions == 0 || permissions & !(BOTH | PERM_CM | PERM_ACFG | PERM_LBW) != 0 {
+            "Unknown permission"
+        } else {
+            ""
+        },
+    ];
+    let (title, lines): (_, &[&str]) = match permissions {
+        PERM_GA => (
+            "Allow sign-in?",
+            &[
+                "The app can request a sign-in.",
+                "You approve it separately.",
+            ],
+        ),
+        PERM_MC => (
+            "Allow registration?",
+            &["Create a new passkey", "on this key."],
+        ),
+        BOTH => (
+            "Allow passkey access?",
+            &["Create passkeys or use", "them to sign in."],
+        ),
+        PERM_CM => (
+            "Manage passkeys?",
+            &["View, edit or delete", "saved passkeys."],
+        ),
+        PERM_ACFG => (
+            "Change settings?",
+            &["Allow changes to the key's", "security settings."],
+        ),
+        PERM_LBW => (
+            "Allow data writes?",
+            &["Write data associated", "with passkeys."],
+        ),
+        PERM_PCMR => (
+            "Always list passkeys?",
+            &[
+                "Read sites and accounts",
+                "even after reconnecting.",
+                "No permission to sign in.",
+            ],
+        ),
+        _ => ("Allow FIDO access?", &combined),
+    };
+    let rp = if permissions & (BOTH | PERM_CM) != 0 {
+        rp_id.unwrap_or_default()
+    } else {
+        ""
+    };
+    let confirm = crate::Confirm {
+        kind: crate::ConfirmKind::Permission {
+            lines,
+            tap: permissions == PERM_GA,
+        },
+        ..crate::Confirm::new(title, rp.as_bytes(), &[])
+    };
+    if ctx.check_user_presence(confirm) {
+        Ok(())
+    } else {
+        Err(CtapError::OperationDenied)
+    }
 }
 
 /// The `uv` option ID (CTAP 2.1 §6.4): the backend has a PIN pad of its own AND a

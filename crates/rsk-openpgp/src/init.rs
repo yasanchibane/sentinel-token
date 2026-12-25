@@ -21,7 +21,7 @@ pub enum Error {
     Crypto,
 }
 
-const KDF_DEFAULT: &[u8] = &[0x81, 0x01, 0x00];
+pub(crate) const KDF_DEFAULT: &[u8] = &[0x81, 0x01, 0x00];
 const UIF_DEFAULT: &[u8] = &[0x00, 0x20];
 /// ISO 5218 `9`, "not applicable" — a member of `SEX_VALUES`, and what a factory
 /// YubiKey holds. `'0'` was our own invention and is no longer accepted, so a card

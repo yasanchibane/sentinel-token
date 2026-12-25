@@ -690,7 +690,7 @@ only a previously observed token use [control](#control-and-inspection).
 | `key.presence()` | `await target.touch()` or `await target.deny()` when offered |
 | `key.pin("fido")` | `await target.enter(testPin)`. Use a string of 1–63 ASCII digits. The firmware enforces its own policy |
 | `key.selection("onboarding")` | `await target.choose("skip")` if offered |
-| `key.confirmation("save")` | `await target.approve()` or `await target.deny()` if offered |
+| `key.confirmation("save")` or `key.confirmation("allow")` | `await target.approve()` or `await target.deny()` if offered |
 | `key.confirmation("hold")` | `await target.hold()`. Other purposes reject with `unsupported` |
 
 Construct through the device factories. `new Locator(key, kind, purpose)`

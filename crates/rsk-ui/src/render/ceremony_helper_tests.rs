@@ -60,8 +60,8 @@ fn confirm_frame(d: &mut Rec, title: &str, primary: &Label, secondary: &Label) {
         glyph::draw(
             d,
             Glyph::Globe,
-            Point::new(22, 68),
-            22,
+            Point::new(23, 69),
+            20,
             theme::TEXT,
             theme::CHIP,
         )
@@ -182,7 +182,7 @@ fn add_passkey_frame(d: &mut Rec, rp: &Label, account: &Label) {
     title_bar(d, "Add passkey", theme::ACCENT, false).unwrap();
     let tile = Rect::new(83, 70, 74, 74);
     crate::aa::rounded_rect(d, tile, 16, None, Some((theme::BORDER_CARD, 2)), BG).unwrap();
-    glyph::draw(d, Glyph::Globe, Point::new(101, 88), 38, theme::TEXT, BG).unwrap();
+    glyph::draw(d, Glyph::Globe, Point::new(102, 89), 36, theme::TEXT, BG).unwrap();
     centered_clipped(
         d,
         rp.as_str(),

@@ -52,19 +52,57 @@ fn shoot(dir: &Path) -> std::io::Result<Vec<String>> {
         }
     };
 
-    save("display-home", &|p| {
-        let _ = rsk_ui::render(
-            p,
-            &Screen::Home(HomeView {
-                status: StatusKind::Idle,
-                pin_set: true,
-                passkeys: 0,
-            }),
-        );
+    save("display-splash", &|p| {
+        let _ = rsk_ui::render(p, &Screen::Splash);
     });
+    for (name, status) in [
+        ("display-home", StatusKind::Idle),
+        ("display-no-usb", StatusKind::NoUsbData),
+    ] {
+        save(name, &|p| {
+            let _ = rsk_ui::render(
+                p,
+                &Screen::Home(HomeView {
+                    status,
+                    pin_set: true,
+                    passkeys: 0,
+                }),
+            );
+        });
+    }
 
     save("display-locked", &|p| {
-        let _ = rsk_ui::render(p, &Screen::Locked);
+        let _ = rsk_ui::render(p, &Screen::Locked(StatusKind::Idle));
+    });
+
+    save("display-onboard", &|p| {
+        let _ = rsk_ui::render(p, &Screen::Onboard);
+    });
+    save("display-remove-pin", &|p| {
+        let _ = rsk_ui::render_remove_pin(p, rsk_ui::PinRemoval::Confirm);
+    });
+    save("display-sign-in-access", &|p| {
+        let _ = rsk_ui::render_permission(
+            p,
+            &ConfirmPrompt::new("Allow sign-in?", b"github.com", &[]),
+            &[
+                "The app can request a sign-in.",
+                "You approve it separately.",
+            ],
+            true,
+        );
+    });
+    save("display-list-access", &|p| {
+        let _ = rsk_ui::render_permission(
+            p,
+            &ConfirmPrompt::new("Always list passkeys?", &[], &[]),
+            &[
+                "Read sites and accounts",
+                "even after reconnecting.",
+                "No permission to sign in.",
+            ],
+            false,
+        );
     });
 
     // The unlock pad as a reader first meets it: nothing entered yet, and the
@@ -74,7 +112,7 @@ fn shoot(dir: &Path) -> std::io::Result<Vec<String>> {
             p,
             &Screen::Pin(PinPad {
                 entered: 0,
-                title: "Enter PIN",
+                title: "Device PIN",
                 expected: 4,
                 caption: Some(PinCaption::TriesRemaining { left: 8 }),
                 layout: rsk_ui::PinLayout::identity(),
@@ -139,13 +177,10 @@ fn shoot(dir: &Path) -> std::io::Result<Vec<String>> {
     });
 
     save("display-register", &|p| {
-        let _ = rsk_ui::render(
+        let _ = rsk_ui::render_add_passkey(
             p,
-            &Screen::Confirm(ConfirmPrompt::new(
-                "Save new passkey?",
-                b"github.com",
-                b"maxmur",
-            )),
+            &Label::clamp_domain(b"github.com"),
+            &Label::clamp(b"maxmur"),
         );
     });
 

@@ -64,7 +64,7 @@ fn fmt_pair<'a>(label: &str, a: u8, b: u8, buf: &'a mut [u8]) -> &'a str {
 
 /// Hex-encode `bytes` into `buf` as upper-case pairs with a space every 2 bytes
 /// ("A1B2 C3D4 …") — the on-screen form of an OpenPGP fingerprint.
-fn fmt_hex_grouped<'a>(bytes: &[u8], buf: &'a mut [u8]) -> &'a str {
+pub(super) fn fmt_hex_grouped<'a>(bytes: &[u8], buf: &'a mut [u8]) -> &'a str {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut n = 0;
     for (i, &b) in bytes.iter().enumerate() {
@@ -159,6 +159,13 @@ fn empty_slot<D: DrawTarget<Color = Rgb565>>(
 /// Build a retired-slot title `"Retired #N"` (N = wire slot − 0x81, so 82 → #1) into
 /// `buf`, returning the slice. `"Retired #" ` is 9 bytes + ≤2 digits ≤ 12.
 fn retired_title(slot: u8, buf: &mut [u8; 12]) -> &str {
+    match slot {
+        0x9a => return "9A Auth",
+        0x9c => return "9C Sign",
+        0x9d => return "9D Key Mgmt",
+        0x9e => return "9E Card Auth",
+        _ => {}
+    }
     const PRE: &[u8] = b"Retired #";
     buf[..PRE.len()].copy_from_slice(PRE);
     let mut nb = [0u8; 5];
@@ -245,7 +252,7 @@ where
     title_bar_wide(t, "OpenPGP", theme::ACCENT, true)?;
     const NAMES: [&str; 3] = ["Signature", "Encryption", "Authentication"];
     const GLYPHS: [Glyph; 3] = [Glyph::Edit, Glyph::Lock, Glyph::Shield];
-    // Three key slots + a card-holder row (its name as the trailing value).
+    // Key roles, cardholder data and local administration.
     components::list::group_card(t, PK_LIST_TOP, OPENPGP_ROWS)?;
     for (i, slot) in v.slots.iter().enumerate() {
         let trailing = if slot.present {
@@ -285,6 +292,18 @@ where
         false,
         false,
     )?;
+    components::list::row(
+        t,
+        PK_LIST_TOP,
+        4,
+        Glyph::Key,
+        "Card setup",
+        None,
+        true,
+        true,
+        false,
+        false,
+    )?;
     let cy = NAV_TOP as i32 - 10;
     let mut sbuf = [0u8; 16];
     text_left(
@@ -305,11 +324,7 @@ where
     render_nav(t, NavTab::Apps)
 }
 
-/// One OpenPGP key's detail (back-only, no nav). A present slot shows its algorithm,
-/// touch policy, generation-time state, and the full SHA-1 fingerprint (two grouped
-/// mono rows) — the public key itself is deliberately not shown (it is not
-/// reconstructable without a PIN, and never leaves the card). An empty slot shows what
-/// the slot is for and how to set it up, so every slot is explorable.
+/// OpenPGP role, fingerprint and local management.
 pub fn render_openpgp_key<D>(t: &mut D, v: &PgpKeyView) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
@@ -330,12 +345,8 @@ where
         theme::MUTED,
     )?;
     if !v.present {
-        return empty_slot(
-            t,
-            Glyph::Key,
-            "No key in this slot",
-            "Set it up with gpg over USB.",
-        );
+        empty_slot(t, Glyph::Key, "No key in this slot", "Generate a key here.")?;
+        return render_hold_button(t, KEY_ACTION, "Manage slot", theme::ACCENT_FILL);
     }
     let card_top = CONTENT_TOP + 28;
     detail_card(
@@ -393,13 +404,7 @@ where
             theme::MUTED,
         )?;
     }
-    text_left(
-        t,
-        "Public key is not exportable",
-        EgPoint::new(14, PANEL_H as i32 - 18),
-        Role::MonoSmall,
-        theme::CAPTION,
-    )
+    render_hold_button(t, KEY_ACTION, "Manage slot", theme::ACCENT_FILL)
 }
 
 /// The PIV overview: the four primary slots (9A / 9C / 9D / 9E) with their algorithm
@@ -486,7 +491,7 @@ where
         0x9A => ("9A Auth", "Authentication / login"),
         0x9C => ("9C Sign", "Digital signatures"),
         0x9D => ("9D Key Mgmt", "Encryption / key mgmt"),
-        0x9E => ("9E Card Auth", "Card auth, no PIN"),
+        0x9E => ("9E Card Auth", "Card authentication"),
         0xF9 => ("F9 Attestation", "Device attestation key"),
         s if (0x82..=0x95).contains(&s) => (retired_title(s, &mut tb), "Retired key-mgmt slot"),
         _ => ("PIV slot", ""),
@@ -520,13 +525,28 @@ where
             ],
         )
     } else {
-        let hint = if v.cert {
+        let hint = if v.slot == 0xf9 {
+            "Attestation only."
+        } else if v.cert {
             "Certificate stored, no key."
         } else {
-            "Set it up with ykman over USB."
+            "Choose a key and policies."
         };
         empty_slot(t, Glyph::Cpu, "No key in this slot", hint)
+    }?;
+    if v.slot == 0xf9 {
+        return Ok(());
     }
+    render_hold_button(
+        t,
+        KEY_ACTION,
+        if v.present || v.cert {
+            "Manage slot"
+        } else {
+            "Generate key"
+        },
+        theme::ACCENT_FILL,
+    )
 }
 
 /// The OATH list: one row per stored credential (a clock, or a padlock when touch-gated,
@@ -830,6 +850,7 @@ where
     if page_count(total) > 1 {
         render_pager(t, page, page_count(total))?;
     }
+    render_hold_button(t, crate::RETIRED_ACTION, "Choose slot", theme::ACCENT_FILL)?;
     Ok(())
 }
 

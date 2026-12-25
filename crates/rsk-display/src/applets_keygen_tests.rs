@@ -308,3 +308,61 @@ fn leaving_the_rsa_size_picker_does_not_generate_a_key() {
     assert_eq!(env.fs.borrow().write_gen(), generation);
     assert!(!rsk_piv::info::read_slot(&mut env.fs.borrow_mut(), 0x82).present);
 }
+
+fn menu(i: u16) -> rsk_ui::Point {
+    center(rsk_ui::row_rect(rsk_ui::PK_LIST_TOP, i))
+}
+
+#[test]
+fn offline_piv_setup_uses_a_fresh_pin_and_commits_the_chosen_policies() {
+    let env = Env::new();
+    let dev = crate::tests::dev();
+    scan_files(&dev, &mut env.fs.borrow_mut(), &mut *env.rng.borrow_mut()).unwrap();
+    assert_eq!(
+        rsk_piv::protect_mgm_key(&dev, &mut env.fs.borrow_mut(), &mut *env.rng.borrow_mut()),
+        rsk_sdk::Sw::OK
+    );
+    let mut taps = vec![center(rsk_ui::KEY_ACTION), pick(0), menu(1), menu(1)];
+    taps.extend(pin_entry(b"123456"));
+    let mut ui = env.ui(Pad::taps_then_hold(&taps, center(rsk_ui::DEL_HOLD_RECT)));
+    env.local(&mut ui).run_piv_slot(SLOT_SIGNATURE);
+    let slot = rsk_piv::info::read_slot(&mut env.fs.borrow_mut(), SLOT_SIGNATURE);
+    assert_eq!(
+        (slot.algo, slot.pin_policy, slot.touch_policy),
+        (ALGO_ECCP256, PINPOLICY_ALWAYS, TOUCHPOLICY_CACHED)
+    );
+    assert_eq!(ui.hooks.card_changed, 1);
+    assert!(!ui.panel.oob);
+}
+
+#[test]
+fn offline_pgp_generate_from_an_empty_slot_then_export_without_usb() {
+    use rsk_openpgp::consts::{EF_PK_SIG, EF_TS_SIG};
+    let env = Env::new();
+    let start = [center(rsk_ui::KEY_ACTION), menu(0), menu(0), menu(0)];
+    let mut taps = start.to_vec();
+    taps.extend(pin_entry(b"20250229"));
+    let mut ui = env.ui(Pad::taps(&taps));
+    env.local(&mut ui).run_openpgp_key(0);
+    assert!(!env.fs.borrow_mut().has_key(EF_PK_SIG));
+    let mut taps = start.to_vec();
+    taps.extend(pin_entry(b"20240229"));
+    taps.extend(pin_entry(b"12345678"));
+    let mut ui = env.ui(Pad::taps_then_hold(&taps, center(rsk_ui::DEL_HOLD_RECT)));
+    env.local(&mut ui).run_openpgp_key(0);
+    assert!(env.fs.borrow_mut().has_key(EF_PK_SIG));
+    let mut ts = [0; 4];
+    assert_eq!(env.fs.borrow_mut().read(EF_TS_SIG, &mut ts), Some(4));
+    assert_eq!(u32::from_be_bytes(ts), 1_709_164_800);
+    assert_eq!(ui.hooks.card_changed, 1);
+    assert!(!ui.panel.oob);
+    let mut ui = env.ui(Pad::taps(&[
+        center(rsk_ui::KEY_ACTION),
+        menu(0),
+        menu(0),
+        center(rsk_ui::TITLE_BACK_RECT),
+    ]));
+    env.local(&mut ui).run_openpgp_key(0);
+    assert_eq!(ui.hooks.card_changed, 0);
+    assert!(!ui.panel.oob);
+}

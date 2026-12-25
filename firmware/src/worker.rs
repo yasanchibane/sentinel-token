@@ -647,7 +647,7 @@ impl<'a> Worker<'a> {
         // VERIFY, and not `request`, which OpenPGP/PIV spend once per signature. Its
         // direct twin, clientPIN built-in UV (the other way a host makes this panel
         // paint a PIN pad), runs a readiness check that refuses WITHOUT painting and
-        // then an explicit "Allow host access?" hold, and audit run-28 already ruled a
+        // then an explicit permission prompt. Audit run-28 already ruled a
         // bare host-raised prompt a defect. This path had neither: any local PC/SC
         // client could raise "OpenPGP Admin PIN" when it chose, and OpenPGP's UIF
         // default is touch-off, so a typed PW3 was spendable from that same session.

@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
-//! The Home tab: the ready/status card and the status spinner ring.
+//! Home shows the ready card, USB connection guidance or an activity spinner.
 
 use super::*;
 
 /// Top of the Home status card — below the left-aligned "Ready" header, clear of the nav.
-pub(super) const HOME_CARD_TOP: u16 = 92;
+pub(super) const HOME_CARD_TOP: u16 = 130;
 
 /// Home content excluding the fixed status and navigation bars. A status-mode
 /// change replaces this complete region because the idle card and busy ring overlap.
 const HOME_CONTENT_RECT: Rect = Rect::new(0, STATUS_BAR_H, PANEL_W, NAV_TOP - STATUS_BAR_H);
 
-/// The Home tab: a left-aligned "✓ Ready" header, the three-row status card (USB, device
-/// PIN, passkey count) backed by live data, and the bottom nav. While busy it shows the
-/// centred status indicator instead. The old MENU affordance is gone — the nav bar is the
-/// way into Passkeys / Settings now.
 pub(super) fn home<D: DrawTarget<Color = Rgb565>>(t: &mut D, v: &HomeView) -> Result<(), D::Error> {
     status_bar(t)?;
     home_body(t, v)?;
@@ -26,28 +22,60 @@ pub(super) fn home_body<D: DrawTarget<Color = Rgb565>>(
     t: &mut D,
     v: &HomeView,
 ) -> Result<(), D::Error> {
-    if matches!(v.status, StatusKind::Idle) {
-        // The design's left-aligned "✓ Ready" header — a calm white headline beside the
-        // accent check, not a lone centred accent word.
+    status_header(t, v.status)?;
+    if v.status == StatusKind::Idle {
+        home_card(t, v)?;
+    }
+    Ok(())
+}
+
+pub(super) fn status_header<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    status: StatusKind,
+) -> Result<(), D::Error> {
+    if status == StatusKind::Idle {
         glyph::draw(
             t,
             Glyph::CheckCircle,
-            Point::new(14, 40),
-            38,
+            Point::new(15, 69),
+            36,
             theme::ACCENT,
             BG,
         )?;
-        text_left(t, "Ready", EgPoint::new(60, 58), Role::Ready, FG)?;
-        home_card(t, v)?;
+        text_left(t, status.label(), EgPoint::new(60, 86), Role::Ready, FG)?;
+    } else if status == StatusKind::NoUsbData {
+        glyph::draw(
+            t,
+            Glyph::Usb,
+            Point::new(MIDX as u16 - 22, 72),
+            44,
+            theme::ACCENT,
+            BG,
+        )?;
+        text(t, status.label(), EgPoint::new(MIDX, 146), Role::Ready, FG)?;
+        text(
+            t,
+            "Connect to a computer or phone",
+            EgPoint::new(MIDX, 181),
+            Role::Body,
+            theme::TEXT_2,
+        )?;
+        text(
+            t,
+            "with a USB data cable.",
+            EgPoint::new(MIDX, 201),
+            Role::Body,
+            theme::TEXT_2,
+        )?;
     } else {
         // A themed ring + bright 270° arc reads as an in-progress spinner (the design's
         // request spinner), not a flat raw-colour disc. The firmware spins it by repainting
         // [`render_status_arc`] at an advancing angle while busy (the arc's redraw of the
         // full track erases the previous frame, so no per-frame clear / flicker).
-        render_status_arc(t, v.status, STATUS_ARC_START)?;
+        render_status_arc(t, status, STATUS_ARC_START)?;
         text(
             t,
-            v.status.label(),
+            status.label(),
             EgPoint::new(MIDX, 158),
             Role::Heading,
             FG,
@@ -158,7 +186,7 @@ pub fn render_home_change<D: DrawTarget<Color = Rgb565>>(
         return Ok(());
     }
     if !previous_idle && !next_idle && previous.status == next.status {
-        // PIN/passkey facts are not visible while Home shows an activity state.
+        // Only the Ready card shows the PIN and passkey count.
         return Ok(());
     }
 
@@ -178,7 +206,7 @@ const STATUS_RING_D: u32 = 50;
 /// Repaint just the status spinner — the full track ring plus the 270° arc starting at
 /// `angle_deg`. Drawing the full track every frame overwrites the previous arc with track
 /// colour (no background clear), so stepping `angle_deg` spins the arc flicker-free. The
-/// firmware calls this on a timer while the status is non-idle; the "Working…" label and
+/// firmware calls this on a timer while the spinner is visible; the "Working…" label and
 /// the rest of the Home frame are untouched.
 pub fn render_status_arc<D: DrawTarget<Color = Rgb565>>(
     t: &mut D,

@@ -88,12 +88,16 @@ uses it with just the PIV PIN. `ykman piv info` shows it as protected and
 `ykman piv` operations no longer need the hex key. **Security:** once protected,
 the PIV PIN **alone** grants management access (it unlocks the random key), so
 treat the PIN accordingly; the panel states this and gates the action behind the
-device PIN and a hold. (`ykman piv access change-management-key --generate
+device PIN if set, a fresh PIV PIN check and a hold. (`ykman piv access change-management-key --generate
 --protect` installs a random PIN-protected key from the host too.) If you had
 raised the management key's touch policy (`--touch`, below), **the panel action
 keeps it** — it replaces the key, not the gate, so admin actions still ask for a
 press. The host command does not: `ykman` sends the policy in the command itself
 and defaults it to off, so re-run it with `--touch` if you want the gate back.
+
+Local enrollment accepts the factory management key or a key already
+protected by the PIV PIN. If you have an external management key, use
+your existing management tool to protect it before managing slots locally.
 
 The panel manages PINs/PUKs that follow the standard PIV convention (**6–8
 digits, padded to 8 bytes with `0xFF`**), which is what `ykman`, `yubico-piv-tool`
@@ -116,6 +120,30 @@ box.
 - **Both are short.** Neither repair works. Block both counters with wrong
   guesses and run `ykman piv reset`. Current firmware wipes the user slots
   and preserves F9. Restore the slots from backup.
+
+### Manage a slot on the display
+
+1. Set your PIV PIN and PUK under **Settings → Security → PIV PIN**.
+   Choose **Protect mgmt key**. The PIV PIN now authorizes management.
+2. Open **Apps → PIV**. Select a primary slot or use **Retired & F9 →
+   Choose slot** for an exact retired slot. **Generate key** in the
+   retired list selects the next free slot. On an uninitialized card this
+   shortcut can add a key with default policies after the device PIN (if
+   set) and a hold. Choose an exact slot for the full setup flow.
+3. Choose P-256, P-384, Ed25519, X25519 or RSA (2048, 3072 or 4096).
+   Choose when to require a PIN and a touch. Check the slot and policies,
+   then hold to confirm. Keep power connected during RSA generation.
+4. To create a certificate, reopen the slot and select **Manage slot →
+   Self-sign certificate**. X25519 can't sign. The self-signed certificate
+   identifies the slot and carries its public key. An organization that
+   requires its own issuer still needs to issue a certificate.
+5. Select **Public key** for a SubjectPublicKeyInfo export, including
+   X25519. Under **View certificate**, check the SHA-256 fingerprint, read the
+   DER bytes or [export by QR](display.md#apps).
+
+To replace or erase a key, first delete any certificate in that slot.
+Deleting a certificate keeps the private key. Replacing or deleting the
+private key is permanent. The panel leaves 9B and F9 out of slot management.
 
 ### Upgrading an existing card
 
