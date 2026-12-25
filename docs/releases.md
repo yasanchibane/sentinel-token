@@ -1,15 +1,15 @@
 # Releases & verification
 
-Releases live on the [GitHub Releases](https://github.com/TheMaxMur/RS-Key/releases)
-page. Each is cut from a `v*` git tag by the
-[release workflow](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/release.yml).
-It rebuilds each firmware image, checks the desktop packages and signs one
-checksum manifest. It runs only at the release tag. A manual run from a
-branch or another tag stops before it builds anything. A manual run uses
-the workflow file at the ref it starts from, though, and the tags published up to
-v0.4.11 carry one without that test. A run started at one of them can still
-build another tag, signed under the old tag's name; the tag pin in step 1 below
-refuses it, and so does `gh attestation verify --source-ref`
+Download firmware and desktop packages from
+[GitHub Releases](https://github.com/TheMaxMur/RS-Key/releases).
+The [release workflow](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/release.yml)
+rebuilds each firmware image, checks the desktop packages and signs a
+single checksum manifest for the `v*` tag.
+
+A manual run from a branch or a different tag now stops before the build.
+Tags through v0.4.11 still carry the old workflow. A run started there
+could build a different tag under the old tag's name. Pin the release tag
+in step 1 below and in `gh attestation verify --source-ref`
 ([supply-chain.md](supply-chain.md#3-build-provenance-github-attestation),
 step 3).
 
@@ -46,32 +46,31 @@ step 3).
   per-user MSI for Windows x64. Each platform has a CycloneDX SBOM.
   The SDK has its own release cycle.
 - **`SHA256SUMS`** covers every UF2, package and SBOM.
-- **`SHA256SUMS.sigstore.json`**: a keyless [cosign](https://docs.sigstore.dev/)
-  signature of `SHA256SUMS` (sigstore/Fulcio; the signer is the reusable build
-  workflow's GitHub OIDC identity, `release-build.yml`, see the verify step
-  below; logged in Rekor). Releases up to and including v0.4.10 carry the same
-  file under the older name `SHA256SUMS.cosign.bundle` — identical bytes, and
-  `.sigstore.json` is simply the canonical extension for what it always was
-  (`application/vnd.dev.sigstore.bundle.v0.3+json`). Those releases are immutable
-  and cannot be renamed in place, so both names exist in the wild.
-- **`rs-key-<tag>.intoto.jsonl`**: the build-provenance attestation, as a file.
-  The authoritative copy stays in GitHub's attestation API and in Rekor; this one
-  is for checking a download offline.
+- **`SHA256SUMS.sigstore.json`** contains the keyless
+  [cosign](https://docs.sigstore.dev/) signature of `SHA256SUMS`.
+  Sigstore/Fulcio uses the GitHub OIDC identity of the reusable workflow
+  `release-build.yml`. Rekor logs the signature. Immutable releases through
+  v0.4.10 use the name `SHA256SUMS.cosign.bundle`. Only the extension
+  changed to `.sigstore.json`. The bytes and media type
+  (`application/vnd.dev.sigstore.bundle.v0.3+json`) are identical.
+- **`rs-key-<tag>.intoto.jsonl`** is an offline copy of the build
+  provenance. GitHub's attestation API and Rekor hold the authoritative copy.
 - **`rs-key-<tag>-sbom.cdx.json`** and **`rs-key-<tag>-sbom-nonsecure.cdx.json`**:
   CycloneDX bills of materials for the Secure and Non-secure dependency trees.
 
-> **The images are UNSIGNED for secure boot.** The cosign signature attests *who
-> built them*, not the boot seal. On a secure-boot device you seal an image with
-> your own key before flashing. `nix run .#flash` does it, or see
-> [production.md](production.md). The reproducibility claim is about the unsigned
-> payload (a seal is signer-specific and not reproducible by a third party).
+> **Release images are unsigned for secure boot.** Cosign identifies the
+> builder. Before flashing a secure-boot device, seal the image with your
+> own key using `nix run .#flash`. See [production.md](production.md).
+> Only the unsigned payload is reproducible. A third party cannot
+> reproduce your signer-specific seal.
 
 ## Verify a download
 
-Grab the files you want plus `SHA256SUMS` and the signature —
-`SHA256SUMS.sigstore.json`, or `SHA256SUMS.cosign.bundle` on releases up to
-v0.4.10. Same bytes either way; substitute the name you actually downloaded, and
-the release's tag for `<tag>`.
+### Check a complete download
+
+Download the files, `SHA256SUMS` and its signature. Use
+`SHA256SUMS.sigstore.json` or, through v0.4.10, `SHA256SUMS.cosign.bundle`.
+Substitute the downloaded filename and replace `<tag>` with the release tag.
 
 ```sh
 # 1. the checksums file is authentic (keyless cosign — needs cosign >= 2.0)
@@ -92,8 +91,10 @@ cosign verify-blob \
 sha256sum -c SHA256SUMS
 ```
 
-Both must pass. Step 1 proves `SHA256SUMS` was produced by this repo's release
-workflow. Step 2 ties each file to the signed manifest.
+Both checks must pass. The first authenticates `SHA256SUMS` against the
+repository's release workflow. The second matches each file to the manifest.
+
+### Check one desktop package
 
 For one desktop download, put the package, `SHA256SUMS`, the Sigstore bundle
 and the release’s `.intoto.jsonl` file together. From a trusted checkout,
@@ -111,10 +112,11 @@ There is no RPM or Arch signing key, Apple Developer ID notarization or
 Windows Authenticode signature. The operating system may warn about the
 publisher when you open the installer.
 
-For a release UF2, `rsk flash` checks the manifest signature and the image
-digest before writing to the board. Keep
-`SHA256SUMS` and `SHA256SUMS.sigstore.json` in the folder with the image, put
-the board in BOOTSEL, and:
+### Check and flash a firmware image
+
+`rsk flash` checks the manifest signature and image digest before writing.
+Keep `SHA256SUMS` and `SHA256SUMS.sigstore.json` next to the release UF2.
+Put the board in BOOTSEL mode and run the command below.
 
 ```sh
 rsk flash rs-key-<tag>-default.uf2    # --dry-run checks and writes nothing
@@ -126,8 +128,8 @@ GitHub CLI is installed, and says so when it is not
 
 ## Verify the build is reproducible
 
-The images are bit-for-bit reproducible per platform, per `flake.lock`, so you can
-rebuild them yourself and compare (no need to trust the published binary):
+Rebuild with the same platform and `flake.lock` to compare the unsigned
+firmware byte for byte.
 
 ```sh
 git checkout <tag>
@@ -135,6 +137,5 @@ nix build .#firmware              # the default flavor (others: .#firmware-fips,
 sha256sum result/firmware.uf2     # compare against SHA256SUMS for rs-key-<tag>-default.uf2
 ```
 
-A match on Linux reproduces the CI-built artifact exactly. (Cross-platform
-identity, macOS vs Linux, is not guaranteed; the canonical bytes are the
-Linux ones the workflow publishes.)
+Linux produces the reference bytes published by CI. A matching digest
+on Linux reproduces the release exactly. A macOS build may differ.

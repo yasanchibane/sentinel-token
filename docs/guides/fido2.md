@@ -1,122 +1,24 @@
 # FIDO2 / WebAuthn / U2F
 
-Build `0x0BEE` keeps a FIDO HID response while USB IN is temporarily blocked.
-After 500 ms without write progress, the transport also listens for a new
-request or the active CBOR channel's CANCEL, so an abandoned response cannot
-block the next transaction. CANCEL receives a terminal cancellation response.
-A USB session change discards the old response.
+Use RS-Key for passkeys, two-factor security-key logins and legacy U2F.
+Browsers and operating systems with WebAuthn support use CTAP2
+(`FIDO_2_0`) and CTAP1 (`U2F_V2`) over HID without extra software.
 
-Build `0x0BDF` discards partial CTAPHID requests when the USB session changes.
-An old continuation is ignored, and the new session can start on another
-channel immediately.
+Start by [setting a PIN](#set-a-pin-first). Then register a
+[passkey](#passkeys-resident--discoverable-credentials) or use the key as a
+[second factor](#second-factor-registrations-non-resident).
 
-Build `0x0BB6` avoids an unused public-point calculation during U2F
-authentication and attestation signing. Existing credentials work across the
-upgrade; presence checks and durable U2F counters are unchanged.
+**Client support.** Browsers, `python-fido2` and libfido2 use the FIDO HID
+usage page. They work with the [default USB identity](../build.md)
+"RS-Key" (`0x1209:0xF1D2`, the pid.codes FOSS VID) and the compatibility
+build. Only `ykman` requires a "Yubico YubiKey" reader name and the
+[`VIDPID=Yubikey5` build](../build.md). FIDO tools report the build
+constant `5.8.0` regardless of the RS-Key release.
 
-Build `0x0B45` sizes the TrustZone CCID reply scratch buffer to the existing
-CCID response limit, reducing initialization and cleanup work on each APDU.
-Maximum response sizes and complete buffer cleanup are unchanged.
-
-TrustZone build `0x0ADF` further reduces CCID getInfo continuation latency.
-Existing credentials and records upgrade without a reset.
-
-TrustZone build `0x0ADE` reduces CCID getInfo continuation latency. Existing
-credentials and records remain compatible; the upgrade does not require a reset.
-
-TrustZone build `0x0ADD` skips unused zero-length USB packet bookkeeping during
-CCID transfers. Session and epoch checks and complete buffer/stack cleanup remain
-unchanged. Existing keys and records upgrade without a reset.
-
-TrustZone build `0x0ADC` further reduces authenticated read latency
-while retaining full record verification and rollback protection. Existing keys
-and records remain compatible; the upgrade does not require a reset.
-
-Build `0x0AD8` also clears the complete Non-secure gateway reply buffer with
-volatile word stores, including byte edges, on normal completion and abandonment.
-The guard also clears it when a pending transport future is dropped.
-
-Build `0x0AD7` clears both complete command response buffers with aligned
-volatile word stores. Byte edges and remaining words are also cleared; every
-command retains the same full-buffer cleanup and dead-stack sweep.
-
-The shared flash backend verifies programmed bytes and erased sectors before
-accepting a mutation. A refused readback reports a storage error even if the
-new value already landed. Retry from the persistent state rather than assuming
-rollback; the firmware rebuilds its inventory and reports no spare capacity
-until an incomplete scan can finish. Record formats are unchanged.
-
-From build `0x0ACF`, repeated `getInfo` requests use the complete authenticated
-main directory held in protected RAM. Each backend read freshly checks the root
-and authenticates the full requested value against its expected version. Absence
-comes from that complete directory. Root keys and plaintext values are not cached.
-
-Build `0x0AD5` retains only metadata and full 32-byte read tags after the original
-checks succeed. Warm tag hits verify them with a freshly read root, avoiding
-repeated HKDF, mounted-binding and record MAC work. The tag binds the mounted
-version and complete requested value, even when the caller requests only its length.
-
-Build `0x0AD0` further shortens warm reads by clearing only the scratch span that
-the read can fill, including alignment padding. Every borrowed byte is cleared
-on errors too; recovery retains full-buffer cleanup.
-
-From `0x0AD6`, a read-tag miss uses the full wiped scratch so a larger neighboring
-record does not force a lookup retry. The successful read seeds its tag at once;
-tag hits still use bounded scratch, with the same fresh root and full value proof.
-
-Before reusing the mounted directory for mutation, the backend checks both full
-journal banks, selected bank last, including erased tails. Without that ready
-state, authenticated journal resolution and recovery precede mutation. Errors and
-remounts retain the mounted version floor, so replaying an older valid snapshot
-cannot turn a retry into old data or false absence. Damage to unrelated journal
-bytes or payload-map metadata can remain unnoticed by a warm read that uses only
-known correct data; it is checked when recovery or mutation consumes that media.
-The [cold-start rollback limitation](../limitations.md#cryptography) is unchanged.
-
-Mount can checkpoint obsolete main-journal history when it releases at least half
-a bank. This authenticates the payloads before erasing and retains files,
-generations, formats and capacities. Maintenance adds startup work and erases
-when due. Hardware SHA-256 accelerates public-journal checks; the initial scan
-and root-key HMACs use software crypto. Shared flash reads retain bounded FIFO,
-address, mode and final-progress checks, including direct erased-tail checks.
-Allowlisted Puya chips use Quad continuous reads at the existing clock rate;
-unknown chips keep the ROM mode, and a failed probe restores the old mode.
-
-TrustZone FIDO uses a 1 ms HID interval. Both encrypted getInfo members share
-one freshly loaded persistent token per command, with separate keys and IVs;
-a seed-read failure still leaves the credential-store member available.
-Secure progress interrupts wake the USB transports; the backup poll runs every
-16 ms to reduce interruptions of backend work. A missed notification can add
-up to 15 ms per wait compared with the earlier 1 ms fallback.
-
-Empty PIN/seed/lock records are damaged state, not a fresh device. Firmware
-preserves them and refuses the affected operation instead of installing a new
-PIN or identity. A damaged irreversible backup marker keeps export closed.
-Malformed global counters refuse advancement; malformed alwaysUv overrides
-keep user verification required until an authenticated reset clears them.
-
-The FIDO half of the device: passkeys, two-factor security-key logins, and
-legacy U2F. It speaks CTAP2 (`FIDO_2_0`) and CTAP1 (`U2F_V2`) over the HID
-interface, so standard WebAuthn browsers and OS dialogs drive it without extra
-software. It passes the FIDO Alliance Conformance Tools clean (CTAP2.3
-235/0, U2F 55/0, a self-run pass, not a paid certification; see
-[testing](../testing.md#fido-conformance)). What has been checked against
-real client software is in the [FIDO2 interop results](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#fido2--webauthn--u2f).
-
-When a site has several discoverable passkeys, login returns the newest first.
-One discovery walk serves up to 16 distinct passkeys, including when creation
-times coincide; a larger matching set keeps the newest 16. This does not change
-the device's 256-passkey storage capacity.
-
-The default build enumerates as "RS-Key", its own USB identity
-(`0x1209:0xF1D2`, the pid.codes FOSS VID), not a YubiKey one
-([build.md](../build.md)). FIDO clients don't care: browsers, `python-fido2`,
-and libfido2 bind the FIDO HID usage page, not the VID/PID, so everything on this
-page works regardless of USB identity. The one exception is `ykman`, which gates
-on a "Yubico YubiKey" reader name and so needs the opt-in
-`VIDPID=Yubikey5` interop build ([build.md](../build.md)). The reported firmware
-version is `5.8.0`, which is what FIDO tooling reads back. It is a build constant,
-not the RS-Key release.
+The self-run FIDO Alliance Conformance Tools results were CTAP2.3
+235/0 and U2F 55/0. These results carry no paid certification. See
+[testing](../testing.md#fido-conformance) and the
+[FIDO2 interop results](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#fido2--webauthn--u2f).
 
 <a id="touch-is-always-required"></a>
 
@@ -165,14 +67,6 @@ and has to run within ten seconds of a replug (see [Factory
 reset](#factory-reset)). `rsk fido set-pin` asks for the current PIN when changing,
 the new one twice, and prints the resulting `clientPin` state.
 
-From `0x0BA8`, persistent retry updates use the mirrored counter journal, bound
-to the current PIN record. The upgrade preserves the remaining attempts and
-the per-power-cycle limit. After the first update, earlier v2 firmware refuses the
-store; reinstall this build or later to resume it without a factory reset.
-
-Build `0x0BB0` combines counter header and value programming. It preserves
-retry charging before PIN comparison and the existing `0x0BA8` storage format.
-
 When the policy requires a PIN change, the replacement must differ from the
 current PIN. If its verifier cannot be read, the change returns
 `CTAP2_ERR_OTHER` (`0x7F`) and remains pending; retry with a different PIN once
@@ -188,11 +82,25 @@ the CTAP 2.1 `makeCredUvNotRqd` option, as on a YubiKey. Sites that want the PIN
 on every registration ask for UV, and `ykman fido config toggle-always-uv` (or
 the `always-uv` build) forces it device-wide.
 
+A pending forced PIN change also blocks built-in user verification on the
+trusted display. Change the clientPIN before requesting another verified
+operation.
+
+**Upgrading an existing key.** From `0x0BA8`, persistent retry updates use the mirrored counter journal, bound
+to the current PIN record. The upgrade preserves the remaining attempts and
+the per-power-cycle limit. After the first update, earlier v2 firmware refuses the
+store; reinstall this build or later to resume it without a factory reset.
+
 ## Passkeys (resident / discoverable credentials)
 
 Register on any site offering a passkey or "security key" method. The browser
 drives the device. You touch the button when the LED pulses. These are stored on
 the device and surface at login without the site sending an allow-list.
+
+When a site has several discoverable passkeys, login returns the newest first.
+One discovery walk serves up to 16 distinct passkeys, including when creation
+times coincide; a larger matching set keeps the newest 16. This does not change
+the device's 256-passkey storage capacity.
 
 Capacity: **256** resident passkeys (and 256 relying parties), flash-bound. When
 the store is full, makeCredential returns `KEY_STORE_FULL` (`0x28`) and the
@@ -231,6 +139,10 @@ attested by the device's end-entity certificate. With `alwaysUv` on, U2F is
 switched off, since a touch verifies nobody: the device stops announcing it, as a
 YubiKey does, and refuses its commands. The display build with a PIN set is the
 exception, where each U2F operation asks for the PIN on the panel.
+
+U2F accepts only ES256/P-256 credentials. A credential created for another
+CTAP2 algorithm cannot be used as a U2F key handle; use CTAP2 for that credential.
+Existing U2F handles and compatible P-256 credentials retain their format.
 
 ## Signature counters
 
@@ -271,10 +183,6 @@ getInfo advertises these COSE algorithms. A relying party picks one in its
 
 RS-Key selects the **first** supported algorithm a site offers, so put your
 preferred curve first in the list.
-
-Build `0x0ACA` uses compact software SHA-2 rounds for the ECDSA dependency
-paths on Cortex-M33. This reduces ES384 signing latency while preserving
-deterministic nonces, signatures and credential keys.
 
 The curve-explicit COSE ids (`-9` ESP256, `-19` Ed25519, `-51` ESP384, `-52`
 ESP512) are accepted too, and a credential comes back stamped with **the id the
@@ -486,19 +394,129 @@ refuses does it prompt for the replug and retry.
   the `VIDPID=Yubikey5` build) or your browser/OS passkey manager.
 - **`rsk fido …` says "missing dependency: python-fido2"**. Run `rsk` from
   inside `nix develop`. The management commands need the `python-fido2` library.
-- **A "no-touch" SSH key still asks for a touch**. By design: the firmware
-  always polls the button (see the top of this page). For the `ssh-keygen` PIN /
-  touch / resident flags, see [ssh.md](ssh.md).
+- **A "no-touch" SSH key still asks for a touch**. When the request or the
+  build requires presence, the firmware polls the button. Check the
+  [presence policy](#touch-and-silent-assertions) and the server's
+  requirements. See [ssh.md](ssh.md) for the `ssh-keygen` PIN, touch and
+  resident flags.
 - **Linux permissions / the device is invisible to the browser**. Udev rules in
   [linux.md](../linux.md).
 
-A pending forced PIN change also blocks built-in user verification on the
-trusted display. Change the clientPIN before requesting another verified
-operation. A cancellation received before the presence prompt opens is retained
+## Firmware and storage notes
+
+### USB requests and cancellation
+
+TrustZone FIDO uses a 1 ms HID interval. Both encrypted getInfo members share
+one freshly loaded persistent token per command, with separate keys and IVs;
+a seed-read failure still leaves the credential-store member available.
+Secure progress interrupts wake the USB transports; the backup poll runs every
+16 ms to reduce interruptions of backend work. A missed notification can add
+up to 15 ms per wait compared with the earlier 1 ms fallback.
+
+A cancellation received before the presence prompt opens is retained
 for that request and prevents approval by a simultaneous press.
 A cancellation arriving as the FIDO request ends cannot cancel the next local
 panel prompt.
 
-U2F accepts only ES256/P-256 credentials. A credential created for another
-CTAP2 algorithm cannot be used as a U2F key handle; use CTAP2 for that credential.
-Existing U2F handles and compatible P-256 credentials retain their format.
+Build `0x0BEE` keeps a FIDO HID response while USB IN is temporarily blocked.
+After 500 ms without write progress, the transport also listens for a new
+request or the active CBOR channel's CANCEL, so an abandoned response cannot
+block the next transaction. CANCEL receives a terminal cancellation response.
+A USB session change discards the old response.
+
+Build `0x0BDF` discards partial CTAPHID requests when the USB session changes.
+An old continuation is ignored, and the new session can start on another
+channel immediately.
+
+Build `0x0B45` sizes the TrustZone CCID reply scratch buffer to the existing
+CCID response limit, reducing initialization and cleanup work on each APDU.
+Maximum response sizes and complete buffer cleanup are unchanged.
+
+TrustZone build `0x0ADF` further reduces CCID getInfo continuation latency.
+Existing credentials and records upgrade without a reset.
+
+TrustZone build `0x0ADE` reduces CCID getInfo continuation latency. Existing
+credentials and records remain compatible; the upgrade does not require a reset.
+
+TrustZone build `0x0ADD` skips unused zero-length USB packet bookkeeping during
+CCID transfers. Session and epoch checks and complete buffer/stack cleanup remain
+unchanged. Existing keys and records upgrade without a reset.
+
+TrustZone build `0x0ADC` further reduces authenticated read latency
+while retaining full record verification and rollback protection. Existing keys
+and records remain compatible; the upgrade does not require a reset.
+
+Build `0x0AD8` also clears the complete Non-secure gateway reply buffer with
+volatile word stores, including byte edges, on normal completion and abandonment.
+The guard also clears it when a pending transport future is dropped.
+
+Build `0x0AD7` clears both complete command response buffers with aligned
+volatile word stores. Byte edges and remaining words are also cleared; every
+command retains the same full-buffer cleanup and dead-stack sweep.
+
+### Signing performance
+
+Build `0x0BB6` avoids an unused public-point calculation during U2F
+authentication and attestation signing. Existing credentials work across the
+upgrade; presence checks and durable U2F counters are unchanged.
+
+Build `0x0ACA` uses compact software SHA-2 rounds for the ECDSA dependency
+paths on Cortex-M33. This reduces ES384 signing latency while preserving
+deterministic nonces, signatures and credential keys.
+
+### Storage failures and recovery
+
+Empty PIN/seed/lock records are damaged state, not a fresh device. Firmware
+preserves them and refuses the affected operation instead of installing a new
+PIN or identity. A damaged irreversible backup marker keeps export closed.
+Malformed global counters refuse advancement; malformed alwaysUv overrides
+keep user verification required until an authenticated reset clears them.
+
+The shared flash backend verifies programmed bytes and erased sectors before
+accepting a mutation. A refused readback reports a storage error even if the
+new value already landed. Retry from the persistent state rather than assuming
+rollback; the firmware rebuilds its inventory and reports no spare capacity
+until an incomplete scan can finish. Record formats are unchanged.
+
+Build `0x0BB0` combines counter header and value programming. It preserves
+retry charging before PIN comparison and the existing `0x0BA8` storage format.
+
+### Authenticated reads
+
+From build `0x0ACF`, repeated `getInfo` requests use the complete authenticated
+main directory held in protected RAM. Each backend read freshly checks the root
+and authenticates the full requested value against its expected version. Absence
+comes from that complete directory. Root keys and plaintext values are not cached.
+
+Build `0x0AD5` retains only metadata and full 32-byte read tags after the original
+checks succeed. Warm tag hits verify them with a freshly read root, avoiding
+repeated HKDF, mounted-binding and record MAC work. The tag binds the mounted
+version and complete requested value, even when the caller requests only its length.
+
+Build `0x0AD0` further shortens warm reads by clearing only the scratch span that
+the read can fill, including alignment padding. Every borrowed byte is cleared
+on errors too; recovery retains full-buffer cleanup.
+
+From `0x0AD6`, a read-tag miss uses the full wiped scratch so a larger neighboring
+record does not force a lookup retry. The successful read seeds its tag at once;
+tag hits still use bounded scratch, with the same fresh root and full value proof.
+
+### Journal checks and startup
+
+Before reusing the mounted directory for mutation, the backend checks both full
+journal banks, selected bank last, including erased tails. Without that ready
+state, authenticated journal resolution and recovery precede mutation. Errors and
+remounts retain the mounted version floor, so replaying an older valid snapshot
+cannot turn a retry into old data or false absence. Damage to unrelated journal
+bytes or payload-map metadata can remain unnoticed by a warm read that uses only
+known correct data; it is checked when recovery or mutation consumes that media.
+The [cold-start rollback limitation](../limitations.md#cryptography) is unchanged.
+
+Mount can checkpoint obsolete main-journal history when it releases at least half
+a bank. This authenticates the payloads before erasing and retains files,
+generations, formats and capacities. Maintenance adds startup work and erases
+when due. Hardware SHA-256 accelerates public-journal checks; the initial scan
+and root-key HMACs use software crypto. Shared flash reads retain bounded FIFO,
+address, mode and final-progress checks, including direct erased-tail checks.
+Allowlisted Puya chips use Quad continuous reads at the existing clock rate;
+unknown chips keep the ROM mode, and a failed probe restores the old mode.

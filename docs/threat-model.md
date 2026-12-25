@@ -5,31 +5,49 @@ arbitrary privileged code. Secure code, the boot ROM and the chip's access
 controls enforce the boundary. OTP provisioning and enforced Secure Boot
 address separate threats from physical access to the board.
 
-The Secure USB driver owns the controller, handles endpoint operations and
-observes hardware resets and configuration loss. It processes USB control
-traffic from the host. Non-secure code handles USB classes and reassembles
-commands. Checked gateways copy those commands into Secure memory, where the
-worker and applets apply their own parsers and authorization rules. Non-secure
-code can forge transport state, drop traffic and observe plaintext carried
-through it. See [Architecture](architecture.md#trustzone) and [Testing](testing.md#trustzone-on-hardware).
+**USB boundary.** The Secure USB driver owns the controller, handles endpoint
+operations and control traffic, and observes hardware resets and configuration
+loss. Non-secure code handles USB classes and reassembles commands. It can
+forge transport state, drop traffic and read any plaintext it carries.
+
+Checked gateways copy commands into Secure memory. The worker and applets
+parse them and apply their own authorization rules.
+See [Architecture](architecture.md#trustzone) and [Testing](testing.md#trustzone-on-hardware).
 
 ![Secure USB handling, Non-secure command framing and Secure applet authorization. Separate protections cover flash dumps, BOOTSEL storage access and replacement firmware. Invasive lab attacks are outside this model.](images/threat-tiers.svg)
 
 ## Assets <span id="TM-ASSETS"></span>
 
-The FIDO master seed (every non-resident credential derives from it),
-resident passkeys, OpenPGP private keys and their DEK chain, PIV private
-keys, OATH secrets, OTP slot secrets, PINs.
+| Application | Assets |
+|---|---|
+| FIDO | Master seed (the source of every non-resident credential) and resident passkeys |
+| OpenPGP | Private keys and their DEK chain |
+| PIV | Private keys |
+| OATH and OTP | OATH secrets and OTP slot secrets |
+| Access control | PINs |
 
 <span id="attackers-strongest-defense-first"></span>
 
 ## Attacker capabilities <span id="TM-ATTACKERS"></span>
+
+| Scenario | What matters |
+|---|---|
+| [Hostile host](#TM-HOST) | An unlocked key can perform operations the user has authorized. Check what a touch approves. |
+| [Stolen, powered-off board](#TM-THIEF) | Protection depends on provisioning and which records have migrated. |
+| [Replacement firmware](#TM-FLASHER) | Secure Boot and optional anti-rollback govern which images can run. |
+| [Physical laboratory](#TM-PHYSICAL-OOS) | Invasive attacks fall outside the model. |
+| [Network](#TM-NETWORK) | Network input reaches the key through host software. |
 
 ### 1. A hostile host (malware on the computer) <span id="TM-HOST"></span>
 
 USB setup requests, CTAPHID frames, CCID messages, ISO-7816 APDUs and CTAP2
 CBOR all originate with the host. A compromised Non-secure image can also
 submit commands directly at the gateways.
+
+- What a hostile host **can** do: drive any operation you have authorized <span id="TM-HOST-AUTHORIZED-OPS"></span>
+  while the device is plugged in and unlocked (sign, decrypt, assert). A
+  security key authenticates *presence and possession*, not the intent of
+  every byte the host sends. Touch requirements bound the rate.
 
 - **Memory safety.** The applet parsers and dispatch use safe Rust. The <span id="TM-HOST-MEMSAFE"></span>
   trusted code also includes low-level `unsafe` Rust and C, including the
@@ -39,242 +57,18 @@ submit commands directly at the gateways.
 - **Protocol gates.** PINs/UV with retry counters and lockout, physical-touch <span id="TM-HOST-GATES"></span>
   requirements on FIDO operations and OpenPGP UIF, OATH access codes, PIV
   management-key auth.
-- What a hostile host **can** do: drive any operation you have authorized <span id="TM-HOST-AUTHORIZED-OPS"></span>
-  while the device is plugged in and unlocked (sign, decrypt, assert). A
-  security key authenticates *presence and possession*, not the intent of
-  every byte the host sends. Touch requirements bound the rate.
-- **A flash write can be interrupted, and a host picks which one is in flight.** <span id="TM-HOST-POWER-CUT"></span>
-  The device is bus-powered with no reserve, so the supply belongs to whoever
-  holds the cable or the hub port, and because the host drives every operation it
-  chooses which write a cut lands in. It needs no attacker — a knocked cable does
-  the same thing — but it is cheap to aim, so treat it as aimed. There is no
-  transaction underneath: one applet operation is several `Fs` writes, and a cut
-  lands between any two of them. What the device owes across a cut is that
-  nothing comes back *weaker*: an interrupted write left the old value or the new
-  one, never a third; a record committed before the cut still reads back after
-  it; a delete the cut caught halfway leaves behind no metadata describing the
-  value it removed; and no gate comes up softer on the next boot than it went
-  down — a torn `authenticatorReset` may not drop the PIN or `alwaysUv` record
-  while leaving a credential usable. Write ORDER is what buys that, chosen per
-  operation and stated where the code does it: `Fs::delete` drops the metadata
-  before the value, registration writes the `EF_RP` entry before the credential,
-  a reset deletes the seed before anything derived from it. Underneath the order
-  sits a silicon assumption that a torn NOR write leaves the old bytes or
-  detectably bad ones. `PLAT-FLASH-001` remains pending a real supply-cut test
-  on hardware. See [Platform assumptions](platform-assumptions.md).
-  **Scope: the interrupted
-  write.** A flash *read* that comes back an error is a different condition and
-  has its own clause below. Not that a cut cannot produce one: a half-programmed
-  item header is deterministic *and* reads back as an error, and what keeps a
-  store walk honest is that it skips that error on purpose rather than never
-  meeting it.
-- **A flash read can come back an error, and this firmware spells "not <span id="TM-HOST-READ-FAULT"></span>
-  configured" as an absence.** The backend answers a probe with the value, with
-  *no such key*, or with a failure — and its own API folds the last two together:
-  `Storage::read` and `Storage::size` return `None` for either, which is why a
-  second call, `last_error`, exists to tell them apart. The fold is what makes
-  this a security condition rather than a reliability one, because absence is how
-  the tree spells *no PIN set*, *no gate configured* and *not provisioned yet*: a
-  probe that merely failed then reads as a decision the owner never made.
-  Measured, before it was fixed: one refused `EF_PIN` probe on an unauthenticated
-  PIV `SELECT` re-seeded the factory PIN over the owner's, after which
-  `VERIFY 123456` answered `9000` — and the same fault aimed at the
-  management-key slot re-minted the default management key. What the device owes
-  is that a refusal is never laundered into an answer, and three rules carry it.
-  Two are owned by one function each and cited from the store's refinement: a
-  failed probe is never memoised as a decided absence, so one transient fault
-  cannot become a permanent "file absent" for the rest of the boot; and an
-  enumeration the medium truncated leaves the keys it never reached *undecided*,
-  so a walk that stopped early cannot report them gone. The third is a **per-site
-  discipline and not a mechanical property, which is worth saying plainly**: a
-  probe whose absent arm would overwrite configured material or open a gate is
-  answered fallibly — either propagating the failure, or resolving it to the
-  restrictive arm where that is the safe answer — rather than collapsing it into
-  an absence. Which class a site belongs in is decided by asking what becomes
-  reachable if the probe answers *absent* where the truth is *present*, and it is
-  held by a test at the site; no gate can check it, and the tree carries far more
-  collapsing probes than fallible ones because most absences cost only a status
-  field or a repeated repair. **Scope: the read the medium refused, whoever
-  caused it.** How much of a lever a host has here is deliberately not claimed. A
-  cut it aims leaves a half-programmed item header that reads back
-  `Error::Corrupted`, and the store walk skips that one on purpose, so it
-  truncates nothing; an interrupted page *erase* leaves a marker pair the backend
-  also reports as `Corrupted`, and that one does reach a per-key probe in the
-  source. Whether any of it is reachable on a board is unmeasured. The three
-  rules hold either way, because none of them asks who caused the refusal.
-- **You must be able to see and revoke every credential the device holds.** <span id="TM-HOST-CRED-REVOCABLE"></span>
-  Resident credentials live in `EF_CRED`, and the two surfaces that let you
-  BROWSE them — `enumerateRPs` and the trusted-display Passkeys view — reach them
-  through `EF_RP`. So a credential whose `EF_RP` entry is missing is one
-  `getAssertion` signs with happily and neither surface will show you.
-  `enumerateCredentials` and `deleteCredential` scan `EF_CRED` directly, on an
-  rpIdHash the host supplies, so a caller who already knows the rp can still
-  reach it: what a strand costs is DISCOVERY, and revocation only so far as
-  revoking a thing means finding it first. It does not heal on its own either — a
-  later registration of the same (rp, user) dedups onto the record already there
-  instead of writing the missing entry (audit run-35). Registration and
-  credential-management delete are therefore ordered to fail the harmless way
-  round: the `EF_RP` entry is written before the credential, and the credential
-  goes before the count that names it. **The resets are not, and this page will
-  not pretend otherwise.** There the seed leads and the rest is swept in ring
-  order, which reaches `EF_RP` before `EF_CRED` — a torn wipe can still strand a
-  credential whose seed has already been removed. A power cut can also leave
-  an `EF_RP` entry after its last credential is gone. On a successful
-  credential scan, boot reconciles existing RP records, correcting counts
-  and removing empty entries. It leaves a missing RP record missing.
-- **A key must not outlive the algorithm attribute it was made under.** An <span id="TM-HOST-ALGO-CHANGE"></span>
-  OpenPGP slot's algorithm attribute is one `PUT DATA` away for anyone holding
-  PW3, and the card reads that record again at the moment of every *private-key*
-  operation: `PSO:CDS`, the asymmetric arm of `PSO:DECIPHER` and `INTERNAL
-  AUTHENTICATE` take one byte of it to decide whether the slot is RSA or EC before
-  they touch the key. The symmetric arms read no attribute at all: a
-  `PSO:DECIPHER` body opening `0x02` and every `PSO:ENCIPHER` route to
-  `EF_AES_KEY` and have returned before that read, so nothing below is about
-  them. Only that byte — the curve and the modulus size come from the stored blob
-  itself — so what an attribute change *under* a surviving key does depends on
-  which way it goes.
-  Across the families it is caught by accident: the old blob does not parse as the
-  new algorithm and the operation fails. Within a family nothing catches it, and
-  that is the case worth stating. Swap Ed25519 for P-256, or RSA-2048 for
-  RSA-4096, and the card goes on signing and deciphering with the old key while
-  `GET DATA` publishes the new parameters over it — a slot whose published
-  description no longer describes the secret behind it. So what the device owes
-  here is a deletion and not a validation: a `PUT DATA` of `C1`/`C2`/`C3` that
-  resolves to an attribute different from the one the slot already holds drops
-  that slot's private key and the stored public key it would go on serving
-  *first* — whenever the store reports the slot present — and only then writes the
-  new value. A key the present cache reads absent while the backend still holds it
-  is not dropped, and the attribute goes in over it. Every probe on that path is
-  fallible on purpose: an unreadable attribute, an unreadable key slot, or a drop
-  the store refused each answer `6581` **without writing the attribute**, rather
-  than skipping an invalidation the card could not prove unnecessary. And the
-  internal EF the attribute lives in is not addressable — `PUT DATA` answers
-  `6B00` to it even under PW3 — so the `C1`/`C2`/`C3` tags are the only door.
-  **Scope: the attribute write.** A write that resolves to the attribute already
-  in force is not a change and keeps the key, and an absent attribute reads as the
-  RSA-2048 default on both sides of that comparison. Three things this does NOT
-  claim. The fingerprint DOs are outside the drop, so a slot goes on publishing
-  the old key's fingerprint in `C5` until something overwrites it. `TERMINATE DF`
-  sweeps attributes and keys in flash-ring order, so a factory reset that fails
-  partway can leave a key beside a cleared attribute, and what it owes there is
-  the `6581` it returns rather than an order. And the binding at the other end —
-  `GENERATE` and `IMPORT` reading the slot's attribute as they mint or take the
-  key — is one command for every arm but the two-step RSA generate, which reads
-  the attribute when it starts the prime search and does not read it again when it
-  stores the key. Nothing in the applet closes that window; what closes it is the
-  worker dispatching one command at a time.
-- **A Yubico OTP the host watched being typed must not validate twice.** The OTP <span id="TM-HOST-OTP-REPLAY"></span>
-  applet types its ticket as keystrokes into whatever has focus, so a hostile host
-  reads every OTP the key emits; what stops one being replayed is not secrecy but
-  position. Among the fields each press of a Yubico-OTP slot encrypts into its
-  ticket is a *pair* — the slot's persisted 15-bit use counter and a one-byte RAM
-  session counter — and the protocol's replay rule is that a validation server
-  rejects any OTP whose pair does not exceed the last pair it saw for that public
-  id. The pair is therefore the defence, and the rule is that a press emits the
-  pair the slot holds and then moves it: the session counter on every press, and
-  the persisted use counter whenever the session counter wraps past 255. One press
-  does not read that way — the first on a freshly configured slot, whose stored
-  zero is written up to one *before* the ticket is built, so what it types is the
-  moved value and not the zero it held. The two paths that ADVANCE the persisted
-  half are the wrapping press and a boot's first press, and the step that can
-  reach the 15-bit ceiling comes from one module for both, so the ceiling cannot
-  be enforced two different ways. The first-press `0 → 1` write sits beside it in
-  `ticket.rs` and cannot reach the ceiling. `UPDATE` and the boot seal migration
-  carry a slot's record forward and leave the counter alone. `SWAP` leaves the
-  stored counter alone too — but it moves the record to the *other* slot index,
-  and the RAM half travels with it, because the pair belongs to the public id
-  inside the record and not to the slot number that record happens to sit at.
-  Because the session counter lives in RAM and comes back at zero with every
-  boot, warm or cold, the first press of a plain Yubico-OTP slot after one
-  advances its persisted counter before it types, as a YubiKey advances it at its
-  first use after power-up — never a HOTP, short or static slot, and never one
-  already at the ceiling. That is what keeps one boot's pairs out of the next
-  one's, and since only a press moves it, no reboot a host can ask for walks the
-  counter toward the ceiling. Every advance's answer is read: a ticket whose
-  advance the store would not take is not typed at all, because typing it
-  re-emits — the next press reads the old counter back and pairs it with a
-  session already used — and a press whose read the medium refused types nothing
-  and leaves the advance owed. A store that keeps refusing therefore silences the
-  slot until it recovers: a denial of service, where typing on would repeat.
-  **Three residuals, and the rule above hides none of them.** At that ceiling
-  neither path advances anything and the key goes on typing, so the pair repeats
-  every 256 presses and every boot. And position is not monotone across
-  re-provisioning: `CONFIGURE` writes a fresh record with a zeroed counter, gated
-  by the slot access code whenever the existing slot reads back. And the move that
-  carries the pair is not atomic: `SWAP` writes the two records one after the
-  other and swaps the RAM halves only once both are through, with nothing to undo
-  a step that failed. A refused second write answers `6581` with the first already
-  landed, and so does a refused delete — the answer is read now, but where the
-  record write has already gone in it buys the report and not the state. That
-  direction still leaves one public id in two slots with only one of the two
-  session halves its own, and the other slot can then type a position that id has
-  already typed this power cycle — which a plain `ykman otp swap` reaches
-  unauthenticated, an unprotected slot's stored access code being all-zero.
-- **Device config is UNGATED on the default build.** The shipped default is the <span id="TM-HOST-CONFIG-UNGATED"></span>
-  full-ykman/YubiKey-compatible admin surface: a hostile USB host can silently
-  rewrite the DeviceInfo / enabled-applications / USB identity — over CCID
-  Management `WRITE CONFIG`, the FIDO vendor `CONFIG_WRITE`, and the CTAPHID
-  (`0x43`) and OTP-HID (`0x15`) transport writes — with **no** touch or PIN.
-  A configuration lock code (`ykman config set-lock-code`) closes the DeviceInfo
-  half, as on a YubiKey: once one is set, all four writes need it
-  ([protocol.md §6.2](protocol.md#62-configuration-lock)). It keeps no retry
-  counter, a YubiKey keeping none either, so a code a person could remember can be
-  guessed online — use `--generate`. It shuts RS-Key's own phy and LED records
-  too, which no code opens: they change only once the lock is cleared. The
-  USB *identity* (serial, strings) is cosmetic — never proof a device is genuine,
-  attestation is (§3). The **enabled-applications mask is enforced**, though: a
-  disabled application's applet stops answering (PIV/OpenPGP/OATH/OTP over CCID,
-  FIDO2/U2F over **both** CTAPHID and CCID, the OTP keyboard), so a hostile host
-  can turn one off.
-  That is a **reversible denial-of-service**, not a confidentiality or integrity
-  break — the Management applet, the FIDO vendor command, and the OTP-HID
-  identify/config slots are never gated by the mask, so any single transport can
-  re-enable it (with the code, once a lock is set), and no secret is exposed.
-  **A lock code the attacker set would end that**, so setting one where none is
-  set takes a touch of the key, on all four writers, where a YubiKey 5.8.0 asks
-  none: with a code nobody holds, nothing turns an application back on, and the
-  display build's factory reset or an `rsk-wipe` erase, both of which destroy
-  every credential, is the only way back. What is left is a touch given to the
-  wrong prompt, since the BOOTSEL button cannot show what it approves; setting a
-  code of your own at provisioning closes that too, as changing one needs the
-  current one. **Reversible describes the mask, not the flash it is
-  written to.** Repeated changes to persistent configuration consume flash
-  endurance. The vendor and FIDO paths skip unchanged records, while a host
-  can still send distinct values. Wear depends on the workload and flash
-  geometry. If you need config writes gated on the operator,
-  build/flash **`firmware-strict-config`**, which restores the presence/PIN gates
-  and refuses the ungated transport writes ([build.md](build.md)). It is not the
-  runtime flash flag `EF_HARDENED`.
-- **The FIDO applet answers on two transports, and the second one is easier to <span id="TM-HOST-TWO-TRANSPORTS"></span>
-  reach.** CTAP2 and U2F are served over CCID as well as CTAPHID
-  ([CTAP over CCID](protocol.md#53-ctap-over-ccid)), so any process that can talk
-  to `pcscd` can drive the whole CTAP surface — no exclusive HID handle, and none
-  of the platform gatekeeping a browser or the Windows WebAuthn stack applies to
-  its own FIDO path. **What that does and does not buy an attacker:** nothing a
-  credential gate would have stopped. Every operation still spends the same PIN,
-  the same pinUvAuthToken and the same physical touch, because the two transports
-  run the *same* applet over the **same `FidoState`** — one PIN/UV token, one
-  credential-management walk, and crucially **one** per-boot PIN-mismatch budget.
-  A second session state would have handed a host `PIN_MISMATCH_LIMIT` guesses per
-  transport instead of per power cycle, which is the restart-by-reboot attack
-  §6.5.5.6 exists to stop; that it is shared is enforced by construction (one
-  `&RefCell<FidoState>` reaches both) and pinned by
-  `both_transports_answer_from_one_session_state`. What it *does* buy is
-  **reachability**: a process that could not open the HID device can now open the
-  card. Treat FIDO as available to anything with card access, and use
-  `ykman config usb --disable fido2` (or `--disable u2f`) if that is not wanted —
-  the mask gates the two applications apart, over both transports. Client or
-  driver binding can affect reachability on a particular host. Treat CCID as
-  exposed whenever the interface is enabled.
-- **User intent.** A button confirms presence. Malware can substitute its own <span id="TM-HOST-INTENT"></span>
-  request before you press it. In a FIDO presence prompt, the trusted display
-  shows the RP ID that the authenticator received and lets you approve or
-  decline on the device. A deliberate approval applies to that prompt. A
-  stale touch, Deny, cancellation or timeout cannot approve it. Compare the
-  RP ID with the site you intended to use. The browser and relying party still
-  determine whether an assertion is valid for the origin and challenge.
-  Silent `up:false` assertions can still run when policy permits and return
-  with UP clear. See the [trusted display guide](guides/display.md).
+
+#### What a touch approves <span id="TM-HOST-INTENT"></span>
+
+A button confirms presence. Malware can substitute its own
+request before you press it. In a FIDO presence prompt, the trusted display
+shows the RP ID that the authenticator received and lets you approve or
+decline on the device. A deliberate approval applies to that prompt. A
+stale touch, Deny, cancellation or timeout cannot approve it. Compare the
+RP ID with the site you intended to use. The browser and relying party still
+determine whether an assertion is valid for the origin and challenge.
+Silent `up:false` assertions can still run when policy permits and return
+with UP clear. See the [trusted display guide](guides/display.md).
 
 With the default presence policy, an eligible `up:false` assertion can
 return `largeBlobKey` without interaction when the credential's
@@ -284,6 +78,221 @@ read the ciphertext array with `authenticatorLargeBlobs get`. The optional
 `largeblob-ext` build can return the blob itself on an eligible read and
 seals it at rest under a seed-derived key with the credential ID as
 associated data. See the [CTAP specification](https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html).
+
+#### Configuration writes on the default build <span id="TM-HOST-CONFIG-UNGATED"></span>
+
+The default build supports the full ykman/YubiKey-compatible admin surface.
+A hostile host can change DeviceInfo, enabled applications and USB identity
+without a touch or PIN. The four paths are CCID Management `WRITE CONFIG`,
+FIDO vendor `CONFIG_WRITE`, CTAPHID (`0x43`) and OTP-HID (`0x15`).
+
+**Lock code.** Set a configuration lock code (`ykman config set-lock-code`)
+to require it for DeviceInfo writes on all four paths, as on a YubiKey
+([protocol.md §6.2](protocol.md#62-configuration-lock)). Neither device
+counts retries. Use `--generate` because an attacker can guess a memorable
+code online. RS-Key also freezes its own phy and LED records until you
+clear the lock. Even the correct code cannot change them while locked.
+
+**Identity and availability.** USB serial numbers and strings are cosmetic.
+Use attestation to establish device identity (§3). The enabled-applications
+mask stops disabled applets from answering. It covers PIV, OpenPGP, OATH
+and OTP over CCID, FIDO2 and U2F over both CTAPHID and CCID, and the OTP
+keyboard.
+
+Disabling an application causes a reversible denial of service without
+exposing secrets or compromising integrity. The mask always leaves the
+Management applet, FIDO vendor command and OTP-HID identify/config slots
+available. Any one transport can re-enable the application, with the lock
+code if set.
+
+**Losing the code.** An attacker who sets an unknown code could block
+recovery. All four writers require a touch to set the first code. A YubiKey
+5.8.0 allows that change without a touch. BOOTSEL cannot show which prompt
+you approved. Set your own code during provisioning so later changes
+require the current code. Without it, recovery requires a factory reset on
+the display build or an `rsk-wipe` erase. Both destroy every credential.
+
+**Flash wear.** Repeated changes consume flash endurance. Vendor and FIDO
+paths skip unchanged records, but a host can send distinct values. Wear
+depends on workload and flash geometry.
+
+For operator approval on writes, build and flash **`firmware-strict-config`**.
+It restores the presence/PIN checks and refuses ungated transport writes
+([build.md](build.md)). The runtime flash flag `EF_HARDENED` is separate.
+
+#### FIDO access over HID and CCID <span id="TM-HOST-TWO-TRANSPORTS"></span>
+
+CTAP2 and U2F run over CTAPHID and [CTAP over CCID](protocol.md#53-ctap-over-ccid).
+A process with `pcscd` access can use the full CTAP interface without an
+exclusive HID handle or the checks a browser or Windows WebAuthn applies
+to its own FIDO path. Client and driver binding vary by host. Treat an
+enabled CCID interface as exposed to anyone with card access.
+
+Both transports use one applet and one `FidoState`. The same PIN,
+pinUvAuthToken and physical touch requirements apply. The PIN/UV token,
+credential-management walk and per-boot PIN-mismatch budget are shared.
+Separate states would allow `PIN_MISMATCH_LIMIT` guesses on each transport
+per power cycle, undermining the restart protection in §6.5.5.6. Both paths
+receive the same `&RefCell<FidoState>`. The test
+`both_transports_answer_from_one_session_state` checks this.
+
+Use `ykman config usb --disable fido2` or `--disable u2f` to disable the
+corresponding application on both transports. The mask treats them separately.
+
+#### Interrupted flash writes <span id="TM-HOST-POWER-CUT"></span>
+
+The board runs on USB power without a reserve. The host controls operations
+and can cut power at the cable or hub during a chosen write. An accidental
+disconnect has the same effect. An applet operation can span several `Fs`
+writes without a transaction, so power can fail between any two writes.
+
+**Required behavior.** An interrupted write must leave either the old or the
+new value. Earlier commits must remain readable. A partial delete must
+never leave metadata for a removed value. Authorization must survive
+reboot. In particular, an interrupted `authenticatorReset` must never leave
+a usable credential after removing its PIN or `alwaysUv` record.
+
+**Write order.** `Fs::delete` removes metadata before the value. Registration
+writes `EF_RP` before the credential. A reset deletes the seed before
+anything derived from it. These rules assume that an interrupted NOR
+write leaves the old bytes or detectably bad ones.
+`PLAT-FLASH-001` remains pending a real supply-cut test
+on hardware. See [Platform assumptions](platform-assumptions.md).
+
+**Scope: the interrupted write.** A cut can also leave a partially
+programmed item header that consistently fails to read. The store walk
+explicitly skips that error. The next section covers read failures.
+
+#### Failed reads and missing records <span id="TM-HOST-READ-FAULT"></span>
+
+A probe can find a value, report a missing key or fail. `Storage::read` and
+`Storage::size` return `None` for both absence and failure. Callers need
+`last_error` to distinguish them. Mistaking an error for absence can make
+the device appear to have no PIN, no access restriction or no provisioning.
+
+**Observed before the fix.** A failed `EF_PIN` probe during an unauthenticated
+PIV `SELECT` replaced the owner's PIN with the factory PIN.
+`VERIFY 123456` then returned `9000`. The same fault on the management-key
+slot regenerated the default management key.
+
+**Store guarantees.** A failed probe never caches an absence for the
+rest of the boot. An interrupted enumeration leaves unvisited keys
+undecided. Each guarantee belongs to one function cited in the store
+refinement.
+
+**Caller responsibility.** If absence would allow a write over configured
+material or open a gate, the caller must propagate the error or choose
+the restrictive outcome where safe. Each call site needs a test for
+what becomes possible when a present record appears absent. No automated
+check classifies all callers. Most probes still merge the two outcomes
+where the cost is a missing status field or a repeated repair.
+
+**Scope.** These rules apply regardless of the cause. The store walk
+skips `Error::Corrupted` for a partially programmed item header and
+continues. An interrupted page erase can leave a marker pair reported as
+`Corrupted` that reaches a per-key probe in the source. Hardware reachability
+and the host's control over these faults remain unmeasured.
+
+#### Credential discovery and revocation <span id="TM-HOST-CRED-REVOCABLE"></span>
+
+Resident credentials live in `EF_CRED`. Both `enumerateRPs` and the
+trusted-display Passkeys view use `EF_RP` to find them. Without that index
+entry a credential can still sign through `getAssertion` while remaining
+invisible in both views. A host that already knows the rpIdHash can use
+`enumerateCredentials` and `deleteCredential` to scan `EF_CRED` directly.
+
+Registration for the same (rp, user) reuses the existing record and
+leaves the index missing (audit run-35). Registration therefore writes
+the `EF_RP` entry first. Credential management deletes the credential before updating
+the count.
+
+**Reset and recovery.** Reset deletes the seed first, then sweeps the ring
+in storage order. It reaches `EF_RP` before `EF_CRED`. A cut can strand a
+credential after seed removal or leave an `EF_RP` entry with no credentials.
+After a successful credential scan, boot corrects counts and removes empty
+RP entries. It cannot reconstruct missing `EF_RP` entries.
+
+#### OpenPGP algorithm changes <span id="TM-HOST-ALGO-CHANGE"></span>
+
+PW3 authorizes a slot attribute change through `PUT DATA`. For each slot,
+the card reads that record again at the moment of every *private-key*
+operation: `PSO:CDS`, the asymmetric arm of `PSO:DECIPHER` and `INTERNAL
+AUTHENTICATE` take one byte of it to decide whether the slot is RSA or EC
+before they touch the key. Symmetric `PSO:DECIPHER` requests starting with
+`0x02` and all `PSO:ENCIPHER` requests use `EF_AES_KEY` and return before
+the attribute read.
+
+The stored key blob determines the curve or modulus size. A change across
+families fails to parse the old blob. Within a family, a surviving key
+could still sign or decipher while `GET DATA` reports new parameters, for
+example after a change from Ed25519 to P-256 or RSA-2048 to RSA-4096.
+
+**Invalidation.** When `PUT DATA` changes `C1`/`C2`/`C3`, the card
+drops that slot's private key and the stored public key it would go on serving
+*first* — whenever the store reports the slot present — and only then writes the
+new value. A key the present cache reads absent while the backend still holds it
+is not dropped, and the attribute goes in over it.
+
+An unreadable attribute or key slot, or a failed deletion, returns `6581`
+without writing the attribute. Direct `PUT DATA` to the internal EF returns
+`6B00` even under PW3. Only `C1`/`C2`/`C3` can change the attribute. Writing
+the effective value again preserves the key. Both sides of the comparison
+use RSA-2048 for an absent attribute.
+
+**Limits.** The fingerprint DOs survive deletion. `C5` can still report
+the old fingerprint until overwritten. `TERMINATE DF` clears attributes
+and keys in flash-ring order. A partial factory reset can leave a key
+with a cleared attribute and returns `6581`.
+
+`GENERATE` and `IMPORT` read the attribute and create or accept the key
+in one command, except for two-step RSA generation. That process reads
+the attribute at the start of prime search only. The worker serializes
+commands to close the gap before storage. The applet alone cannot do so.
+
+#### Yubico OTP replay protection <span id="TM-HOST-OTP-REPLAY"></span>
+
+A hostile host sees every OTP typed into the focused application. A validation
+server rejects a ticket unless its encrypted counter pair exceeds the
+last pair for that public ID. The pair consists of a persistent 15-bit
+use counter and a one-byte session counter in RAM.
+
+**Normal use.** A press emits the current pair, then advances the session
+counter. Wrapping past 255 advances the persistent counter. A newly
+configured slot writes `0 → 1` before creating its first ticket. That
+initial write in `ticket.rs` cannot reach the ceiling. The two paths that
+can reach it, wrap and first use after boot, share one module.
+
+**After boot.** Every warm or cold boot clears the session counter. The
+first press of a plain Yubico-OTP slot advances the persistent counter
+before typing, as on a YubiKey. HOTP, short and static slots are exempt,
+as are slots already at the ceiling. A reboot alone consumes no counter
+values. A failed read or advance suppresses the ticket and leaves the
+advance pending. Persistent failures make the slot unavailable until
+the store recovers, preventing reuse of an old pair.
+
+**Slot changes.** `UPDATE` and boot seal migration preserve the counter.
+`SWAP` leaves the stored counter alone too — but it moves the record to the
+*other* slot index, and the RAM half travels with it, because the pair belongs
+to the public id inside the record and not to the slot number that record
+happens to sit at.
+
+**Three residuals, and the rule above hides none of them.**
+
+At the ceiling, both paths stop advancing the persistent counter. The key
+keeps typing, so pairs repeat every 256 presses and on each boot.
+
+Re-provisioning with `CONFIGURE` resets the counter to zero. The slot access
+code gates this operation whenever the existing record reads back.
+
+And the move that carries the pair is not atomic: `SWAP` writes the two records one after the
+other and swaps the RAM halves only once both are through, with nothing to undo
+a step that failed. A refused second write answers `6581` with the first already
+landed, and so does a refused delete — the answer is read now, but where the
+record write has already gone in it buys the report and not the state. That
+direction still leaves one public id in two slots with only one of the two
+session halves its own, and the other slot can then type a position that id has
+already typed this power cycle — which a plain `ykman otp swap` reaches
+unauthenticated, an unprotected slot's stored access code being all-zero.
 
 ### 2. A thief with the powered-off device (at-rest) <span id="TM-THIEF"></span>
 
@@ -391,22 +400,16 @@ no discrete flash chip to tap, raising a reliable swap to decap-class effort. Th
 RP2350 is not a secure element and RS-Key does not pretend otherwise. If your
 threat model includes a funded lab, buy a certified key.
 
-**One residual straddles this line, and it is written down rather than left to
-the reader.** The RSA private operation picks a modexp window per four bits of
-`dP`/`dQ`, and the choice lands in an ADDRESS: PIV GENERAL AUTHENTICATE and
+**RSA timing.** The RSA private operation selects a memory address for
+each four-bit modexp window of `dP`/`dQ`. PIV GENERAL AUTHENTICATE and
 OpenPGP PSO:CDS / INTERNAL AUTHENTICATE / DECIPHER all drive it over USB against
 a long-lived key, and the per-operation blinding randomises the base, never the
-exponent. Reading the window sequence back needs a time-resolved look inside a
-single operation, and the only observer holding one is the power/EM capture
-already listed above — so that half is out of scope for the reason this section
-already gives, not for a new one. The other half is not out of scope: a host that
-can time whole operations is the §1 attacker, and against it the pattern is one
-scalar per signature over an exponent that never changes. Severity, the reasoning
+exponent. A time-resolved power/EM observation within one operation falls
+outside the model. The §1 attacker can still time whole operations. That
+observer remains in scope and receives one scalar per signature over an exponent that never changes. Severity, the reasoning
 and what would re-open it are registered as `PLAT-CRYPTO-002`, and the hardening
 that would remove it is `PLAT-BUILD-005`, deferred with a stated price
 ([platform-assumptions.md](platform-assumptions.md), [ct-audit.md](ct-audit.md)).
-This paragraph adds a residual to the page; it excludes no observer the section
-did not already exclude.
 
 ### 5. Network <span id="TM-NETWORK"></span>
 
@@ -417,22 +420,29 @@ reaches the device through host software.
 
 Reported by Token2 ([issue #37](https://github.com/TheMaxMur/RS-Key/issues/37),
 [advisory PDF](https://github.com/user-attachments/files/30152894/T2-SA-RP2350-Dec2025.pdf)).
-An attacker with physical access and a way to read and rewrite the store can
-save the flash, submit PIN guesses to the device and restore the saved copy
-when the retry budget runs out. This repeats on-device guesses. It can reset
-flash-backed counters for FIDO PIN, PIV PIN/PUK, OpenPGP PINs and the OATH
-OTP PIN. The attack also needs a reboot that clears any separate per-boot
-retry state.
+An attacker who can physically read and rewrite flash may be able to
+restore an earlier PIN retry budget across a cold boot. This can allow
+more on-device guesses for the FIDO PIN, PIV PIN/PUK, OpenPGP PINs and
+OATH OTP PIN. A reboot also clears any separate per-boot retry state.
 
-An old record and its matching store authority can still authenticate on
-the same chip. The main directory tracks the newest authority it has seen
-within the same backend instance, including remounts. Replaying all its
-authority copies after a cold boot can still restore older state. The counter
-partition has a separate authority. Replaying both of its banks can rewind counters without changing
-KVMAIN, even while the main directory remains mounted. Firmware
-anti-rollback applies its floor to the image. A retry budget needs durable
-freshness of its own, which the current store has no independent way to
-check. See [Limitations](limitations.md) and [Anti-rollback](anti-rollback.md).
+**While the store is running.** The main directory and the counter journal
+each keep their own authenticated state in RAM. For counters, this includes
+the sequence number and a digest of the counter directory. Remounting the
+same storage backend preserves this state. Even if both counter banks
+agree on an older value, reading the changed counter returns a storage
+error. A read of an unchanged entry can still succeed without accepting
+the older journal.
+
+**After a cold boot.** The new backend reconstructs that state from flash.
+An older snapshot can still authenticate on the same chip. The counter
+banks can restore earlier counts without changes to KVMAIN if they still
+match the store epoch and root key. For counters bound to an owner record,
+the owner's generation must also match.
+
+Firmware anti-rollback checks the image version. The store has no
+independent, persistent record of the latest retry budget. See
+[Limitations](limitations.md) and
+[Anti-rollback](anti-rollback.md).
 
 - **Partition table.** The default build embeds an RP2350 <span id="TM-ROLLBACK-PARTITION"></span>
   partition table that fences the KV store off from the USB bootloader. `picotool save` and
@@ -553,22 +563,20 @@ subcommand and parameters, so authorization for one handshake cannot export to
 a replacement handshake. Finalization and PIN policy remain vulnerable to the
 raw-flash legacy-import downgrade described in open H1 above.
 
-Restore re-seals
-the seed under the *destination* chip's root. The host driving a backup
-necessarily sees the seed plaintext. Do it on a machine you trust.
-Scope: the deterministic identity only (resident passkeys, OpenPGP, PIV are
-not covered).
+**Host backup.** Use a trusted machine. The host sees the plaintext seed
+even though the transport is encrypted. Restore seals the seed under the
+destination chip's root. Only the deterministic identity transfers.
+Resident passkeys, OpenPGP and PIV keys stay outside this backup.
 
-On the **trusted-display flavor** the host need not be in that trust path: the
-device can render BIP-39 words or SLIP-39 shares **on its own screen** (the seed is
-turned into words on-device and never crosses USB), so a backup can be taken
-without trusting any host. That trades the host-observation surface for a
-physical/visual one. The words are briefly on the panel (shoulder-surf, camera).
-It is gated to keep that surface small: it requires a **device PIN** set and
-re-entered, a deliberate hold past an explicit "no one watching" warning, runs
-only inside the same one-time window (and seal closes it), is disabled on the
-`fips-profile` (non-exportable) build, zeroizes the seed/words from RAM on exit,
-and auto-clears the panel after a short idle.
+**Trusted-display backup.** The device can show BIP-39 words or SLIP-39
+shares on its own screen. It converts the seed locally without sending
+it over USB. Protect the screen from cameras and anyone watching.
+
+Set and re-enter a **device PIN**, then hold to confirm the "no one
+watching" warning. The same one-time window applies. Sealing closes it,
+and the `fips-profile` build disables this feature. The panel clears
+after a short idle period. The device wipes the seed and words from RAM
+on exit.
 
 ```mermaid
 sequenceDiagram
@@ -606,13 +614,15 @@ digest internals, in stack slots until the work that made them is done: core0's
 dead stack is zeroed after each request, keyboard OTP frame, typed ticket and
 panel flow, and core1's after each prime search (`firmware/src/sweep.rs`). The
 few hundred bytes above the shallowest of those callers — the tasks' own poll
-frames, interrupt frames taken while the worker idles — no sweep reaches. The
-working buffers `num-bigint-dig` allocates inside its own
+frames, interrupt frames taken while the worker idles — no sweep reaches.
+
+The working buffers `num-bigint-dig` allocates inside its own
 arithmetic — a division's, a modular inverse's, a modular exponentiation's — it
 frees unwiped; `rsk-rsa` holds a key's values, its blinding values and a private
 operation's result and intermediates in a `Secret` or a key type whose `Drop`
-wipes them, except the primes and `d` of a key `RsaKey::from_p_q` refuses. The
-heap closes both for what it holds: it wipes each block as it frees it
+wipes them, except the primes and `d` of a key `RsaKey::from_p_q` refuses.
+
+The heap closes both for what it holds: it wipes each block as it frees it
 (`ZeroingHeap` in `firmware/src/main.rs`), so a freed buffer's bytes do not
 outlive the free. A `num-bigint-dig` value of eight limbs or fewer is held inline,
 not on the heap, and a local one stays in its stack slot like those temporaries.
@@ -691,5 +701,6 @@ See [PIV enrollment](guides/piv.md#attestation).
 
 ## Reporting <span id="TM-REPORTING"></span>
 
-This is an experimental hobby project. If you find a security issue, please
-report it privately to the maintainer rather than opening a public issue.
+RS-Key is an experimental hobby project. Report security issues privately
+to the maintainer using the [security policy](https://github.com/TheMaxMur/RS-Key/blob/main/SECURITY.md).
+Keep the details out of public issues.

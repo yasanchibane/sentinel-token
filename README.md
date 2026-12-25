@@ -5,9 +5,11 @@
 [![docs](https://github.com/TheMaxMur/RS-Key/actions/workflows/pages.yml/badge.svg)](https://docs.rskey.dev/)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14195/badge)](https://www.bestpractices.dev/projects/14195/silver)
 
-**An open-source hardware passkey.** Flash one file onto a Raspberry Pi
-**RP2350** board and it becomes a USB security key: passkey logins in the
-browser, `ssh` and `git` signing, GPG, PIV, and TOTP codes.
+**RS-Key** turns a Raspberry Pi **RP2350** board into a USB security key.
+Use passkeys in the browser, authenticate with `ssh`, sign `git` commits,
+work with GPG and PIV, or generate TOTP codes.
+
+[Quick start](#quick-start) · [Emulator](#no-board-run-the-emulator) · [Documentation](https://docs.rskey.dev/)
 
 | | |
 |---|---|
@@ -17,37 +19,27 @@ browser, `ssh` and `git` signing, GPG, PIV, and TOTP codes.
 
 ![What RS-Key is: any RP2350 board, plus this firmware, gives you passkey and WebAuthn logins, ssh and git signing, an OpenPGP card for gpg, a PIV smart card, and TOTP codes](docs/images/what-it-is.svg)
 
-> **This project is experimental.** It has had no external security audit, the
-> RP2350 is not a secure element, and a stolen board is only as strong as the
-> optional OTP / secure-boot hardening you have applied to it. Don't use it to
-> guard credentials you can't afford to lose or have stolen. Read the
+> **Experimental firmware.** RS-Key has had no external security audit.
+> The RP2350 lacks a secure element. Protection against theft depends on
+> the OTP and Secure Boot settings you apply. Read the
 > [threat model](docs/threat-model.md) and [limitations](docs/limitations.md)
-> before trusting it with anything real.
+> before using real credentials. Avoid storing credentials you cannot
+> afford to lose or have stolen.
 
 ## Quick start
 
-From a fresh board to a passkey login. Nothing to build.
+Choose a released image for your board. No toolchain is required.
+Without hardware, you can [run the emulator](#no-board-run-the-emulator).
 
 ### Easy way: use the web flasher
 
-Use the [RS-Key Web Flasher](https://flash.rskey.dev/) for a guided browser flow.
-It can download, verify, sign, and flash the firmware.
-
-**Browser requirement:** Flashing requires a desktop Chromium-based browser,
-such as Google Chrome or Microsoft Edge.
+Open the [RS-Key Web Flasher](https://flash.rskey.dev/) in a desktop
+Chromium browser such as Chrome or Edge. It guides you through downloading,
+verifying, signing and flashing the firmware.
 
 ### Manual way
 
-1. Download the newest **`rs-key-<version>-default.uf2`** from the
-   [releases page](https://github.com/TheMaxMur/RS-Key/releases/latest).
-2. Hold the board's **BOOT** button while you plug it in. A drive named
-   `RP2350` appears.
-3. Copy the `.uf2` onto that drive. The board reboots as a security key.
-4. Go to [webauthn.io](https://webauthn.io) and register a passkey. The browser
-   walks you through setting a PIN the first time, then asks for a touch: press
-   the **BOOT** button.
-
-Which file to take:
+Choose the image that matches your board and flash size.
 
 | Your board | Image |
 |---|---|
@@ -58,27 +50,38 @@ Which file to take:
 | 16 MB flash (TenStar RP2350-USB) | `16mb` |
 | Waveshare RP2350-Touch-LCD-2.8 | `display` |
 
-The other ten images are behaviour variants (post-quantum algorithms, the FIPS
-profile, `alwaysUv`, PIN hardening). Full table, plus how to verify the cosign
-signature and reproduce the build yourself: [docs/releases.md](docs/releases.md).
+1. Download the newest **`rs-key-<version>-default.uf2`** or the matching variant
+   from the [releases page](https://github.com/TheMaxMur/RS-Key/releases/latest).
+2. Hold the board's **BOOT** button while you plug it in. A drive named
+   `RP2350` appears.
+3. Copy the `.uf2` onto that drive. The board reboots as a security key.
+4. Go to [webauthn.io](https://webauthn.io) and register a passkey. The browser
+   walks you through setting a PIN the first time. Press **BOOT**
+   when prompted for a touch.
 
-The longer walkthrough, with the PIN, `ssh` and `gpg` steps, is
-[docs/quickstart.md](docs/quickstart.md). On Linux the smart-card half needs a
-little host setup first: [docs/linux.md](docs/linux.md).
+The other ten images change firmware behavior, including post-quantum
+algorithms, the FIPS profile, `alwaysUv` and PIN hardening. The
+[release guide](docs/releases.md) lists all images and explains how
+to verify the cosign signature and reproduce a build.
 
-Once it is flashed you can configure it from a GUI instead of a terminal:
-**[PicoForge](https://github.com/librekeys/picoforge)** (third-party, from the
-librekeys project) reads the device's state and writes the same config surface the
-`rsk` CLI does — see [Host tools](#host-tools).
+See the [full walkthrough](docs/quickstart.md) for PIN, `ssh` and `gpg`
+setup. Linux users should [configure smart-card access](docs/linux.md)
+before using the CCID applets.
+
+### Configure the key
+
+[PicoForge](https://github.com/librekeys/picoforge), a third-party desktop
+app from librekeys, reads device status and writes the same settings as
+the `rsk` CLI. See [Host tools](#host-tools).
 
 <p align="center">
   <img src="docs/images/picoforge-overview.webp" width="720" alt="PicoForge Device Overview showing RS-Key v0.5.0, storage usage, FIDO2 PIN status, LED settings and boot mode"><br>
   <sub>This key already has a PIN and uses the optional <code>Yubikey5</code> USB identity (<code>1050:0407</code>). The default build uses <code>1209:F1D2</code>.</sub>
 </p>
 
-The demo below runs on a board with a screen. A plain RP2350 board behaves the
-same way, with two differences: the host asks for the PIN instead of the device,
-and you confirm with the physical button instead of an on-screen one.
+On the display board below, enter the PIN and confirm on the touchscreen.
+On a plain RP2350 board, enter the PIN on the host and press the physical
+button. The rest of the flow is the same.
 
 <p align="center">
   <img src="assets/webauthn-demo.gif" width="240" alt="Registering a passkey on webauthn.io with the trusted-display build: the device screen shows a Device PIN pad, then an Approve / Save-passkey prompt, and the browser confirms you are logged in. The PIN and the approval both happen on the device's own screen"><br>
@@ -87,24 +90,28 @@ and you confirm with the physical button instead of an on-screen one.
 
 ## What it supports
 
-- **FIDO2 / WebAuthn / U2F** — passkeys, two-factor logins, `ssh ed25519-sk`
-- **OpenPGP card 3.4** — `gpg` signing, decryption, authentication (EC + RSA)
-- **PIV** — X.509 smart-card via PKCS#11 (or `ykman piv`, which needs the opt-in `VIDPID=Yubikey5` build)
-- **OATH** — TOTP / HOTP codes (`ykman oath`, Yubico Authenticator — both need the opt-in `VIDPID=Yubikey5` build)
-- **Yubico-style OTP** — four slots, plus a USB-keyboard interface that types the code
-- **Seed backup** — export the FIDO master seed as BIP-39 / SLIP-39 words
-- **At-rest soft-lock** — keep the FIDO seed in flash encrypted to a key only you hold
-- **On-device audit journal** and **enterprise (org-provisioned) attestation**
-- **Post-quantum FIDO2 (experimental)** — implements all three ML-DSA schemes:
-  ML-DSA-44 (COSE −48), ML-DSA-65 (−49) and ML-DSA-87 (−50), on an in-tree,
-  stack-optimized FIPS 204 implementation that streams the matrix A so even the
-  category-5 set fits the RP2350. Advertising them in getInfo is off by default
-  because some shipped browsers reject an unknown algorithm id. This is not a
-  FIPS-validated module.
+| Interface | Uses |
+|---|---|
+| FIDO2 / WebAuthn / U2F | Passkeys, two-factor logins and `ssh ed25519-sk` |
+| OpenPGP card 3.4 | Sign, decrypt and authenticate with `gpg` using EC or RSA |
+| PIV | X.509 smart card via PKCS#11. `ykman piv` needs the optional `VIDPID=Yubikey5` build. |
+| OATH | TOTP and HOTP codes. `ykman oath` and Yubico Authenticator require `VIDPID=Yubikey5`. |
+| Yubico-style OTP | Four slots and a USB keyboard interface that types the code |
 
-Capacities are flash-bound and generous (e.g. up to 256 resident passkeys,
-255 OATH accounts, 24 PIV slots, 4 OTP slots); details are in the
-[feature guides](docs/guides/) and [build options](docs/build.md).
+You can back up the FIDO master seed as BIP-39 words or SLIP-39 shares.
+Soft-lock encrypts the seed in flash with a key only you hold. The device
+also supports an on-device audit journal and enterprise attestation
+provisioned by your organization.
+
+**Experimental post-quantum FIDO2.** RS-Key implements ML-DSA-44
+(COSE −48), ML-DSA-65 (−49) and ML-DSA-87 (−50). Its in-tree FIPS 204
+implementation streams matrix A to reduce stack use so the category-5 set
+fits the RP2350. Advertisement in getInfo is off by default because
+some browsers reject unknown algorithm IDs. The module has no FIPS validation.
+
+Flash capacity limits storage to at most 256 resident passkeys, 255 OATH
+accounts, 24 PIV slots and 4 OTP slots. See the [feature guides](docs/guides/)
+and [build options](docs/build.md).
 
 ```mermaid
 ---
@@ -142,23 +149,23 @@ flowchart TD
 
 ## What it does not protect against
 
-- **Physical / lab attacks** — decapping, microprobing, fault injection beyond
-  the on-chip glitch detectors, power/EM side channels, and flash-emulation
-  TOCTOU. The RP2350 is not a secure element; if your threat model includes a
-  funded lab, buy a certified key.
-- **A compromised host with the device unlocked** — like any security key, it
-  will perform operations you have authorized while plugged in and unlocked.
-- **Loss of secrets without the optional hardening** — at-rest protection only
-  becomes meaningful after you fuse the OTP master key (see Production, below).
+- **Physical attacks.** The RP2350 lacks a secure element. The model
+  excludes decapping, microprobing, fault injection beyond the on-chip
+  glitch detectors, power/EM side channels and flash-emulation TOCTOU.
+  Choose a certified key if you need protection against a funded lab.
+- **Compromised host.** While the key is connected and unlocked, the
+  host can perform operations you have authorized.
+- **Flash dumps before provisioning.** At-rest protection depends on
+  fusing the OTP master key. See the production section below.
 
-Full reasoning: [docs/threat-model.md](docs/threat-model.md).
+See the [threat model](docs/threat-model.md) for the full scope.
 
 ## Hardware
 
-Any RP2350 board with USB. Developed and tested on the **Waveshare RP2350-One**
-(WS2812 status LED on GPIO16; boards without an LED run fine). A different flash
-size, LED pin, or presence-button GPIO is a one-line build knob. Details:
-[docs/hardware.md](docs/hardware.md).
+Use an RP2350 board with USB. The **Waveshare RP2350-One** is the
+development and test board. It has a WS2812 status LED on GPIO16.
+Boards without an LED also work. You can configure flash size, LED pin
+and presence-button GPIO at build time. See the [hardware guide](docs/hardware.md).
 
 <p align="center">
   <img src="assets/hero-boards.jpg" width="330" alt="Three RS-Key boards on a blueprint background: a bare RP2350 USB stick, the trusted-display variant showing its Home &quot;Ready&quot; screen (USB connected, Device PIN set, 2 passkeys), and a Waveshare RP2350-One"><br>
@@ -167,8 +174,7 @@ size, LED pin, or presence-button GPIO is a one-line build knob. Details:
 
 ## Documentation
 
-The docs live in [docs/](docs/) and are published as a site:
-**<https://docs.rskey.dev/>**.
+Read the [source Markdown](docs/) or visit **<https://docs.rskey.dev/>**.
 
 | | |
 |---|---|
@@ -184,8 +190,8 @@ The docs live in [docs/](docs/) and are published as a site:
 
 ## Build it yourself
 
-The release images are reproducible, so you can rebuild any of them bit for bit
-([docs/releases.md](docs/releases.md)). To build your own:
+To reproduce a release byte for byte, follow the
+[release guide](docs/releases.md). To build locally, run the commands below.
 
 ```sh
 git clone https://github.com/TheMaxMur/RS-Key && cd RS-Key
@@ -200,18 +206,16 @@ cp firmware.uf2 /Volumes/RP2350/                    # macOS drag-and-drop; Linux
 picotool load -v firmware.uf2 && picotool reboot    # more robust; verifies the write (use if cp flakes)
 ```
 
-Re-plug the board and it enumerates as a composite USB authenticator. The default
-TrustZone build requires a **physical touch** (the BOOTSEL button) for FIDO operations;
-build with `--features no-touch` for a no-touch build (the automated test
-suites need it). Every compile-time knob, including the flash size, LED pin and
-USB identity, is in [docs/build.md](docs/build.md).
+Reconnect the board. It appears as a composite USB authenticator. The
+default TrustZone build uses the BOOTSEL button for FIDO touch prompts.
+Automated test suites need `--features no-touch`. For flash size, LED
+pin, USB identity and other settings, see [build options](docs/build.md).
 
 ## Development setup
 
-`nix develop` is the whole setup: Rust with the `thumbv8m.main-none-eabihf`
-target, `picotool`, the Python host stack, and the security tooling. One command
-is the per-commit gate, a second is the assurance layer run once before a pull
-request, and CI runs both as they are:
+`nix develop` supplies Rust with the `thumbv8m.main-none-eabihf` target,
+`picotool`, Python host tools and security checks. CI uses the same
+commands for the per-commit checks and pre-PR assurance checks.
 
 ```sh
 nix develop -c ./scripts/check.sh            # fmt, clippy, host tests, firmware builds, audit, deny, betterleaks
@@ -251,10 +255,15 @@ for `rsk-emu raw`.
 
 ## Production / secure boot (irreversible — read first)
 
-By default the firmware flashes by drag-and-drop and roots its at-rest
-encryption in a key derived on the device. An optional, opt-in path hardens
-that: it fuses a random master key into RP2350 OTP and enables secure boot so
-the board runs only images you sign.
+> **Writing one-time-programmable (OTP) fuses is permanent.** A mistake
+> can leave the board unable to boot. Once Secure Boot is enforced,
+> updates require signed images.
+> Read [production setup](docs/production.md) in full before starting.
+
+The default firmware supports drag-and-drop flashing and derives its
+at-rest key on the device. Production provisioning enables Secure Boot
+so only images you sign can run. It also fuses a random master key into
+RP2350 OTP to protect device-sealed secrets against a flash dump.
 
 ```mermaid
 ---
@@ -292,42 +301,37 @@ flowchart LR
     end
 ```
 
-These steps **burn one-time-programmable fuses**: they cannot be undone, they
-change your reflash workflow forever (signed images only), and a mistake can
-brick the board. They are also what makes a stolen board's flash dump useless.
-Read [docs/production.md](docs/production.md) end to end before running anything.
-
 ## Host tools
 
-Inside the dev shell two commands are on `PATH`:
+The development shell puts two commands on `PATH`.
 
-- **`rsk`** — the device CLI (Python): `rsk status`, `rsk backup`, `rsk lock`,
-  `rsk secure-boot`, `rsk otp`, `rsk fido`, `rsk led`, `rsk reboot`, … (`rsk --help`)
-- **`rsk-tui`** — a terminal dashboard for day-to-day reads and a few in-band
-  actions ([guide](docs/guides/tui.md); `rsk-tui --demo` needs no hardware)
+- **`rsk`** is the Python CLI. Try `rsk status`, `rsk backup`, `rsk lock`,
+  `rsk secure-boot`, `rsk otp`, `rsk fido`, `rsk led` or `rsk reboot`.
+  See `rsk --help` for all commands.
+- **`rsk-tui`** is a terminal dashboard for routine checks and a few
+  in-band actions. Run `rsk-tui --demo` without hardware. See the
+  [guide](docs/guides/tui.md).
 
-Without the dev shell, `rsk` also runs on a plain Python ≥ 3.9 toolchain via
-[uv](https://docs.astral.sh/uv/) or pip — `uvx --from ./tools rsk status`,
-`uv tool install ./tools`, or `pipx install ./tools`. Details and the native-lib
-notes are in [tools/README.md](tools/README.md).
+Outside the shell, install `rsk` on Python ≥ 3.9 with [uv](https://docs.astral.sh/uv/)
+or pip. Run `uvx --from ./tools rsk status`, `uv tool install ./tools` or
+`pipx install ./tools`. The [tools guide](tools/README.md) lists native
+library requirements.
 
-Separately, **`rsk-wipe`** is a RAM-only flash-erase *image* you flash
-deliberately to wipe a board for clean-slate testing — it is built and flashed
-like firmware, not run from `PATH` ([rsk-wipe/README.md](rsk-wipe/README.md)).
+**`rsk-wipe` erases flash.** Build and flash this RAM-only image when
+you need an empty board for testing. It has no executable on `PATH`.
+See [rsk-wipe/README.md](rsk-wipe/README.md).
 
-Third-party: **[PicoForge](https://github.com/librekeys/picoforge)** (from the
-librekeys project) is a desktop GUI that configures an RS-Key over the same `phy`
-record `rsk hw` writes — see the
-[host protocol](docs/protocol.md#11-integration-notes-for-picoforge).
+### Third-party tools
 
-Also third-party, and a developer tool rather than a setup one:
-**[Telesma](https://github.com/go-ctap/app)** is a desktop workbench for
-inspecting and managing a local FIDO2/CTAP authenticator, built on
-[`go-ctap/ctap`](https://github.com/go-ctap/ctap) — an independent CTAP 2.0–2.3
-client stack, which is what makes it interesting here: a second opinion on what
-this firmware answers, from a parser that is not libfido2 or python-fido2. It has
-not been run against RS-Key yet; it is `⏳` in the
-[interop report](assurance/reports/interop.md#fido2--webauthn--u2f).
+- **[PicoForge](https://github.com/librekeys/picoforge)** from librekeys
+  configures the same `phy` record as `rsk hw`. See the
+  [host protocol](docs/protocol.md#11-integration-notes-for-picoforge).
+- **[Telesma](https://github.com/go-ctap/app)** is a desktop workbench for
+  inspecting and managing a local FIDO2/CTAP authenticator. It uses
+  [`go-ctap/ctap`](https://github.com/go-ctap/ctap), an independent
+  CTAP 2.0–2.3 stack. Developers can compare its parsing with libfido2
+  and python-fido2. RS-Key testing is still pending (`⏳` in the
+  [interop report](assurance/reports/interop.md#fido2--webauthn--u2f)).
 
 ## Limitations (short list)
 

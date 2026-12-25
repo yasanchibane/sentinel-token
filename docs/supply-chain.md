@@ -3,16 +3,16 @@
 
 # Supply chain
 
-How a downloaded RS-Key release proves it came from this source tree, was built
-by this project's CI, and pulls in only reviewed dependencies. And how you
-verify each claim yourself.
+To check a download, start with [the verification steps](#verifying-a-download).
+For a single desktop package, use the [release guide](releases.md#verify-a-download).
+The [toolchain inventory](#the-toolchain-that-builds-it) and
+[release procedure](#the-release-procedure-command-by-command) document how
+CI builds the files and which tools it trusts.
 
-**No private keys are involved here.** The build provenance is keyless
-(sigstore/Fulcio, signed against this workflow's GitHub OIDC identity, recorded
-in the public Rekor transparency log). The only signing key in the project is
-the *secure-boot* key. That is a different thing entirely. It seals an image
-so the RP2350 bootrom will run it. It has nothing to do with the supply chain.
-See [production.md](production.md) for that.
+Release signing is keyless. Sigstore/Fulcio uses the workflow's GitHub OIDC
+identity and records the signature in the public Rekor log. Your private
+*secure-boot* key serves a separate purpose. It seals an image for
+the RP2350 boot ROM. See [production.md](production.md).
 
 ## What every release carries
 
@@ -25,15 +25,183 @@ See [production.md](production.md) for that.
 | SBOM | `rs-key-<tag>-sbom.cdx.json` | the Secure firmware dependency tree, alongside separate Non-secure and platform inventories |
 | Dependency audit | `supply-chain/` (in-repo) | every dependency is covered by an imported audit or a recorded exemption (cargo-vet) |
 
+## Verifying a download
+
+Replace `<tag>` with the release tag in the filenames. Use the same tag
+for the source, checksum signature and provenance checks.
+
+### 1. Reproducible build
+
+Rebuild the firmware from the tagged source and compare the digest with
+the release manifest. This checks the published bytes independently of
+the publisher. Use Linux to reproduce the CI build.
+
+```sh
+git checkout <tag>
+nix build .#firmware            # or .#firmware-pqc, .#firmware-fips, …
+sha256sum result/firmware.uf2   # compare against SHA256SUMS
+```
+
+The release job rebuilds all sixteen flavors with
+`nix build --rebuild` and fails on any bit-level difference before publishing.
+
+### 2. Checksum signature (keyless cosign)
+
+Verify the `SHA256SUMS` manifest first, then check every downloaded file.
+For releases through v0.4.10, use the older bundle name in the table above.
+
+```sh
+cosign verify-blob \
+  --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity-regexp '^https://github\.com/TheMaxMur/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$' \
+  --certificate-github-workflow-ref refs/tags/<tag> \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository TheMaxMur/RS-Key \
+  SHA256SUMS
+sha256sum -c SHA256SUMS          # then check the artifacts against it
+```
+
+**Workflow.** Cosign runs in the reusable builder `release-build.yml`.
+The caller is `release.yml`. Sigstore puts the builder's identity
+(`job_workflow_ref`) and starting ref in the certificate. The regular
+expression accepts only `v*` tags.
+
+**Repository.** Other repositories can call the same builder and get the
+same workflow identity. `--certificate-github-workflow-repository` checks
+the repository that started the run.
+
+**Tag.** The `resolve tag` step now requires the starting ref to match
+the release tag. A manual run uses the workflow at its starting ref.
+Through v0.4.11 that workflow could build a different tag and sign it under
+the old name. The regular expression alone accepts either tag.
+`--certificate-github-workflow-ref refs/tags/<tag>` pins the tag in the
+filenames. Step 3 applies the same restriction with `--source-ref`.
+
+### 3. Build provenance (GitHub attestation)
+
+```sh
+gh attestation verify rs-key-<tag>-default.uf2 \
+  --repo TheMaxMur/RS-Key \
+  --signer-workflow TheMaxMur/RS-Key/.github/workflows/release-build.yml \
+  --source-ref refs/tags/<tag>
+```
+
+The GitHub attestation and its release copy bind the download to
+`release-build.yml` at the selected tag. The read-only firmware job builds
+each UF2 twice. The read-only `release-packages.yml` workflow builds the
+desktop executables twice and checks the installers against them. DMG and
+MSI metadata can differ between builds. Compare the installed executable
+for these formats.
+
+The signing job accepts only the files in the checked inventory. The
+publishing job rechecks the digest, signature and provenance before
+creating the release. The common attestation identifies the signing
+workflow. It does not independently establish SLSA Build L3 for each
+platform’s compiler and packaging steps. See [download verification](releases.md#verify-a-download)
+for checking one file against an expected commit.
+
+### Steps 2 and 3 before flashing: `rsk flash`
+
+Place the release image beside `SHA256SUMS` and `SHA256SUMS.sigstore.json`.
+Use `--dry-run` to check the files without writing to the board. On a
+secure-boot board, use that check first, then seal the image with your own
+key (`nix run .#flash`, [production.md](production.md)).
+
+```sh
+rsk flash rs-key-<tag>-default.uf2    # the board in BOOTSEL
+```
+
+`rsk flash` performs the following checks before it writes anything.
+
+1. Read the tag from the SBOM name, `rs-key-<tag>-sbom.cdx.json`, in
+   `SHA256SUMS`. The signature covers that name, so changing it breaks
+   signature verification.
+2. Run `cosign verify-blob` with the same identity, tag, issuer and repository
+   as step 2 above. This checks the certificate and the bundle's Rekor entry.
+3. Match the image's SHA-256 digest to its filename in `SHA256SUMS`.
+4. If the GitHub CLI is available, run `gh attestation verify` with the
+   same `--signer-workflow` and `--source-ref` as step 3 above.
+
+Only then does the tool run `picotool load -v` and `picotool reboot`.
+You still need to run the reproducible build yourself.
+
+| Condition | Result |
+|---|---|
+| Missing file, missing cosign, ambiguous or absent release tag, or failed check | Stop before writing. |
+| No `gh` installed | Report the skipped provenance check. The signature check still pins the tag. |
+| `gh` lacks `--source-ref` | Stop and ask for an upgrade. |
+| Self-built image without a release signature | Only `--local-build` allows flashing. It warns and skips all checks. |
+
+## Dependency review — cargo-vet
+
+`cargo-deny` blocks disallowed licenses and known advisories. `cargo-vet`
+checks that each dependency has an audit or an explicit exemption.
+
+The audit set lives in [`supply-chain/`](https://github.com/TheMaxMur/RS-Key/tree/main/supply-chain):
+imported audits from Mozilla, Google, ISRG and Zcash, plus our own
+`exemptions` for everything they don't cover. The gate runs in `check.sh`:
+
+```sh
+nix develop -c cargo vet --locked
+```
+
+**Coverage.** Imported audits leave gaps for embassy, the RP2350 HAL,
+`defmt` and many RustCrypto crates. These **exemptions** record dependencies
+that have yet to receive a line-by-line review. A new dependency fails
+`cargo vet` until someone reviews it, imports an audit or records an
+exemption. Use these commands to inspect and reduce the exemption list.
+
+```sh
+nix develop -c cargo vet              # what's audited vs exempted
+nix develop -c cargo vet suggest      # diffs to review next
+```
+
+The host `tools/tui` workspace is separate and not yet under cargo-vet. It is
+covered by Dependabot and `cargo-deny`.
+
+## Transparency-log monitoring
+
+Rekor makes misuse detectable. Every hour,
+[`rekor-monitor.yml`](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/rekor-monitor.yml)
+runs [`sigstore/rekor-monitor`](https://github.com/sigstore/rekor-monitor)
+and opens a GitHub issue for entries with an RS-Key GitHub Actions identity.
+It matches any `…/RS-Key/.github/workflows/*` subject under the GitHub OIDC
+issuer. Expect one or two issues for the normal `release-build.yml` entries
+on each release.
+
+**Investigating an unfamiliar entry.** Any repository can call the public
+`release-build.yml` workflow. The subject alone cannot identify the caller.
+Run `openssl x509 -noout -text` on the entry's certificate. Check the
+repository under 1.3.6.1.4.1.57264.1.5 (also a URL under .1.12) and the
+ref under .1.6. The verification commands pin both values.
+
+- `TheMaxMur/RS-Key` at a release tag that was pushed: a release, expected.
+- `TheMaxMur/RS-Key` at any other ref: the alarm. A run of ours signed that
+  nobody meant to, or an OIDC token, repository access or runner leaked.
+- Any other repository: someone else called the builder. The pins keep it from
+  verifying as any of our releases, so there is nothing to rotate.
+
+## What's deliberately *not* here
+
+- **Full dependency review.** The `cargo-vet` inventory includes exemptions.
+- **Image encryption and boot signatures.** Releases ship unencrypted
+  `.uf2` files without a secure-boot seal. The release signature identifies
+  the build. Seal the image with your own key before using secure boot
+  ([production.md](production.md)).
+
+See also: [releases.md](releases.md) for the release index, and
+[COMPLIANCE.md](https://github.com/TheMaxMur/RS-Key/blob/main/COMPLIANCE.md) for
+the licensing posture.
+
 ## The toolchain that builds it
 
-A reproducible build says the binary is a pure function of the source *and the
-toolchain*. This is the toolchain half: every tool a shipped byte passes through,
-and every tool whose word a published verification result rests on, with the file
-that pins each one. The table is generated from
+Reproducing the build requires the same source and toolchain. This inventory
+lists the tools that produce the shipped bytes or support published
+verification results, and the files that pin them. Each `check-assurance.sh`
+run checks the inventory from
 [`assurance/toolchain.toml`](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/toolchain.toml)
-and re-read out of `flake.lock`, `Cargo.lock`, `.github/workflows/` and
-`assurance/platform.toml` on every `check-assurance.sh` run.
+against `flake.lock`, `Cargo.lock`, `.github/workflows/` and
+`assurance/platform.toml`.
 
 <!-- toolchain-tcb:start -->
 <!-- Generated by scripts/checks/toolchain_gate.py --write; do not edit. -->
@@ -126,16 +294,15 @@ builds Linux, macOS and Windows downloads. The inputs table pins that workflow
 and its packaging tools by digest. Its individual commands and action pins
 are outside the firmware command table.
 
-Deriving the commands is not the same as holding the pipeline, and the earlier
-wording claimed it was. A key *beside* the commands decides whether the steps run
-at all, on which machine, and with which token — and a derivation that reads
-commands never sees one. Sixteen such edits were measured past the first version
-of this row, from `if: false` on the job to a `set +e` inside the reproducibility
-gate. They are refused by the same row now, by rule rather than by derivation:
-the job's own keys, its runner and its scopes are pinned, a step that may not run
-or whose block is not bash is refused, and so is a caller that runs steps of its
-own or releases a tag outside `v*`. What is neither derived nor pinned is listed
-under *What this table does not read*, at the end.
+**Workflow checks.** Commands alone do not specify when a job runs,
+which runner executes it or which permissions it has. The original check
+missed sixteen changes, including `if: false` on a job and `set +e` in the
+reproducibility check.
+
+The check now pins job keys, the runner and token scopes. It rejects
+conditional steps, non-Bash command blocks, callers with their own steps
+and releases outside `v*`. See *What this table does not read* for the
+remaining limits.
 
 <!-- release-manifest:start -->
 <!-- Generated by scripts/checks/release_gate.py --write; do not edit. -->
@@ -433,170 +600,3 @@ Published assets: `SHA256SUMS`, `SHA256SUMS.sigstore.json`, `rs-key-<tag>-16mb.u
 - **`source->binary` is established by nothing here.** `PLAT-TOOLCHAIN-001` in `assurance/platform.toml` owns it and is still `pending`. A reproducible build is a statement about determinism; a miscompilation reproduces exactly as well as a correct compilation does.
 
 <!-- release-manifest:end -->
-
-## Verifying a download
-
-### 1. Reproducible build
-
-Rebuild from the tagged source and compare. This is the strongest check, because
-it needs no trust in the publisher at all:
-
-```sh
-git checkout <tag>
-nix build .#firmware            # or .#firmware-pqc, .#firmware-fips, …
-sha256sum result/firmware.uf2   # compare against SHA256SUMS
-```
-
-The release job rebuilds all sixteen flavors with
-`nix build --rebuild` and fails on any bit-level difference before publishing.
-
-### 2. Checksum signature (keyless cosign)
-
-```sh
-cosign verify-blob \
-  --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/TheMaxMur/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$' \
-  --certificate-github-workflow-ref refs/tags/<tag> \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-github-workflow-repository TheMaxMur/RS-Key \
-  SHA256SUMS
-sha256sum -c SHA256SUMS          # then check the artifacts against it
-```
-
-The certificate identity is **`release-build.yml`**, not `release.yml`: cosign
-runs inside the reusable builder. Sigstore stamps the cert with the reusable
-workflow's identity (`job_workflow_ref`), which ends in the ref the run started
-from. The regexp accepts a `v*` tag only, because releases are cut from tags.
-A reusable workflow can be called from any repository, and a run elsewhere that
-calls this one signs with the same identity, so
-`--certificate-github-workflow-repository` pins the repository the run belonged
-to, which the certificate records beside it.
-The release job stops a run started at any ref but the tag it releases (its
-`resolve tag` step, in the table above). A dispatched run uses the workflow file
-at the ref it starts from, though, and the tags published up to v0.4.11 carry
-one without that test: a dispatch at one of them can build another tag and sign
-it under the old tag's name, which the regexp alone accepts.
-`--certificate-github-workflow-ref refs/tags/<tag>`, with `<tag>` the one in the
-file names, refuses it, and so does step 3's `--source-ref`.
-
-### 3. Build provenance (GitHub attestation)
-
-```sh
-gh attestation verify rs-key-<tag>-default.uf2 \
-  --repo TheMaxMur/RS-Key \
-  --signer-workflow TheMaxMur/RS-Key/.github/workflows/release-build.yml \
-  --source-ref refs/tags/<tag>
-```
-
-The GitHub attestation and its release copy bind the download to
-`release-build.yml` at the selected tag. The read-only firmware job builds
-each UF2 twice. The read-only `release-packages.yml` workflow builds the
-desktop executables twice and checks the installers against them. DMG and
-MSI metadata can differ between builds. Compare the installed executable
-for these formats.
-
-The signing job accepts only the files in the checked inventory. The
-publishing job rechecks the digest, signature and provenance before
-creating the release. The common attestation identifies the signing
-workflow. It does not independently establish SLSA Build L3 for each
-platform’s compiler and packaging steps. See [download verification](releases.md#verify-a-download)
-for checking one file against an expected commit.
-
-### Steps 2 and 3 before flashing: `rsk flash`
-
-```sh
-rsk flash rs-key-<tag>-default.uf2    # the board in BOOTSEL
-```
-
-`rsk flash` takes a release image with `SHA256SUMS` and
-`SHA256SUMS.sigstore.json` beside it. It reads the release's tag from the SBOM's
-name in `SHA256SUMS`, `rs-key-<tag>-sbom.cdx.json`: the signature covers that
-file, so a changed name fails step 2. It runs step 2's `cosign verify-blob` with
-the identity, tag, issuer and repository above, character for character, so the
-certificate and the bundle's Rekor entry are checked as they are there. It then
-matches the image's sha256 to the one `SHA256SUMS` lists under its name, and runs
-step 3's `gh attestation verify` with the same `--signer-workflow` and
-`--source-ref`. Only then does it run `picotool load -v` and `picotool reboot`.
-
-It stops, with nothing written, when a file is missing, when cosign is not
-installed, when `SHA256SUMS` names no single release tag, or when any check
-fails. When `gh` is not installed it skips step 3 and says so; the tag pin in
-step 2 still holds. A `gh` too old for `--source-ref` stops it, with a message
-to upgrade. Step 1 is yours to run. `--dry-run`
-runs the checks and writes nothing, which is the route for a secure-boot board:
-the image it boots is one you seal with your own key first (`nix run .#flash`,
-[production.md](production.md)).
-An image you built yourself has no release signature, so it flashes only with
-`--local-build`, which checks nothing and warns.
-
-## Dependency review — cargo-vet
-
-`cargo-deny` already blocks bad licenses and known advisories. `cargo-vet`
-answers a different question (*has anyone actually reviewed this crate's code?*)
-by requiring every dependency to be covered by a recorded audit.
-
-The audit set lives in [`supply-chain/`](https://github.com/TheMaxMur/RS-Key/tree/main/supply-chain):
-imported audits from Mozilla, Google, ISRG and Zcash, plus our own
-`exemptions` for everything they don't cover. The gate runs in `check.sh`:
-
-```sh
-nix develop -c cargo vet --locked
-```
-
-**Honest scope.** RS-Key is an embedded tree: embassy, the RP2350 HAL, `defmt`
-and many RustCrypto crates are not in the big organizations' audit sets, so they
-are recorded as **exemptions** (grandfathered in, not yet line-reviewed). The
-point isn't that every line is audited. It's that a **new, unreviewed crate
-cannot enter the tree silently**. It fails `cargo vet` until it's audited,
-imported, or explicitly exempted. To see the current state and shrink the
-exemption list:
-
-```sh
-nix develop -c cargo vet              # what's audited vs exempted
-nix develop -c cargo vet suggest      # diffs to review next
-```
-
-The host `tools/tui` workspace is separate and not yet under cargo-vet. It is
-covered by Dependabot and `cargo-deny`.
-
-## Transparency-log monitoring
-
-The Rekor log that backs every signature above is tamper-*evident*, not
-tamper-*proof*: it records misuse, but only if someone looks. A scheduled
-workflow,
-[`rekor-monitor.yml`](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/rekor-monitor.yml),
-does the looking. Every hour it runs
-[`sigstore/rekor-monitor`](https://github.com/sigstore/rekor-monitor) and files
-a GitHub issue listing any Rekor entry signed as an RS-Key GitHub-Actions
-identity (any `…/RS-Key/.github/workflows/*` subject under the GitHub OIDC
-issuer).
-
-This is the **detection** half that complements the **verification** above.
-Each real release adds a couple of expected entries from `release-build.yml`, so
-a known issue or two per release is normal.
-
-An entry you don't recognise is not by itself a compromise. The monitor matches
-the certificate's subject, the workflow that signed, and `release-build.yml` is
-a public reusable workflow: a run in any repository that calls it signs with the
-same subject. The certificate also records the repository and the ref of the run,
-the two values the verify commands above pin. `openssl x509 -noout -text` on the
-entry's certificate prints them: the repository under 1.3.6.1.4.1.57264.1.5 (and
-as a URL under .1.12), the ref under .1.6.
-
-- `TheMaxMur/RS-Key` at a release tag that was pushed: a release, expected.
-- `TheMaxMur/RS-Key` at any other ref: the alarm. A run of ours signed that
-  nobody meant to, or an OIDC token, repository access or runner leaked.
-- Any other repository: someone else called the builder. The pins keep it from
-  verifying as any of our releases, so there is nothing to rotate.
-
-## What's deliberately *not* here
-
-- **No `cargo-vet` of a fully line-reviewed tree.** See the honest scope above.
-- **No image encryption / signed-for-boot release artifacts.** The published
-  `.uf2`s are unsigned for secure boot by design. You seal them with your own
-  key ([production.md](production.md)). The signatures on this page attest the
-  build, not the boot.
-
-See also: [releases.md](releases.md) for the release index, and
-[COMPLIANCE.md](https://github.com/TheMaxMur/RS-Key/blob/main/COMPLIANCE.md) for
-the licensing posture.

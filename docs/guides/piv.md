@@ -1,54 +1,36 @@
 # PIV
 
-Build `0x0BF3` starts each RSA prime search from fresh entropy and rejects prime
-pairs below the FIPS 186-5 distance bound. Existing keys remain readable. Check
-and [replace vulnerable RSA keys](rsa-key-check.md) made by older firmware;
-an update cannot repair them.
+RS-Key implements PIV (NIST SP 800-73-4) over CCID. Use X.509 client
+certificates for S/MIME and PIV-aware OS login, or use SSH and `age`
+through PKCS#11.
 
-Build `0x0BE1` lets the background RSA prime search observe cancellation inside
-its Lucas test after a key is complete. Prime acceptance, key formats and
-authorization are unchanged; the abandoned candidate is wiped before core1 idles.
+## Choose the right build
 
-A PIV smart-card (NIST SP 800-73-4) over CCID: X.509 client certificates,
-S/MIME, PIV-aware OS login, SSH and `age` through PKCS#11. Driven with
-`ykman piv` or `yubico-piv-tool`; the applet also speaks the Yubico extensions
-(metadata, serial, attestation, move/delete, set-retries) those tools use.
-`ykman piv` and `yubico-piv-tool` gate on the "Yubico YubiKey" reader name,
-which the default RS-Key build (VID:PID `0x1209:0xF1D2`) does not present. They
-need the opt-in `VIDPID=Yubikey5` interop build ([build.md](../build.md)). The
-PKCS#11 / OpenSC and OS-native (macOS CryptoTokenKit, Windows) routes below
-identify the card by its applet, not the reader name, so they work on the default
-build.
-
-SELECT preserves damaged empty PIN, PUK, retry and private-key records rather
-than provisioning factory credentials over them. The first SELECT loads each existing management and
-attestation key once. It can repair the initial self-signed P-384 certificate
-until an administrator provisions either half of the [F9 identity](#attestation).
-Build `0x0AC8` accelerates P-384 public-key derivation with four signed fixed-base
-comb groups and specialized complete doubling.
-Build `0x0ACA` also uses compact SHA-2 rounds for deterministic ECDSA nonces,
-reducing P-384 signing latency without changing signatures or key validation.
-Build `0x0ACB` accelerates P-384 ECDH with constant-time Jacobian multiplication,
-retaining peer-point validation and the same shared secret.
-Build `0x0ACC` also accelerates P-384 field arithmetic on 32-bit boards, including
-signing and the public-key derivation performed during attestation validation.
-A failed management-key read refuses that SELECT and can be retried; a
-malformed management-key seal keeps certificate access and recovery available.
+- **Default RS-Key (VID:PID `0x1209:0xF1D2`).** PKCS#11 via OpenSC,
+  macOS CryptoTokenKit and Windows recognize the PIV applet directly.
+- **[`VIDPID=Yubikey5` compatibility build](../build.md).** Both `ykman piv`
+  and `yubico-piv-tool` require the "Yubico YubiKey" reader name.
+  The applet supports their Yubico extensions for metadata, serial,
+  attestation, move/delete and set-retries.
 
 > **Windows.** The PIV minidriver uses the CHUID to enumerate the card's
 > containers and reads the Card Capability Container (`5FC107`) when opening
 > one. RS-Key supplies defaults for both objects.
 
-Prereqs: on Linux, `pcscd` plus the polkit rule from [linux.md](../linux.md);
-if you also use GnuPG, the `disable-ccid` line so `scdaemon` and `pcscd` stop
-fighting over the reader. Check the card is visible (the `ykman` commands here
-assume the opt-in `VIDPID=Yubikey5` build):
+On Linux, configure `pcscd` and the polkit rule in the [Linux guide](../linux.md).
+If you also use GnuPG, add `disable-ccid` so `scdaemon` leaves the reader
+to `pcscd`. The `ykman` examples require the optional `VIDPID=Yubikey5`
+build. Check the connection first.
 
 ```sh
 ykman piv info            # PIV version 5.8.0, slot + PIN/PUK/mgmt-key state
 ```
 
 ## Defaults
+
+> The defaults are public. Until you change the PIN, PUK and management key,
+> anyone with physical access can generate, import or delete keys. Treat a
+> default-credential card as unprovisioned.
 
 | | Default | Notes |
 |---|---|---|
@@ -57,19 +39,7 @@ ykman piv info            # PIV version 5.8.0, slot + PIN/PUK/mgmt-key state
 | Management key | `010203040506070801020304050607080102030405060708` | AES-192, the well-known YubiKey 5.7-era default |
 | PIN / PUK retries | 3 / 3 | resets to full on each correct entry |
 
-Build `0x0B83` reduces repeated directory HMAC setup in the storage checks behind PIN
-updates. Each attempt still becomes durable before comparison; successful
-verification restores the counter before granting authorization.
-
-From `0x0BA8`, PIN and PUK retry updates use the mirrored counter journal.
-Existing PINs and remaining attempts are preserved during the first update.
-After this migration, earlier v2 firmware opens only recovery mode; reinstalling
-`0x0BA8` or later resumes the existing store without resetting the key.
-
-Build `0x0BB0` combines counter header and value programming to shorten PIN
-updates. Retry ordering and the existing `0x0BA8` storage format are unchanged.
-
-Change all three before real use:
+Change all three credentials before use.
 
 ```sh
 ykman piv access change-pin
@@ -83,24 +53,27 @@ The applet accepts AES-128/192/256 management keys; under the FIPS-style build
 it refuses to *set* a new 3DES key, though an existing 3DES key still
 authenticates so a reflashed device can migrate itself to AES.
 
-> **PIN protection is per key and does not survive a rotation.** Setting a new
-> management key clears the protected flag, so the new key is not PIN-readable
-> unless you opt in again — `ykman piv access change-management-key --protect`
-> re-writes the flag as part of the same operation, so nothing changes for the
-> command above. It matters if you rotate with anything else (a raw `SET
-> MANAGEMENT KEY` APDU, `yubico-piv-tool`): the card then holds a key only the
-> hex string opens, and `ykman piv info` reports it as not protected. Rotating
-> away from a protected key is also how you revoke that PIN-only access. The flag
-> is cleared only once the new key is stored, so a rotation that fails part-way
-> leaves the escrow describing the key that is still on the card — you are never
-> left holding a `PRINTED`-only key the card no longer admits to escrowing.
+> **Reapply PIN protection every time you rotate the management key.**
+> The card clears the protected flag only after storing the new key.
+> `ykman piv access change-management-key --protect` sets it again in the
+> same operation. If rotation fails before storage, the escrow still
+> describes the current key. A `PRINTED`-only key retains its escrow flag.
 
-**On the panel (trusted-display builds).** The PIV PIN and PUK can be changed
-(and a blocked PIN unblocked with the PUK) on the device, no host needed:
-Settings → Security → **PIV PIN** → *Change PIN* / *Change PUK* / *Unblock PIN*.
-Each verifies the current PIN/PUK against the applet's own retry counter (shown
-on the pad) and stores the new value in the 8-byte `0xFF`-padded wire form, so a
-later `ykman` / `yubico-piv-tool` VERIFY accepts it.
+Rotating through a raw `SET MANAGEMENT KEY` APDU or `yubico-piv-tool`
+revokes PIN-only access unless you opt in again. Keep the hex string.
+`ykman piv info` reports the new key as unprotected.
+
+### Change credentials on the trusted display
+
+On a trusted-display build, open Settings → Security → **PIV PIN**.
+Choose *Change PIN* or *Change PUK* to set a new value. For a blocked
+PIN, choose *Unblock PIN* and enter the PUK. All three actions work
+without a host.
+
+Each action checks the current PIN or PUK against the applet's own retry
+counter (shown on the pad) and stores the new value in the 8-byte
+`0xFF`-padded wire form. A later VERIFY from `ykman` or `yubico-piv-tool`
+accepts it.
 
 Changing the PIV PIN, PUK or protected management key on the trusted panel
 revokes the host's existing PIV session before its next command. The host must
@@ -131,22 +104,25 @@ still possible, and it can't be verified on the panel; re-set it with `ykman`
 first. The factory defaults follow the convention, so the panel works out of the
 box.
 
-> **If an older build shortened *both* the PIN and the PUK, the only way back
-> destroys the keys.** Since `0x08D1` a `CHANGE REFERENCE DATA` / `RESET RETRY
-> COUNTER` body is sixteen bytes or nothing, so no build can enter this state any
-> more — but a card already in it has no non-destructive exit. A shortened PIN
-> alone is repaired by `ykman piv access unblock-pin` (the PUK still works), and a
-> shortened PUK alone by `ykman piv access set-retries` (the PIN still works),
-> both with every key intact. With both shortened, neither repair is presentable:
-> block both counters with wrong guesses and run `ykman piv reset`, which wipes
-> the user slots and preserves F9 on current firmware. The state needed an older build *and* a host that
-> sent a fourteen-byte reference pair, which no shipped tool emits, so it is
-> unlikely you are here — but if you are, restore the slots from backup after the
-> reset rather than looking for a gentler command.
+> **If an older build shortened both the PIN and PUK, recovery destroys
+> the user keys.** Since `0x08D1` the card requires a sixteen-byte
+> `CHANGE REFERENCE DATA` / `RESET RETRY COUNTER` body. The old condition
+> required a fourteen-byte reference pair, which no shipped tool emits.
 
-> The defaults are public. Until you change the PIN, PUK and management key,
-> anyone with physical access can generate, import or delete keys. Treat a
-> default-credential card as unprovisioned.
+- **Only the PIN is short.** Use `ykman piv access unblock-pin` with the
+  working PUK. All keys survive.
+- **Only the PUK is short.** Use `ykman piv access set-retries` with the
+  working PIN. All keys survive.
+- **Both are short.** Neither repair works. Block both counters with wrong
+  guesses and run `ykman piv reset`. Current firmware wipes the user slots
+  and preserves F9. Restore the slots from backup.
+
+### Upgrading an existing card
+
+From `0x0BA8`, PIN and PUK retry updates use the mirrored counter journal.
+Existing PINs and remaining attempts are preserved during the first update.
+After this migration, earlier v2 firmware opens only recovery mode; reinstalling
+`0x0BA8` or later resumes the existing store without resetting the key.
 
 ## Slots
 
@@ -583,3 +559,43 @@ whole-device offboard.
   on other boards, occasionally longer since the prime search is random) →
   that's the prime search on this hardware, not a hang; the device keeps the
   CCID connection alive with keepalives.
+
+## Firmware and storage notes
+
+### Card selection and recovery
+
+SELECT preserves damaged empty PIN, PUK, retry and private-key records rather
+than provisioning factory credentials over them. The first SELECT loads each existing management and
+attestation key once. It can repair the initial self-signed P-384 certificate
+until an administrator provisions either half of the [F9 identity](#attestation).
+A failed management-key read refuses that SELECT and can be retried; a
+malformed management-key seal keeps certificate access and recovery available.
+
+### PIN updates
+
+Build `0x0B83` reduces repeated directory HMAC setup in the storage checks behind PIN
+updates. Each attempt still becomes durable before comparison; successful
+verification restores the counter before granting authorization.
+
+Build `0x0BB0` combines counter header and value programming to shorten PIN
+updates. Retry ordering and the existing `0x0BA8` storage format are unchanged.
+
+### Key generation and P-384 operations
+
+Build `0x0BF3` starts each RSA prime search from fresh entropy and rejects prime
+pairs below the FIPS 186-5 distance bound. Existing keys remain readable. Check
+and [replace vulnerable RSA keys](rsa-key-check.md) made by older firmware;
+an update cannot repair them.
+
+Build `0x0BE1` lets the background RSA prime search observe cancellation inside
+its Lucas test after a key is complete. Prime acceptance, key formats and
+authorization are unchanged; the abandoned candidate is wiped before core1 idles.
+
+Build `0x0AC8` accelerates P-384 public-key derivation with four signed fixed-base
+comb groups and specialized complete doubling.
+Build `0x0ACA` also uses compact SHA-2 rounds for deterministic ECDSA nonces,
+reducing P-384 signing latency without changing signatures or key validation.
+Build `0x0ACB` accelerates P-384 ECDH with constant-time Jacobian multiplication,
+retaining peer-point validation and the same shared secret.
+Build `0x0ACC` also accelerates P-384 field arithmetic on 32-bit boards, including
+signing and the public-key derivation performed during attestation validation.
