@@ -20,6 +20,10 @@ build_book() {
   mdbook build
   # Preserve the standalone image URL alongside the embedded diagram.
   python3 scripts/checks/crate_graph.py > book/images/crate-graph.svg
+  # The versioned site adds previews once, after assembling all releases.
+  if [[ -z "${MDBOOK_OUTPUT__HTML__SITE_URL:-}" ]]; then
+    python3 scripts/pages/social.py book
+  fi
 }
 
 cmd="${1:-build}"

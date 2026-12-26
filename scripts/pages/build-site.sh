@@ -124,4 +124,6 @@ cp "$SWITCHER" "$OUT/version-switcher.js"
   printf '  ]\n}\n'
 } >"$OUT/versions.json"
 
+python3 scripts/pages/social.py "$OUT"
+
 echo "done -> $OUT  (${#manifest[@]} versions)"
