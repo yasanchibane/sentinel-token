@@ -422,15 +422,21 @@ token, the firmware appends ` OTP+FIDO+CCID` before enumerating — a token-less
 Windows (`_pid_from_name` → `PID.of` → `KeyError('YK4_')`, which aborts the whole
 PC/SC scan). Source: `normalize_usb_product` in `crates/rsk-phy/src/lib.rs`.
 
-Each string is resolved in precedence order: an **explicit phy tag** (`0x0F` /
-`0x09`) wins; otherwise the **effective VID** picks a default — a Yubico VID
-(`0x1050`) yields `Yubico` / `YubiKey RSK OTP+FIDO+CCID` plus the Yubico OpenPGP AID
-vendor, so setting only the Yubico VID/PID makes the whole identity "just work" for
-`ykman` / Yubico Authenticator; otherwise the **build const**. The OpenPGP AID
-vendor id stays keyed on the effective VID (a registered number, not a free
-string). ⚠️ so a phy-repointed default key can present a full Yubico identity at
-runtime; the USB/smartcard identity is cosmetic and host-configurable, never a
-security or anti-counterfeiting control (see docs/threat-model.md).
+#### USB reader name
+
+The effective VID selects the default manufacturer and product. For `0x1050`
+they are `Yubico` and `YubiKey RSK OTP+FIDO+CCID`. Other VIDs use the build
+defaults. Tags `0x0F` and `0x09` override each string independently.
+
+One pair of overrides can also come from switching presets in PicoForge 0.9.0.
+Since bcdDevice `0x0C0E`, for `1050:0116` and `1050:0407` only, a stored product
+of `RS-Key Security Key` with manufacturer `RS-Key` or absent selects both
+Yubico defaults at enumeration. This avoids a second probe by KeePassXC on
+hosts that use the USB strings for PC/SC. The stored record stays intact.
+
+The effective VID also selects the OpenPGP AID vendor ID. A host can
+configure the USB and smartcard identity, so neither proves a key's origin.
+See the [threat model](threat-model.md).
 
 For PC/SC discovery, `rsk` looks for `RS-Key`, `RSK` or the appended USB
 serial `(rs-key-0001)` in reader names. Linux pcscd may use the driver's

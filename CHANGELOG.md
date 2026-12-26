@@ -40,6 +40,9 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ### Firmware
 
+- Avoid an extra touch during KeePassXC discovery when switching to the
+  YubiKey NEO or 5 USB identity left the stock RS-Key name in the profile.
+  Unlocking still requires a touch on protected slots (#175, bcdDevice 0x0C0E).
 - Choose **Dark** or **Light** on the key under **Settings → Display → Theme**.
   The panel defaults to dark and remembers the selection across boots.
   Blend icons and circular controls against the active background

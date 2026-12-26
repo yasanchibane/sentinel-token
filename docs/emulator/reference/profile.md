@@ -81,6 +81,9 @@ and `pid = 0xf1d2` on separate lines.
 
 Manufacturer, product and serial must be nonempty and contain no control
 characters. Each must fit both 31 UTF-8 bytes and 30 UTF-16 code units.
+With `1050:0116` or `1050:0407`, the stock RS-Key strings can select the
+[YubiKey reader name](../../protocol.md#usb-reader-name). Native follows
+the current firmware rule. In Picoem the selected firmware decides.
 The presence timeout limits the device's wait for a person. It is
 independent of the SDK timeout and the automatic response delay.
 

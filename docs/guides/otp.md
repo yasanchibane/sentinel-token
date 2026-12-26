@@ -263,6 +263,14 @@ stops the presses.
   the OTP interface as interface 0 unconditionally. Update the firmware. If the
   key isn't listed at all, check the VID and udev requirements
   [above](#challenge-response-from-software).
+- **KeePassXC asks for a touch while looking for the key, then again at
+  unlock.** With CCID enabled, KeePassXC 2.8.0 can probe the same slot over
+  both USB HID and PC/SC if the reader name lacks `YubiKey`. If you selected
+  the NEO or 5 USB identity in PicoForge and kept the stock RS-Key name,
+  update to bcdDevice `0x0C0E` or later and reconnect. The firmware now
+  supplies the matching reader name. You can keep CCID and `--touch`
+  enabled. If you chose a custom name, check the name your PC/SC driver
+  reports. See [USB strings](../protocol.md#usb-reader-name).
 - **A `--touch` slot works from `ykman` but not from KeePassXC, and afterwards
   even `ykinfo` fails for half a minute** → firmware older than bcdDevice
   `0x085B` stayed in the touch wait once a host had probed the slot and moved on,

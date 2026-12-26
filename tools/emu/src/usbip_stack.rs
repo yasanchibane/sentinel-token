@@ -30,6 +30,7 @@ use embassy_usb::class::hid::{
 };
 use embassy_usb::{Builder, Config as UsbConfig};
 
+use rsk_phy::{YUBICO_VID, YUBIKEY_5_PID};
 use rsk_usb::ccid::{ApduHandler, Ccid};
 use rsk_usb::ctaphid::{CtapHid, FIDO_REPORT_DESCRIPTOR, HID_RPT_SIZE, MsgHandler};
 
@@ -54,18 +55,6 @@ const MANUFACTURER: &str = "RS-Key";
 const SERIAL: &str = "rs-key-emu";
 const PRODUCT: &str = "RS-Key Security Key (emulator)";
 
-/// The Yubico interop identity, matching the firmware's `VIDPID=Yubikey5` build.
-///
-/// `--yubico` is one identity or none: `ykman` and Yubico Authenticator find a
-/// device by the Yubico VID and read its PID from the PC/SC reader name, so a
-/// build that answers with the Yubico ATR under a pid.codes VID is a card those
-/// tools cannot see at all. The firmware ties the ATR, the OpenPGP AID vendor and
-/// the descriptor strings to one effective VID for exactly this reason.
-const YUBICO_VID: u16 = 0x1050;
-const YUBICO_PID: u16 = 0x0407;
-const YUBICO_MANUFACTURER: &str = "Yubico";
-const YUBICO_PRODUCT: &str = "YubiKey RSK OTP+FIDO+CCID";
-
 use crate::usb_profile::Usb;
 static PROFILE: std::sync::OnceLock<Usb> = std::sync::OnceLock::new();
 fn usb() -> &'static Usb {
@@ -89,18 +78,20 @@ fn interfaces() -> Vec<[u8; 3]> {
         .collect()
 }
 
-fn identity(yubico: bool) -> (u16, u16, &'static str, &'static str) {
-    let (vid, pid, maker, product) = if yubico {
-        (YUBICO_VID, YUBICO_PID, YUBICO_MANUFACTURER, YUBICO_PRODUCT)
+fn identity(yubico: bool, profile: &Usb) -> (u16, u16, &str, &str) {
+    let (vid, pid) = if yubico {
+        (YUBICO_VID, YUBIKEY_5_PID)
     } else {
-        (VID, PID, MANUFACTURER, PRODUCT)
+        (VID, PID)
     };
-    (
-        usb().vid.unwrap_or(vid),
-        usb().pid.unwrap_or(pid),
-        usb().manufacturer.as_deref().unwrap_or(maker),
-        usb().product.as_deref().unwrap_or(product),
-    )
+    let ids = (profile.vid.unwrap_or(vid), profile.pid.unwrap_or(pid));
+    let (maker, product) = rsk_phy::usb_strings(
+        ids,
+        (MANUFACTURER, PRODUCT),
+        profile.manufacturer.as_deref(),
+        profile.product.as_deref(),
+    );
+    (ids.0, ids.1, maker, product)
 }
 
 /// Descriptor scratch, sized as the firmware sizes it.
@@ -117,9 +108,7 @@ const CONTROL_BUF_LEN: usize = 64;
 /// ceiling and the same compile-time check the firmware has, rather than
 /// discovering it from a host that stopped enumerating.
 const _: () = assert!(PRODUCT.len() <= rsk_phy::USB_STR_MAX);
-const _: () = assert!(YUBICO_PRODUCT.len() <= rsk_phy::USB_STR_MAX);
 const _: () = assert!(MANUFACTURER.len() <= rsk_phy::USB_STR_MAX);
-const _: () = assert!(YUBICO_MANUFACTURER.len() <= rsk_phy::USB_STR_MAX);
 const _: () = assert!(SERIAL.len() <= rsk_phy::USB_STR_MAX);
 
 /// The keyboard interface's report size (the boot-keyboard 8-byte report).
@@ -280,7 +269,7 @@ impl ApduHandler for CardJobs {
 /// [`declare`] builds. The kernel reads these *before* it issues a single
 /// GET_DESCRIPTOR, to size its own model of the device.
 pub fn device_info(yubico: bool) -> UsbDeviceInfo {
-    let (vid, pid, _, _) = identity(yubico);
+    let (vid, pid, _, _) = identity(yubico, usb());
     UsbDeviceInfo {
         path: crate::usbip::device_path(),
         busid: crate::usbip::BUSID,
@@ -378,7 +367,7 @@ fn declare<'d>(
 }
 
 fn usb_config(yubico: bool) -> UsbConfig<'static> {
-    let (vid, pid, manufacturer, product) = identity(yubico);
+    let (vid, pid, manufacturer, product) = identity(yubico, usb());
     let mut config = UsbConfig::new(vid, pid);
     config.manufacturer = Some(manufacturer);
     config.product = Some(product);

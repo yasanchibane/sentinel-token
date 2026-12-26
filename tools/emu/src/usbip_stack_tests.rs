@@ -139,8 +139,23 @@ fn the_device_info_counts_the_interfaces_it_has() {
     // the VID, and read the PID out of the PC/SC reader name.
     let yk = device_info(true);
     assert_eq!(yk.id_vendor, YUBICO_VID);
-    assert_eq!(yk.id_product, YUBICO_PID);
+    assert_eq!(yk.id_product, 0x0407);
     assert_eq!(d.bcd_device, crate::bcd::BCD_DEVICE);
+}
+
+#[test]
+fn keepassxc_can_recognize_the_pcsc_reader_for_an_imported_neo_profile() {
+    let profile = Usb {
+        vid: Some(0x1050),
+        pid: Some(0x0116),
+        manufacturer: Some("RS-Key".into()),
+        product: Some("RS-Key Security Key".into()),
+        ..Usb::default()
+    };
+    assert_eq!(
+        identity(true, &profile),
+        (0x1050, 0x0116, "Yubico", "YubiKey RSK OTP+FIDO+CCID")
+    );
 }
 
 #[test]

@@ -492,6 +492,41 @@ pub fn update<S: Storage>(
     save(fs, &phy)
 }
 
+pub const YUBICO_VID: u16 = 0x1050;
+pub const YUBIKEY_5_PID: u16 = 0x0407;
+const YUBIKEY_NEO_PID: u16 = 0x0116;
+const YUBICO_MANUFACTURER: &str = "Yubico";
+const YUBICO_PRODUCT: &str = "YubiKey RSK OTP+FIDO+CCID";
+const _: () = assert!(YUBICO_MANUFACTURER.len() <= USB_STR_MAX);
+const _: () = assert!(YUBICO_PRODUCT.len() <= USB_STR_MAX);
+
+/// Resolve the USB manufacturer and product at enumeration without rewriting EF_PHY.
+pub fn usb_strings<'a>(
+    (vid, pid): (u16, u16),
+    defaults: (&'a str, &'a str),
+    manufacturer: Option<&'a str>,
+    product: Option<&'a str>,
+) -> (&'a str, &'a str) {
+    let defaults = if vid == YUBICO_VID {
+        (YUBICO_MANUFACTURER, YUBICO_PRODUCT)
+    } else {
+        defaults
+    };
+    // PicoForge 0.9.0 echoes the old strings when switching presets. A reader
+    // without "YubiKey" makes KeePassXC probe the touch slot again over PC/SC.
+    if vid == YUBICO_VID
+        && matches!(pid, YUBIKEY_NEO_PID | YUBIKEY_5_PID)
+        && matches!(manufacturer, None | Some("RS-Key"))
+        && product == Some("RS-Key Security Key")
+    {
+        return defaults;
+    }
+    (
+        manufacturer.unwrap_or(defaults.0),
+        product.unwrap_or(defaults.1),
+    )
+}
+
 /// The smartcard interface-token suffix a real YubiKey carries in its USB product
 /// string. `normalize_usb_product` appends it to a YubiKey-masquerade product
 /// that lacks a token.
