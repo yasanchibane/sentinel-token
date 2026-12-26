@@ -94,7 +94,7 @@ owners_tag_reading = "the tagged pair `set_pin`/`change_pin` hold a SECOND `clea
 # killed code twin and no tag. Fixing this one WOULD move the column, 3 -> 4.
 owners_untagged = [
   "crates/rsk-fido/src/clientpin.rs[fn write_pin_verifier] write_pin_verifier — the revoke-before-write order, three callers",
-  "crates/rsk-display/src/gates.rs::local_pin_gate[is_some_and] local_pin_gate's `ends_host_token` — the panel PIN pad as a fourth door (E66); `formal/comutants.toml [comutant.BugLocalPinKeepsToken]` patches it and records `expect = \"killed\"`",
+  "crates/rsk-display/src/gates.rs::verify_local_pin[is_some_and] verify_local_pin's `ends_host_token` — the panel PIN pad as a fourth door (E66); `formal/comutants.toml [comutant.BugLocalPinKeepsToken]` patches it and records `expect = \"killed\"`",
   "crates/rsk-fido/src/state.rs::reset[fn reset…let devk_source] FidoState::reset — the `reset` invalidator the statement names; tagged for SEC-FIDO-006 and not for this one, though `state_kani.rs`'s OP_AUTHENTICATOR_RESET drives it and asserts A1-A4 after it",
   "crates/rsk-fido/src/state.rs::new[pub const fn new() -> Self {] FidoState::new — the `power cycle` invalidator the statement names, driven as OP_POWER_CYCLE and carrying no tag at all",
 ]
@@ -633,7 +633,7 @@ expected = "RED: NoTokenAfterInvalidation"
 verdict = "RED: NoTokenAfterInvalidation, 5886 states, 1619 distinct, depth 7, 1 s"
 fell = "the second conjunct, at a state reached by LocalPinWrong — the panel's own wrong-PIN arm"
 direction = "modelled"
-reading = "the fourth door, and the only one of the seven whose production owner is in another crate: crates/rsk-display/src/gates.rs::local_pin_gate[is_some_and] decides `ends_host_token` and its code twin patches it to `false`. The state count is one below BugWrongPinKeepsToken's on the same depth, which is what says the panel arm and the wire arm are two paths and not one — a single shared owner would have produced identical spaces."
+reading = "the fourth door, and the only one of the seven whose production owner is in another crate: crates/rsk-display/src/gates.rs::verify_local_pin[is_some_and] decides `ends_host_token` and its code twin patches it to `false`. The state count is one below BugWrongPinKeepsToken's on the same depth, which is what says the panel arm and the wire arm are two paths and not one — a single shared owner would have produced identical spaces."
 
 [[mutation]]
 level = "B"

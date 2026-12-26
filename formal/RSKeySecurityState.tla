@@ -81,10 +81,10 @@ CONSTANTS
     BugStateResetAfterWipe,       \* reset.rs::wipe[// load_keydev…ctx.state.reset();] ctx.state.reset() ordering
     BugPanelCancelable,           \* the panel's half of request_cancel's scope test
     BugUnscopedOtpCancel,         \* crates/rsk-device/src/presence.rs::cancel_otp_wait[== SCOPE_OTP…cancel_requested.store(true]
-    BugLocalPinKeepsToken,        \* crates/rsk-display/src/gates.rs::local_pin_gate[is_some_and]
+    BugLocalPinKeepsToken,        \* crates/rsk-display/src/gates.rs::verify_local_pin[is_some_and]
     BugSetPinOverExisting,        \* clientpin.rs::set_pin[EF_PIN…}] setPIN over a live PIN
     BugHostPreemptsLocalWait,     \* the button's owner, taken by a host command
-    BugLocalPinIgnoresBudget,     \* crates/rsk-display/src/gates.rs::local_pin_gate[device_pin_retries_left…pin_retries_left(&mut fs), };]
+    BugLocalPinIgnoresBudget,     \* crates/rsk-display/src/gates.rs::verify_local_pin[device_pin_retries_left…pin_retries_left(&mut fs), };]
     BugPpuatIsAGate,              \* eab4b5c: EF_PAUTHTOKEN in the deferred phase
     BugPinWriteBeforeRevoke,      \* clientpin.rs::set_pin[// No PIN…let res], clientpin.rs::change_pin[// step 15 calls…let res] -- the order
     \* The two halves of the token-less carve-out, one switch each, so a RED
@@ -734,7 +734,7 @@ MintPpuat ==
 
 (***************************************************************************)
 (* THE PANEL'S PIN PAD IS A FOURTH DOOR ONTO EF_PIN.                       *)
-(* crates/rsk-display/src/gates.rs[fn local_pin_gate…}] (`local_pin_gate`).             *)
+(* crates/rsk-display/src/gates.rs[fn verify_local_pin…}] (`verify_local_pin`).             *)
 (***************************************************************************)
 
 \* It spends the SAME persistent retry counter the wire path spends -- a correct
@@ -761,7 +761,7 @@ LocalPinEnabled == Idle /\ LocalPinGuard
 \* performed locally, and over USB that check ends the host's outstanding
 \* pinUvAuthToken (clientpin.rs::spend_and_verify_pin_hash[reset_pin_uv_auth_token]) -- so it must here too, or the panel is a
 \* door the revocation rule does not cover. `ends_host_token`
-\* (crates/rsk-display/src/gates.rs::local_pin_gate[Secret…is_some_and]) is the Rust's own test and it is
+\* (crates/rsk-display/src/gates.rs::verify_local_pin[Secret…is_some_and]) is the Rust's own test and it is
 \* deliberately narrow in two ways the model reproduces: the FIDO scope only (a
 \* device-PIN failure has no clientPIN token to invalidate, because that branch
 \* runs only where EF_PIN is absent, and EF_DEVICE_PIN is not modelled), and only

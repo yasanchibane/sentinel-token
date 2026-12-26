@@ -615,7 +615,6 @@ crates/rsk-ui/src/lib.rs: replace - with /
 [equal-ui-boundary] At equality the share adjustment and coverage clamp assign the same value. Glyph source sizes are unique in every current table, so the widened tie-breaker cannot select a different bitmap of the same size.
 crates/rsk-ui/src/lib.rs: replace > with >= in step_share_params
 crates/rsk-ui/src/lib.rs: replace > with >= in step_share_params
-crates/rsk-ui/src/aa.rs: replace > with >= in min_coverage
 crates/rsk-ui/src/glyph.rs: replace > with >= in pick
 crates/rsk-ui/src/glyph.rs: replace > with >= in pick_index
 

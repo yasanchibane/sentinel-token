@@ -11,6 +11,12 @@ use embedded_graphics::{Pixel, geometry::OriginDimensions};
 #[path = "render_passkey_updates_tests.rs"]
 mod passkey_updates;
 
+#[path = "render_key_admin_tests.rs"]
+mod key_admin;
+
+#[path = "render_theme_tests.rs"]
+mod themed;
+
 fn has_color(d: &Rec, r: Rect, c: Rgb565) -> bool {
     (r.y..r.y + r.h).any(|y| (r.x..r.x + r.w).any(|x| d.at(x, y) == c))
 }

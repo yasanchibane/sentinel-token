@@ -16,6 +16,53 @@ fn reference_frames_restore_the_callers_palette() {
 }
 
 #[test]
+fn light_mode_lightens_surfaces_and_darkens_ink_in_every_channel() {
+    use embedded_graphics::prelude::RgbColor;
+    let assert_lighter = |light: Rgb565, dark: Rgb565| {
+        assert!(
+            light.r() > dark.r() && light.g() > dark.g() && light.b() > dark.b(),
+            "expected {light:?} to be lighter than {dark:?}"
+        );
+    };
+    for role in [
+        BG,
+        SURFACE,
+        KEY_BG,
+        CHIP,
+        BORDER_CARD,
+        DIVIDER,
+        TINT_BLUE,
+        BADGE_BLUE,
+        BORDER_FIELD,
+        ON_ACTION,
+        DANGER_BG,
+        DANGER_BORDER,
+        WARN_BG,
+        WARN_BORDER,
+        SUCCESS_BG,
+    ] {
+        assert_lighter(Theme::Light.color(role), Theme::Dark.color(role));
+    }
+    for role in [
+        TEXT,
+        TEXT_2,
+        MUTED,
+        GREY,
+        FAINT,
+        CAPTION,
+        ACCENT,
+        ACCENT_TEXT,
+        HOLD_ON_BLUE,
+        DANGER,
+        HOLD_ON_RED,
+        WARN,
+        SUCCESS,
+    ] {
+        assert_lighter(Theme::Dark.color(role), Theme::Light.color(role));
+    }
+}
+
+#[test]
 fn palette_quantization_keeps_the_native_panel_high_bits() {
     let convert = std::hint::black_box(rgb as fn(u8, u8, u8) -> Rgb565);
     for ((red, green, blue), expected) in [

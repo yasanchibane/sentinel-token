@@ -162,11 +162,11 @@ reachable when a second guard independently prevents the defect.
 | `BugStateResetAfterWipe` | `reset.rs::wipe[// load_keydev…ctx.state.reset();]` — `ctx.state.reset()` moved back behind the flash work, which is the regression E76's own review caught | `ResetNeverWeakensSurvivingState` |
 | `BugPanelCancelable` | the panel half of `request_cancel`'s scope test (`crates/rsk-device/src/presence.rs[fn request_cancel…}]`) — E45's ruling | `NoCrossTransportTouchConsumption` |
 | `BugHostPreemptsLocalWait` | the button's owner, at **all four** `*Start` sites — the name is the case it was found on, a host command opening a wait over a live on-panel ceremony | `NoAuthorizationBypass` |
-| `BugLocalPinIgnoresBudget` | the pad honouring the exhausted `EF_PIN` counter (`crates/rsk-display/src/gates.rs::local_pin_gate[device_pin_retries_left…pin_retries_left(&mut fs), };]`) | `NoAuthorizationBypass` |
+| `BugLocalPinIgnoresBudget` | the pad honouring the exhausted `EF_PIN` counter (`crates/rsk-display/src/gates.rs::verify_local_pin[device_pin_retries_left…pin_retries_left(&mut fs), };]`) | `NoAuthorizationBypass` |
 | `BugPpuatIsAGate` | `eab4b5c` — `EF_PAUTHTOKEN` back in the deferred phase, where a torn wipe strands a grant with no PIN | `NoAccessibleSecretWithoutGate` |
 | `BugPinWriteBeforeRevoke` | `clientpin.rs::set_pin[// No PIN…let res]` / `crates/rsk-fido/src/clientpin.rs::change_pin[// power cut…let res]` — the new verifier landing before the persistent grant is revoked, at both PIN flows | `NoTokenAfterInvalidation` |
 | `BugUnscopedOtpCancel` | `cancel_otp_wait`'s own scope test (`crates/rsk-device/src/presence.rs::cancel_otp_wait[// command reads…}]`) — the second writer of the same cancel flag | `NoCrossTransportTouchConsumption` |
-| `BugLocalPinKeepsToken` | `ends_host_token` (`crates/rsk-display/src/gates.rs::local_pin_gate[Secret…is_some_and]`) — E66, the panel's PIN pad as a fourth door | `NoTokenAfterInvalidation` |
+| `BugLocalPinKeepsToken` | `ends_host_token` (`crates/rsk-display/src/gates.rs::verify_local_pin[Secret…is_some_and]`) — E66, the panel's PIN pad as a fourth door | `NoTokenAfterInvalidation` |
 | `BugSetPinOverExisting` | `clientpin.rs::set_pin[EF_PIN…}]` — setPIN refusing to overwrite a live PIN | `NoAuthorizationBypass` |
 | `BugAssertWedgesOnTimeout` | only a confirm completes a getAssertion | `EveryOpQuiesces` |
 | `BugWaitScopeNotCleared` | `worker.rs::handle_transport[SCOPE_NONE]` `set_wait_scope(SCOPE_NONE)` | `EveryWaitReleases` |
@@ -296,7 +296,7 @@ workspace each claim covers.
 
 - `crates/rsk-device/src/presence.rs[// No host request…const SCOPE_NONE]`
 - `firmware/src/worker.rs::handle_otp_hid[// Scope any touch…SCOPE_OTP]`
-- `crates/rsk-display/src/gates.rs[fn local_pin_gate…}]`
+- `crates/rsk-display/src/gates.rs[fn verify_local_pin…}]`
 - `crates/rsk-fido/src/clientpin.rs[fn spend_and_verify_local_pin…}]`
 - `crates/rsk-fido/src/clientpin.rs::spend_and_verify_local_pin[// hard block…// opens no faster]`
 - `reset.rs::reset[shows_confirm]`
