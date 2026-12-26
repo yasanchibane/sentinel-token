@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/ci/gate-lib.sh
 
-# Supply chain. Both checks read docs/supply-chain.md and release inputs.
+# Supply chain. Both checks read docs/build-evidence.md and release inputs.
 run "toolchain TCB registry"   python scripts/checks/toolchain_gate.py
 run "release manifest"        python scripts/checks/release_gate.py
 

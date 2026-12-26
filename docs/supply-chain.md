@@ -3,52 +3,37 @@
 
 # Supply chain
 
-To check a download, start with [the verification steps](#verifying-a-download).
-For a single desktop package, use the [release guide](releases.md#verify-a-download).
-The [toolchain inventory](#the-toolchain-that-builds-it) and
-[release procedure](#the-release-procedure-command-by-command) document how
-CI builds the files and which tools it trusts.
-
-Release signing is keyless. Sigstore/Fulcio uses the workflow's GitHub OIDC
-identity and records the signature in the public Rekor log. Your private
-*secure-boot* key serves a separate purpose. It seals an image for
-the RP2350 boot ROM. See [production.md](production.md).
-
-## What every release carries
-
-| Layer | Artifact | What it proves |
-|---|---|---|
-| Reproducible build | the 16 `.uf2` flavors | the binary is a pure function of the source at the tag. Anyone can rebuild it — which says the BUILD is deterministic, not that the machine code preserves what the source proves |
-| Repro **gate** | (CI, blocking) | the release job *fails* if any flavor doesn't rebuild bit-identical, so a non-reproducible image is never published |
-| Checksums + signature | `SHA256SUMS` + `SHA256SUMS.sigstore.json` | the hashes were signed by this repo's release workflow (keyless cosign). Up to v0.4.10 the same file is named `SHA256SUMS.cosign.bundle` |
-| Build provenance | a GitHub **attestation**, plus `rs-key-<tag>.intoto.jsonl` on the release | which reusable workflow attested the firmware, packages, SBOMs and checksum manifest at the tagged commit. The runner in this attestation is the signing runner |
-| SBOM | `rs-key-<tag>-sbom.cdx.json` | the Secure firmware dependency tree, alongside separate Non-secure and platform inventories |
-| Dependency audit | `supply-chain/` (in-repo) | every dependency is covered by an imported audit or a recorded exemption (cargo-vet) |
+Each [release](releases.md#what-a-release-contains) includes 16 firmware
+images, desktop packages, CycloneDX dependency lists (SBOMs), a signed
+checksum manifest and a copy of the build provenance.
 
 ## Verifying a download
 
-Replace `<tag>` with the release tag in the filenames. Use the same tag
-for the source, checksum signature and provenance checks.
+Download `SHA256SUMS` and `SHA256SUMS.sigstore.json` alongside your file.
+Keep the original filenames. Replace `<tag>` throughout with the release
+tag you expect, including the leading `v`.
 
-### 1. Reproducible build
-
-Rebuild the firmware from the tagged source and compare the digest with
-the release manifest. This checks the published bytes independently of
-the publisher. Use Linux to reproduce the CI build.
+**Check a firmware download.** With `rsk`, cosign and the GitHub CLI installed,
+run the following check. It needs no board and writes nothing to one.
 
 ```sh
-git checkout <tag>
-nix build .#firmware            # or .#firmware-pqc, .#firmware-fips, …
-sha256sum result/firmware.uf2   # compare against SHA256SUMS
+rsk flash --dry-run rs-key-<tag>-default.uf2
 ```
 
-The release job rebuilds all sixteen flavors with
-`nix build --rebuild` and fails on any bit-level difference before publishing.
+`rsk` reads the tag from `rs-key-<tag>-sbom.cdx.json` in the signed
+manifest and runs the checks below. If `gh` is missing, it warns and
+skips provenance. An outdated `gh` without `--source-ref`, a missing
+signature, an ambiguous tag or a failed check stops verification.
+Reserve `--local-build` for your own builds. It skips all release checks.
 
-### 2. Checksum signature (keyless cosign)
+**Check a desktop package.** Follow [Check one desktop package](releases.md#check-one-desktop-package)
+to verify the file against the expected commit using the release copy of
+the provenance, `rs-key-<tag>.intoto.jsonl`.
 
-Verify the `SHA256SUMS` manifest first, then check every downloaded file.
-For releases through v0.4.10, use the older bundle name in the table above.
+**Manual verification.** Run each step in the download directory. Stop if
+any check fails.
+
+### 1. Checksum signature (keyless cosign)
 
 ```sh
 cosign verify-blob \
@@ -58,24 +43,29 @@ cosign verify-blob \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-github-workflow-repository TheMaxMur/RS-Key \
   SHA256SUMS
-sha256sum -c SHA256SUMS          # then check the artifacts against it
 ```
 
-**Workflow.** Cosign runs in the reusable builder `release-build.yml`.
-The caller is `release.yml`. Sigstore puts the builder's identity
-(`job_workflow_ref`) and starting ref in the certificate. The regular
-expression accepts only `v*` tags.
+Cosign checks the signature and its entry in the public Rekor log.
+Other repositories can call the same workflow, so check the calling
+repository and tag as well as the signer. Through v0.4.11, a manual run
+could build a different tag from the one that started it. Through v0.4.10
+the bundle was called `SHA256SUMS.cosign.bundle`. Use that filename with
+`--bundle` for those releases.
 
-**Repository.** Other repositories can call the same builder and get the
-same workflow identity. `--certificate-github-workflow-repository` checks
-the repository that started the run.
+### 2. File checksums
 
-**Tag.** The `resolve tag` step now requires the starting ref to match
-the release tag. A manual run uses the workflow at its starting ref.
-Through v0.4.11 that workflow could build a different tag and sign it under
-the old name. The regular expression alone accepts either tag.
-`--certificate-github-workflow-ref refs/tags/<tag>` pins the tag in the
-filenames. Step 3 applies the same restriction with `--source-ref`.
+For a single file, run `sha256sum` and compare the entire digest with the
+entry for that exact filename in the verified manifest.
+
+```sh
+sha256sum rs-key-<tag>-default.uf2
+```
+
+If you downloaded every file listed in the manifest, check them together.
+
+```sh
+sha256sum -c SHA256SUMS
+```
 
 ### 3. Build provenance (GitHub attestation)
 
@@ -86,517 +76,36 @@ gh attestation verify rs-key-<tag>-default.uf2 \
   --source-ref refs/tags/<tag>
 ```
 
-The GitHub attestation and its release copy bind the download to
-`release-build.yml` at the selected tag. The read-only firmware job builds
-each UF2 twice. The read-only `release-packages.yml` workflow builds the
-desktop executables twice and checks the installers against them. DMG and
-MSI metadata can differ between builds. Compare the installed executable
-for these formats.
+Substitute each filename you want to check. The attestation identifies
+the signing workflow and source tag. The signing runner cannot establish
+how each platform compiled and packaged its executables.
 
-The signing job accepts only the files in the checked inventory. The
-publishing job rechecks the digest, signature and provenance before
-creating the release. The common attestation identifies the signing
-workflow. It does not independently establish SLSA Build L3 for each
-platform’s compiler and packaging steps. See [download verification](releases.md#verify-a-download)
-for checking one file against an expected commit.
+## Reproducing the build
 
-### Steps 2 and 3 before flashing: `rsk flash`
-
-Place the release image beside `SHA256SUMS` and `SHA256SUMS.sigstore.json`.
-Use `--dry-run` to check the files without writing to the board. On a
-secure-boot board, use that check first, then seal the image with your own
-key (`nix run .#flash`, [production.md](production.md)).
+On Linux, build the same flavor from the tagged checkout with its locked
+inputs. Compare the digest with the matching entry in `SHA256SUMS`.
 
 ```sh
-rsk flash rs-key-<tag>-default.uf2    # the board in BOOTSEL
+git checkout <tag>
+nix build .#firmware
+sha256sum result/firmware.uf2
 ```
 
-`rsk flash` performs the following checks before it writes anything.
-
-1. Read the tag from the SBOM name, `rs-key-<tag>-sbom.cdx.json`, in
-   `SHA256SUMS`. The signature covers that name, so changing it breaks
-   signature verification.
-2. Run `cosign verify-blob` with the same identity, tag, issuer and repository
-   as step 2 above. This checks the certificate and the bundle's Rekor entry.
-3. Match the image's SHA-256 digest to its filename in `SHA256SUMS`.
-4. If the GitHub CLI is available, run `gh attestation verify` with the
-   same `--signer-workflow` and `--source-ref` as step 3 above.
-
-Only then does the tool run `picotool load -v` and `picotool reboot`.
-You still need to run the reproducible build yourself.
-
-| Condition | Result |
-|---|---|
-| Missing file, missing cosign, ambiguous or absent release tag, or failed check | Stop before writing. |
-| No `gh` installed | Report the skipped provenance check. The signature check still pins the tag. |
-| `gh` lacks `--source-ref` | Stop and ask for an upgrade. |
-| Self-built image without a release signature | Only `--local-build` allows flashing. It warns and skips all checks. |
-
-## Dependency review — cargo-vet
-
-`cargo-deny` blocks disallowed licenses and known advisories. `cargo-vet`
-checks that each dependency has an audit or an explicit exemption.
-
-The audit set lives in [`supply-chain/`](https://github.com/TheMaxMur/RS-Key/tree/main/supply-chain):
-imported audits from Mozilla, Google, ISRG and Zcash, plus our own
-`exemptions` for everything they don't cover. The gate runs in `check.sh`:
-
-```sh
-nix develop -c cargo vet --locked
-```
-
-**Coverage.** Imported audits leave gaps for embassy, the RP2350 HAL,
-`defmt` and many RustCrypto crates. These **exemptions** record dependencies
-that have yet to receive a line-by-line review. A new dependency fails
-`cargo vet` until someone reviews it, imports an audit or records an
-exemption. Use these commands to inspect and reduce the exemption list.
-
-```sh
-nix develop -c cargo vet              # what's audited vs exempted
-nix develop -c cargo vet suggest      # diffs to review next
-```
-
-The host `tools/tui` workspace is separate and not yet under cargo-vet. It is
-covered by Dependabot and `cargo-deny`.
-
-## Transparency-log monitoring
-
-Rekor makes misuse detectable. Every hour,
-[`rekor-monitor.yml`](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/rekor-monitor.yml)
-runs [`sigstore/rekor-monitor`](https://github.com/sigstore/rekor-monitor)
-and opens a GitHub issue for entries with an RS-Key GitHub Actions identity.
-It matches any `…/RS-Key/.github/workflows/*` subject under the GitHub OIDC
-issuer. Expect one or two issues for the normal `release-build.yml` entries
-on each release.
-
-**Investigating an unfamiliar entry.** Any repository can call the public
-`release-build.yml` workflow. The subject alone cannot identify the caller.
-Run `openssl x509 -noout -text` on the entry's certificate. Check the
-repository under 1.3.6.1.4.1.57264.1.5 (also a URL under .1.12) and the
-ref under .1.6. The verification commands pin both values.
-
-- `TheMaxMur/RS-Key` at a release tag that was pushed: a release, expected.
-- `TheMaxMur/RS-Key` at any other ref: the alarm. A run of ours signed that
-  nobody meant to, or an OIDC token, repository access or runner leaked.
-- Any other repository: someone else called the builder. The pins keep it from
-  verifying as any of our releases, so there is nothing to rotate.
-
-## What's deliberately *not* here
-
-- **Full dependency review.** The `cargo-vet` inventory includes exemptions.
-- **Image encryption and boot signatures.** Releases ship unencrypted
-  `.uf2` files without a secure-boot seal. The release signature identifies
-  the build. Seal the image with your own key before using secure boot
-  ([production.md](production.md)).
-
-See also: [releases.md](releases.md) for the release index, and
-[COMPLIANCE.md](https://github.com/TheMaxMur/RS-Key/blob/main/COMPLIANCE.md) for
-the licensing posture.
-
-## The toolchain that builds it
-
-Reproducing the build requires the same source and toolchain. This inventory
-lists the tools that produce the shipped bytes or support published
-verification results, and the files that pin them. Each `check-assurance.sh`
-run checks the inventory from
-[`assurance/toolchain.toml`](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/toolchain.toml)
-against `flake.lock`, `Cargo.lock`, `.github/workflows/` and
-`assurance/platform.toml`.
-
-<!-- toolchain-tcb:start -->
-<!-- Generated by scripts/checks/toolchain_gate.py --write; do not edit. -->
-
-Generated by `scripts/checks/toolchain_gate.py` from `assurance/toolchain.toml` and the files that pin it. Each `pin` below was re-read out of its provenance on the run that wrote this table; a row whose file no longer says the same thing fails `check-assurance.sh`.
-
-| Tool | Role | Pinned by | Pin |
-|---|---|---|---|
-| `arm-none-eabi-as` | assembler | `flake.lock:nixpkgs` | `31ecbaca1bdefa45dffc409f0250bd8039ea0010` |
-| `arm-none-eabi-gcc` | compiler | `flake.lock:nixpkgs` | `31ecbaca1bdefa45dffc409f0250bd8039ea0010` |
-| `arm-none-eabi-nm` | packager | `flake.lock:nixpkgs` | `31ecbaca1bdefa45dffc409f0250bd8039ea0010` |
-| `cargo` | packager | `flake.lock:fenix` | `cf57f8966c3c129e31caaf29790caf8a6a93e0a6` |
-| `cargo-kani` | prover | `workflow:.github/workflows/ci.yml:KANI_VERSION` | `0.67.0` |
-| `cbmc` | checker | **nothing** | open obligation `PLAT-TOOL-003` |
-| `cortex-m` | assembler | `Cargo.lock:cortex-m` | `8ec610d8f49840a5b376c69663b6369e71f4b34484b9b2eb29fb918d92516cb9` |
-| `flip-link` | linker | `flake.lock:nixpkgs` | `31ecbaca1bdefa45dffc409f0250bd8039ea0010` |
-| `jre8` | runtime | `flake.lock:nixpkgs` | `31ecbaca1bdefa45dffc409f0250bd8039ea0010` |
-| `picotool` | packager | `flake.lock:nixpkgs` | `31ecbaca1bdefa45dffc409f0250bd8039ea0010` |
-| `rust-lld` | linker | `flake.lock:fenix` | `cf57f8966c3c129e31caaf29790caf8a6a93e0a6` |
-| `rustc` | compiler | `flake.lock:fenix` | `cf57f8966c3c129e31caaf29790caf8a6a93e0a6` |
-| `tlaplus` | checker | `flake.lock:nixpkgs` | `31ecbaca1bdefa45dffc409f0250bd8039ea0010` |
-
-Root inputs of `flake.lock` deliberately outside this TCB:
-
-- `flake-utils` — eachDefaultSystem plumbing (flake.nix:36). It emits no binary into any build; it decides which systems the outputs are instantiated for.
-- `nixpkgs-sdl2` — SDL2 alone, for the tools/emu --display window (flake.nix:9-15). Nothing from this pin enters a firmware build, a Kani run or a TLC run; it exists because unstable's sdl2-compat emits SDL3 window events the Rust crate aborts on.
-
-**The FFI boundaries.** Every place a name in this tree binds to a symbol Rust does not define, read out of the tree on the run that wrote this table: an item an `extern` block declares (`import`), an item defined here for a foreign caller (`export`), and a foreign translation unit a `build.rs` compiles into the image (`unit`). The set is held both ways — a crossing no `[[boundary]]` row claims fails `check-assurance.sh`, and so does a row for a crossing that is no longer there.
-
-| Boundary | Kind | Derived from | Foreign side produced by |
-|---|---|---|---|
-| `rsk_tz_fault_stop` | export | `firmware/src/trustzone/fault.rs, #[unsafe(no_mangle symbol, unconditional` | `rustc` |
-| `rsk_tz_readable_impl` | export | `firmware/src/trustzone/mod.rs, #[unsafe(no_mangle symbol, unconditional` | `arm-none-eabi-gcc` |
-| `rsk_tz_writable_impl` | export | `firmware/src/trustzone/mod.rs, #[unsafe(no_mangle symbol, unconditional` | `arm-none-eabi-gcc` |
-| `rsk_tz_usb_impl` | export | `firmware/src/trustzone/usb.rs, #[unsafe(no_mangle symbol, unconditional` | `arm-none-eabi-gcc` |
-| `rsk_tz_control_impl` | export | `firmware/src/worker.rs, #[unsafe(no_mangle symbol, unconditional` | `arm-none-eabi-gcc` |
-| `rsk_tz_poll_impl` | export | `firmware/src/worker.rs, #[unsafe(no_mangle symbol, unconditional` | `arm-none-eabi-gcc` |
-| `rsk_tz_submit_impl` | export | `firmware/src/worker.rs, #[unsafe(no_mangle symbol, unconditional` | `arm-none-eabi-gcc` |
-| `SWI_IRQ_1` | export | `firmware/trustzone/nonsecure/src/main.rs, #[unsafe(no_mangle symbol, unconditional` | `rustc` |
-| `SWI_IRQ_4` | export | `firmware/trustzone/nonsecure/src/notify.rs, #[unsafe(no_mangle symbol, unconditional` | `rustc` |
-| `RSK_NS_PROBE_PROGRESS` | export | `firmware/trustzone/nonsecure/src/probe.rs, #[unsafe(no_mangle symbol, unconditional` | `rustc` |
-| `RSK_NS_PROBE_TARGET` | export | `firmware/trustzone/nonsecure/src/probe.rs, #[unsafe(no_mangle symbol, unconditional` | `rustc` |
-| `TIMER1_IRQ_0` | export | `firmware/trustzone/nonsecure/src/time.rs, #[unsafe(no_mangle symbol, unconditional` | `rustc` |
-| `__kvcnt_end` | import | `firmware/src/main.rs, extern "C", unconditional` | `rust-lld` |
-| `__kvcnt_start` | import | `firmware/src/main.rs, extern "C", unconditional` | `rust-lld` |
-| `__kvmain_end` | import | `firmware/src/main.rs, extern "C", unconditional` | `rust-lld` |
-| `__kvmain_start` | import | `firmware/src/main.rs, extern "C", unconditional` | `rust-lld` |
-| `_stack_end` | import | `firmware/src/main.rs, extern "C", unconditional` | `flip-link` |
-| `__rsk_ns_image_len` | import | `firmware/src/trustzone/mod.rs, extern "C", unconditional` | `rust-lld` |
-| `__rsk_scratch_exec_end` | import | `firmware/src/trustzone/mod.rs, extern "C", unconditional` | `rust-lld` |
-| `__rsk_scratch_exec_load` | import | `firmware/src/trustzone/mod.rs, extern "C", unconditional` | `rust-lld` |
-| `__rsk_scratch_exec_start` | import | `firmware/src/trustzone/mod.rs, extern "C", unconditional` | `rust-lld` |
-| `rsk_tz_enter_ns` | import | `firmware/src/trustzone/mod.rs, extern "C", unconditional` | `arm-none-eabi-gcc` |
-| `__rsk_exec_end` | import | `firmware/src/trustzone/mpu.rs, extern "C", unconditional` | `rust-lld` |
-| `__rsk_exec_start` | import | `firmware/src/trustzone/mpu.rs, extern "C", unconditional` | `rust-lld` |
-| `__rsk_scratch_exec_start` | import | `firmware/src/trustzone/mpu.rs, extern "C", unconditional` | `rust-lld` |
-| `rsk_tz_control` | import | `firmware/trustzone/nonsecure/src/main.rs, extern "C", unconditional` | `arm-none-eabi-gcc` |
-| `rsk_tz_poll` | import | `firmware/trustzone/nonsecure/src/main.rs, extern "C", unconditional` | `arm-none-eabi-gcc` |
-| `rsk_tz_submit` | import | `firmware/trustzone/nonsecure/src/main.rs, extern "C", unconditional` | `arm-none-eabi-gcc` |
-| `rsk_tz_usb` | import | `firmware/trustzone/nonsecure/src/usb.rs, extern "C", unconditional` | `arm-none-eabi-gcc` |
-| `__rsk_scratch_exec_end` | import | `tests/tz_hardware/secure.rs, extern "C", unconditional` | `rust-lld` |
-| `__rsk_scratch_exec_load` | import | `tests/tz_hardware/secure.rs, extern "C", unconditional` | `rust-lld` |
-| `__rsk_scratch_exec_start` | import | `tests/tz_hardware/secure.rs, extern "C", unconditional` | `rust-lld` |
-
-**Coverage against the six TCB categories.** Enumerated here, each with a pin held against its source file:
-
-- **assembler** — `arm-none-eabi-as`, `cortex-m`
-- **compiler** — `arm-none-eabi-gcc`, `rustc`
-- **ffi** — the 32 boundary(s) in the table above, each joined to the pinned tool that produces its foreign half
-- **linker** — `flip-link`, `rust-lld`
-
-Not enumerated by this generator at all, and not by any other:
-
-- **bootrom** — burned into the RP2350; no file here records a version or a hash for it (assurance/platform.toml's PLAT-ROM-001 stands in its place)
-- **llvm-passes** — rustc's LLVM version is written in no file of this tree and its pass pipeline in none anywhere; `rustc -vV` would answer for one machine
-
-What the table proves is that each tool it names carries a pin equal to the value in the file that pins it. It does not prove that the tool which actually ran was that version, that a contributor's `PATH` holds it, or that a `/nix/store` path still matches its `narHash`.
-
-And the boundaries are the boundaries **of this tree**. A dependency declares its own, in its own source, where no reader of this checkout can see them: 25 of `Cargo.lock`'s 276 checksummed crates carry `extern "C"` or `#[no_mangle]`, `cortex-m` and `cortex-m-rt` among them. For those, what is recorded here is the pin that fixes the crate, not the symbols it crosses on.
-
-<!-- toolchain-tcb:end -->
-
-## The release procedure, command by command
-
-The table covers the commands in
-[release-build.yml](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/release-build.yml)
-and the firmware build. The separate read-only
-[package workflow](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/release-packages.yml)
-builds Linux, macOS and Windows downloads. The inputs table pins that workflow
-and its packaging tools by digest. Its individual commands and action pins
-are outside the firmware command table.
-
-**Workflow checks.** Commands alone do not specify when a job runs,
-which runner executes it or which permissions it has. The original check
-missed sixteen changes, including `if: false` on a job and `set +e` in the
-reproducibility check.
-
-The check now pins job keys, the runner and token scopes. It rejects
-conditional steps, non-Bash command blocks, callers with their own steps
-and releases outside `v*`. See *What this table does not read* for the
-remaining limits.
-
-<!-- release-manifest:start -->
-<!-- Generated by scripts/checks/release_gate.py --write; do not edit. -->
-
-Generated by `scripts/checks/release_gate.py` from `.github/workflows/release.yml`, `.github/workflows/release-build.yml`, `.github/workflows/release-packages.yml`, `tools/emu/packaging/release.py`, `tools/emu/packaging/package.py`, `tools/emu/packaging/smoke.py`, `tools/emu/bundle/src/main.rs`, `nix/firmware.nix`, `scripts/build.sh`, `scripts/build/host.rs` and `scripts/build/compose.rs`. Every command and every input below was read out of those files on the run that wrote this table; a file that no longer says the same thing fails `check-assurance.sh`.
-
-**This is a recipe, not a record.** It says what a release runs, over which inputs. It is bound to no tag, no commit and no artifact — see the open obligations at the end.
-
-**Two words that are not each other.**
-
-- **`bit-for-bit`** — the same inputs produce the same output bytes. A property of the build, established below.
-- **`source->binary`** — the emitted machine code does what the source says. A property of the compiler, established by nothing here. `PLAT-TOOLCHAIN-001` in [`assurance/platform.toml`](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/platform.toml) owns it and is `pending`; it writes the same gap `source-to-binary` in prose.
-
-A miscompilation reproduces exactly as well as a correct compilation does, so no rebuild can settle the second word. The `subject` column is held against the shape of each step's own command, and the second word is not a value that column can take.
-
-### What a subject means
-
-The closed vocabulary the `Subject` column below is drawn from. Printed here because a gloss nothing reads is a gloss anything can be written into: rewriting one to say what `source->binary` says, under a key this gate was comparing and never opening, was the third way past the rule above.
-
-| Subject | What claiming it means |
-|---|---|
-| `admission` | which commits may become a release at all |
-| `bit-for-bit` | the same inputs produce the same output bytes |
-| `integrity` | the bytes you have are the bytes that were published |
-| `inventory` | what went into the artifact |
-| `none` | produces or publishes an artifact; establishes nothing on its own |
-| `origin` | which workflow, at which commit, on which runner built it |
-
-### The steps a release runs
-
-| # | Step | Subject | What it settles |
-|---|---|---|---|
-| 1 | actions/checkout | `none` | Fetches the tagged tree, deep enough that the tag gate below can read `origin/main` out of it. |
-| 2 | DeterminateSystems/nix-installer-action | `none` | Installs Nix. Nix verifies signed substitutes from its binary caches and provides the build sandbox. |
-| 3 | actions/cache | `none` | The cargo registry cache. Outside the Nix sandbox, so it feeds no shipped byte — `nix build` vendors from `Cargo.lock`. |
-| 4 | resolve tag | `admission` | Protected tag, verified tag object, commit, the run's own ref and an ancestor-of-`main` test. The ref test makes the published identity the release's: a run anywhere but at the tag it releases stops here. The rest is defence in depth: an actor who can push a tag also controls this file at that ref, so the primary control is a repository tag ruleset. |
-| 5 | build the 16 reproducible firmware flavors | `none` | Produces the images. A build alone establishes nothing — it is the rebuild below that turns it into evidence. |
-| 6 | reproducibility gate — rebuild all 16, require bit-identical | `bit-for-bit` | Recompiles every flavor already in the store and fails on a hash mismatch, so a non-reproducible image is never published. Says the BUILD is a function of its inputs; says nothing about what the machine code means. |
-| 7 | generate the CycloneDX SBOM | `inventory` | Records the Secure and Non-secure dependencies and hashes the firmware inventory. |
-| 8 | transfer firmware | `none` | Uploads the firmware and its inventory. The read-only package workflow combines them with the four desktop builds. |
-| 9 | fetch signer source | `none` | Checks out the same commit for validation before signing. |
-| 10 | sigstore/cosign-installer | `none` | Installs the signer. Its pin is part of the trust base: this is the code that holds the OIDC token. |
-| 11 | checksums | `integrity` | Checks the inventory job’s digest and the hashes of all firmware, packages and SBOMs before signing. |
-| 12 | attest build provenance | `origin` | Binds the checked files and SHA256SUMS to this reusable workflow and source commit. |
-| 13 | attach the provenance bundle as a release asset | `none` | An offline copy of the attestation. The API and Rekor stay authoritative; immutable releases forbid adding it later, so it is attached at create time. |
-| 14 | sign SHA256SUMS (keyless cosign) | `integrity` | Keyless cosign over the checksum file. No private key exists: the signer is this workflow's OIDC identity. |
-| 15 | transfer signed inventory | `none` | Transfers the signed files to a separate job with release write access. |
-| 16 | fetch verifier source | `none` | Fetches the verification code and changelog at the tagged commit. |
-| 17 | install verifier | `none` | Installs cosign for independent verification in the publishing job. |
-| 18 | verify signed inventory | `integrity` | Rechecks the manifest digest, the cosign signature and each file’s provenance against this tag, workflow and commit. |
-| 19 | extract release notes from CHANGELOG | `none` | Extracts the version's CHANGELOG section. Cosmetic, and capped because an oversized body fails the job after the tag is already pushed. |
-| 20 | create the GitHub Release | `none` | Publishes `dist/*`. Refuses to publish a `no-touch` asset, which would ship a build with the physical-consent gate removed. |
-
-The commands those steps run, as this gate reads them: `\` continuations joined, and a comment cut where a shell would cut one — a ` #` inside a quoted string is part of the command, so an `awk '…'` program's own text stays whole and nothing hides behind a quote.
-
-```sh
-# 1. uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-# 2. uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-# 3. uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-# 4. resolve tag
-case "$TAG" in
-v[0-9]*.[0-9]*.[0-9]*) ;;
-*) echo "refusing: tag is not vMAJOR.MINOR.PATCH" >&2; exit 1 ;;
-esac
-case "$TAG" in
-*[!0-9A-Za-z.+-]*)
-echo "refusing: tag has characters not allowed in a release tag" >&2
-exit 1 ;;
-esac
-if [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
-echo "refusing: this run is at $GITHUB_REF, not refs/tags/$TAG; start it at the tag" >&2
-exit 1
-fi
-[[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && "$TAG" != v0.0.0 ]]
-test "$GITHUB_REF_PROTECTED" = true
-test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$GITHUB_SHA"
-test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-object=$(git rev-parse "$GITHUB_REF^{tag}")
-test "$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq .verification.verified)" = true
-test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$object"
-echo "object=$object" >> "$GITHUB_OUTPUT"
-git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main
-if ! git merge-base --is-ancestor "$TAG^{commit}" origin/main; then
-echo "refusing: $TAG does not point at a commit on main" >&2
-exit 1
-fi
-echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-# 5. build the 16 reproducible firmware flavors
-tag="${{ steps.tag.outputs.tag }}"
-mkdir -p dist
-for pkg in firmware firmware-pqc firmware-fips firmware-fips-pqc firmware-strong-pin firmware-strong-pin-pqc firmware-always-uv firmware-always-uv-pqc firmware-strict-up firmware-strict-up-pqc firmware-display firmware-2mb firmware-16mb firmware-strict-config firmware-romu firmware-token2-pico; do
-echo "::group::nix build .#$pkg"
-out="$(nix build ".#$pkg" --no-link --print-out-paths)"
-label="${pkg#firmware}"; label="${label#-}"
-[ -z "$label" ] && label="default"
-cp "$out/$pkg.uf2" "dist/rs-key-${tag}-${label}.uf2"
-echo "::endgroup::"
-done
-ls -l dist
-# 6. reproducibility gate — rebuild all 16, require bit-identical
-for pkg in firmware firmware-pqc firmware-fips firmware-fips-pqc firmware-strong-pin firmware-strong-pin-pqc firmware-always-uv firmware-always-uv-pqc firmware-strict-up firmware-strict-up-pqc firmware-display firmware-2mb firmware-16mb firmware-strict-config firmware-romu firmware-token2-pico; do
-echo "::group::nix build .#$pkg --rebuild"
-nix build ".#$pkg" --rebuild --no-link
-echo "::endgroup::"
-done
-echo "all 16 flavors rebuilt bit-identical"
-# 7. generate the CycloneDX SBOM
-tag="${{ steps.tag.outputs.tag }}"
-nix develop -c cargo cyclonedx --manifest-path firmware/Cargo.toml --target thumbv8m.main-none-eabihf --format json
-sbom="firmware/firmware.cdx.json"
-if [ ! -f "$sbom" ]; then
-for f in firmware/*.cdx.json; do
-[ -e "$f" ] || continue
-sbom="$f"
-break
-done
-fi
-if [ ! -f "$sbom" ]; then echo "no SBOM produced" >&2; exit 1; fi
-cp "$sbom" "dist/rs-key-${tag}-sbom.cdx.json"
-nix develop -c cargo cyclonedx --manifest-path firmware/trustzone/nonsecure/Cargo.toml --target thumbv8m.main-none-eabihf --format json
-cp firmware/trustzone/nonsecure/firmware-ns.cdx.json "dist/rs-key-${tag}-sbom-nonsecure.cdx.json"
-python3 tools/emu/packaging/release.py --version "${tag#v}" --revision "$GITHUB_SHA" record dist
-echo "digest=$(sha256sum dist/build-record.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-# 8. uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-# 9. uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-# 10. uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-# 11. checksums
-test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-gh run download "$GITHUB_RUN_ID" --name "unsigned-$GITHUB_RUN_ATTEMPT" --dir dist
-python3 tools/emu/packaging/release.py --version "$VERSION" --revision "$GITHUB_SHA" check-candidate dist "$EXPECTED"
-echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-(cd dist && sha256sum --check SHA256SUMS)
-# 12. uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-# 13. attach the provenance bundle as a release asset
-cp "${{ steps.attest.outputs.bundle-path }}" "dist/rs-key-${{ steps.tag.outputs.tag }}.intoto.jsonl"
-# 14. sign SHA256SUMS (keyless cosign)
-cosign sign-blob --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS
-# 15. uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-# 16. uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-# 17. uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-# 18. verify signed inventory
-test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-gh run download "$GITHUB_RUN_ID" --name "signed-$GITHUB_RUN_ATTEMPT" --dir dist
-test "$(sha256sum dist/SHA256SUMS | cut -d' ' -f1)" = "$EXPECTED"
-python3 tools/emu/packaging/release.py --version "$VERSION" --revision "$GITHUB_SHA" verify-set dist
-echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-# 19. extract release notes from CHANGELOG
-ver="${{ steps.tag.outputs.version }}"
-awk -v v="$ver" '
-index($0, "## [" v "]") == 1 { f = 1; print; next }
-/^## \[/ { if (f) exit }
-f { print }
-' CHANGELOG.md > release-notes-full.md
-cp release-notes-full.md release-notes.md
-if [ ! -s release-notes.md ]; then
-echo "missing release notes for $ver" >&2
-exit 1
-fi
-if [ "$(wc -c < release-notes.md)" -gt 118000 ]; then
-awk '
-/^### / && $0 !~ /^### TL;DR/ { exit }
-{ print }
-' release-notes.md > release-notes.short
-if [ "$(wc -c < release-notes.short)" -lt 200 ]; then
-awk '
-{ total += length($0) + 1 }
-total > 115000 { exit }
-/^- \*\*/ { last = NR }
-{ line[NR] = $0; kept = NR }
-END {
-stop = (last > 1) ? last - 1 : kept
-for (i = 1; i <= stop; i++) print line[i]
-}
-' release-notes.md > release-notes.short
-fi
-mv release-notes.short release-notes.md
-{
-echo
-echo "_Shortened to fit GitHub's release-body limit._"
-echo "_Every entry is in [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ steps.tag.outputs.tag }}/CHANGELOG.md) at this tag._"
-} >> release-notes.md
-fi
-if grep -qE '<!-- @increase-anti-rollback-epoch([^>]*)-->' release-notes-full.md; then
-marker="$(grep -oE '<!-- @increase-anti-rollback-epoch([^>]*)-->' release-notes-full.md | head -n1)"
-if ! grep -qF "$marker" release-notes.md; then
-printf '\n%s\n' "$marker" >> release-notes.md
-fi
-fi
-{
-echo
-echo "---"
-echo "Verify a download: https://github.com/${{ github.repository }}/blob/${{ steps.tag.outputs.tag }}/docs/supply-chain.md"
-} >> release-notes.md
-cat release-notes.md
-# 20. create the GitHub Release
-tag="${{ steps.tag.outputs.tag }}"
-if ls dist/*no-touch* >/dev/null 2>&1; then
-echo "refusing to publish a no-touch firmware asset" >&2
-exit 1
-fi
-object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)
-test "$object" = "${{ needs.build.outputs.object }}"
-gh release create "$tag" --verify-tag --title "RS-Key $tag" --notes-file release-notes.md dist/*
-```
-
-### The image each flavor is
-
-The build step and the reproducibility gate iterate the same list, and a difference between them is a `check-assurance.sh` failure. Every published image is `nix/firmware.nix`'s package of the same name.
-
-| Flavor | Published as | Build selection |
-|---|---|---|
-| `firmware` | `rs-key-<tag>-default.uf2` | no flags, no knobs |
-| `firmware-pqc` | `rs-key-<tag>-pqc.uf2` | `--features advertise-pqc` |
-| `firmware-fips` | `rs-key-<tag>-fips.uf2` | `--features fips-profile` |
-| `firmware-fips-pqc` | `rs-key-<tag>-fips-pqc.uf2` | `--features fips-profile,advertise-pqc` |
-| `firmware-strong-pin` | `rs-key-<tag>-strong-pin.uf2` | `--features strong-pin` |
-| `firmware-strong-pin-pqc` | `rs-key-<tag>-strong-pin-pqc.uf2` | `--features strong-pin,advertise-pqc` |
-| `firmware-always-uv` | `rs-key-<tag>-always-uv.uf2` | `--features always-uv` |
-| `firmware-always-uv-pqc` | `rs-key-<tag>-always-uv-pqc.uf2` | `--features always-uv,advertise-pqc` |
-| `firmware-strict-up` | `rs-key-<tag>-strict-up.uf2` | `--features strict-up` |
-| `firmware-strict-up-pqc` | `rs-key-<tag>-strict-up-pqc.uf2` | `--features strict-up,advertise-pqc` |
-| `firmware-display` | `rs-key-<tag>-display.uf2` | `--features display`, `flashSize = "16M"`, `ledKind = "none"` |
-| `firmware-2mb` | `rs-key-<tag>-2mb.uf2` | `flashSize = "2M"`, `kvmain = "896K"` |
-| `firmware-16mb` | `rs-key-<tag>-16mb.uf2` | `flashSize = "16M"` |
-| `firmware-strict-config` | `rs-key-<tag>-strict-config.uf2` | `--features strict-config` |
-| `firmware-romu` | `rs-key-<tag>-romu.uf2` | `board = "romu"` |
-| `firmware-token2-pico` | `rs-key-<tag>-token2-pico.uf2` | `--features pinplus`, `board = "token2-pico"` |
-
-### Inside the sandbox
-
-What `nix build .#<flavor>` runs, out of `nix/firmware.nix`:
-
-```sh
-# buildPhase
-export PATH="${toolchain}/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin:$PATH"
-export CARGO_NET_OFFLINE=true
-export RSK_TZ_OUT="$PWD/target/trustzone"
-remap_config="target.${target}.rustflags=[\"--remap-path-prefix=$NIX_BUILD_TOP=/build\",\"--remap-path-prefix=${toolchain}=/toolchain\"]"
-bash scripts/build.sh --config "$remap_config" ${lib.escapeShellArgs buildFlags}
-# installPhase
-mkdir -p "$out"
-cp "target/trustzone/combined.elf" "$out/${name}.elf"
-picotool uf2 convert "$out/${name}.elf" -t elf "$out/${name}.uf2"
-```
-
-### Inputs
-
-The files that decide what a release is. A digest here covers the parts the tables above do not print, and it moves when its file moves and at no other time.
-
-| File | sha256 |
-|---|---|
-| `.github/workflows/release.yml` | `7e6b55fc483e5c4b15ad1a28bcfadb217b844267f2b6084c202deb34a31801ca` |
-| `.github/workflows/release-build.yml` | `63e4d0c383416971ac873ab24ba41f73c203e3263389f24ce424c7c101fed68b` |
-| `.github/workflows/release-packages.yml` | `ec6c6890b16779b474d5e7e0158525050c0d8095ab27b965c13ef3165729eaea` |
-| `tools/emu/packaging/release.py` | `9e7ae6bd36cdba3b2290f740d8a105baa9d800dc21ca4d252d6a3d145e531c81` |
-| `tools/emu/packaging/package.py` | `e32826b6f5c7a39ce627dc592eedabcf0ef0420e0d5ffbe65bb32e8bb0957b6b` |
-| `tools/emu/packaging/smoke.py` | `ab59d7e0d9e86979d43d1abff5018ac2a8e168ad1bad68b7b0193e378789864f` |
-| `tools/emu/bundle/src/main.rs` | `30ea66374d2effcccdaaeedb9fc13625cd03357c99c48e5177e1cfcf8a8f3a41` |
-| `nix/firmware.nix` | `5a01748dd388a9f2b7aaab20da75adf22776d42dafb399765c48356fe1b4e070` |
-| `scripts/build.sh` | `1886f1d7db3123518eb5e46a6336e29c93b54ac599e8863f0d9e68b2db926a64` |
-| `scripts/build/host.rs` | `00ef70eb51b2a46f915cb2b611ec0b62227fcd96febe10ca2ec78392dc8d8d17` |
-| `scripts/build/compose.rs` | `68c936b5b4c0a628c0b66bdeedc6952b72eadc087101884cded0bd307d521c32` |
-
-The CI code that runs them, pinned by commit:
-
-| Action | Pin | Release |
-|---|---|---|
-| `actions/checkout` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | v7.0.1 |
-| `DeterminateSystems/nix-installer-action` | `3138316df39ed29be04236d7ffc686fa525866aa` | v23 |
-| `actions/cache` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | v6.1.0 |
-| `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | v7.0.2 |
-| `actions/checkout` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | v7.0.1 |
-| `sigstore/cosign-installer` | `881c63bd87e38389154debd8331404ce7ca8a3ab` | v4.1.4 |
-| `actions/attest-build-provenance` | `4d101475d8b20a2381f78447822ac1eab6504dd8` | v4.2.2 |
-| `actions/upload-artifact` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | v7.0.2 |
-| `actions/checkout` | `3d3c42e5aac5ba805825da76410c181273ba90b1` | v7.0.1 |
-| `sigstore/cosign-installer` | `881c63bd87e38389154debd8331404ce7ca8a3ab` | v4.1.4 |
-
-The toolchain closure — `flake.lock`, `Cargo.lock` and the tools they pin — is the table above this section, and is deliberately not restated here: one copy, one place it can rot.
-
-Published assets: `SHA256SUMS`, `SHA256SUMS.sigstore.json`, `rs-key-<tag>-16mb.uf2`, `rs-key-<tag>-2mb.uf2`, `rs-key-<tag>-always-uv-pqc.uf2`, `rs-key-<tag>-always-uv.uf2`, `rs-key-<tag>-default.uf2`, `rs-key-<tag>-display.uf2`, `rs-key-<tag>-fips-pqc.uf2`, `rs-key-<tag>-fips.uf2`, `rs-key-<tag>-pqc.uf2`, `rs-key-<tag>-romu.uf2`, `rs-key-<tag>-sbom-nonsecure.cdx.json`, `rs-key-<tag>-sbom.cdx.json`, `rs-key-<tag>-strict-config.uf2`, `rs-key-<tag>-strict-up-pqc.uf2`, `rs-key-<tag>-strict-up.uf2`, `rs-key-<tag>-strong-pin-pqc.uf2`, `rs-key-<tag>-strong-pin.uf2`, `rs-key-<tag>-token2-pico.uf2`, `rs-key-<tag>.intoto.jsonl`, `rsk-emu-<version>-1-x86_64.pkg.tar.zst`, `rsk-emu-<version>-1.aarch64.rpm`, `rsk-emu-<version>-1.x86_64.rpm`, `rsk-emu-v<version>-linux-aarch64.cdx.json`, `rsk-emu-v<version>-linux-aarch64.tar.gz`, `rsk-emu-v<version>-linux-x86_64.cdx.json`, `rsk-emu-v<version>-linux-x86_64.tar.gz`, `rsk-emu-v<version>-macos-arm64.cdx.json`, `rsk-emu-v<version>-macos-arm64.dmg`, `rsk-emu-v<version>-windows-x64.cdx.json`, `rsk-emu-v<version>-windows-x64.msi`, `rsk-emu-v<version>-windows-x64.zip`, `rsk-emu_<version>-1_amd64.deb`, `rsk-emu_<version>-1_arm64.deb`.
-
-### What this table does not read
-
-- a step's `with:` and `env:` blocks. They are inside the digest above and are printed nowhere, so a statement in the table must not rest on one — `subject-path`, `fetch-depth` and `COSIGN_YES` are settings this page describes only in the round.
-- the workflow's own header comments. They are prose about the procedure, not the procedure.
-- what a pinned action DOES. The `uses:` steps run code out of another repository; the table above records which commit of it a release runs, and nothing whatsoever about what that commit does.
-- what a command MEANS. The `subject` column is decided by a command's shape; a step that is present, spelled right and wrong about the world is outside every rule here.
-
-### Open obligations
-
-- **no entry on this page is bound to a release artifact.** Binding one needs a `v*` tag and a `release-build.yml` run: the tag, the commit, the runner, the per-`.uf2` sha256 and the Rekor entry all come into existence there and in no checkout. Cost: one tagged release, by the maintainer, plus a manifest field per bound value and a gate rule holding it against the attestation API. Until then this page is a recipe: what a release runs, not what one ran.
-- **`source->binary` is established by nothing here.** `PLAT-TOOLCHAIN-001` in `assurance/platform.toml` owns it and is still `pending`. A reproducible build is a statement about determinism; a miscompilation reproduces exactly as well as a correct compilation does.
-
-<!-- release-manifest:end -->
+CI rebuilds each firmware image and rejects any byte difference. For DMG
+and MSI packages, compare the installed executables because installer
+metadata can vary. A matching build says nothing about whether the
+compiler preserved the source's safety properties.
+
+Release images ship unencrypted and without a secure-boot seal. For
+secure boot, [seal a verified image with your own key](production.md).
+
+## Dependency review
+
+`nix develop -c cargo vet --locked` requires an audit or an explicit
+[exemption](https://github.com/TheMaxMur/RS-Key/tree/main/supply-chain)
+for each covered dependency. An exemption records a gap in review.
+The separate TUI workspace uses `cargo-deny` and Dependabot.
+
+See the [toolchain inventory](build-evidence.md#the-toolchain-that-builds-it)
+and [release commands](build-evidence.md#the-release-procedure-command-by-command)
+for the pinned inputs, checks and their limits.

@@ -30,7 +30,7 @@ an extraction step whose correctness needs its own justification.
 The rest of the firmware would still depend on rustc and LLVM, and the
 Secure gateway would still use its native toolchain. Any new compiler,
 generated sources and foreign calls would need to appear in the
-[toolchain inventory and release checks](supply-chain.md#the-toolchain-that-builds-it).
+[toolchain inventory and release checks](build-evidence.md#the-toolchain-that-builds-it).
 Those checks establish which inputs produced an image. They cannot establish
 that the image preserves the source semantics.
 

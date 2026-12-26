@@ -94,11 +94,11 @@ asserts rather than assumes.
    the one carve-out: held both ways so it cannot outlive its reason, and
    refused inside a fenced block, because a dead name in prose about five
    immutable releases is history and a dead name in a command is a lie.
-9. **The region is PRINTED and byte-diffed**, into `docs/supply-chain.md` beside
+9. **The region is PRINTED and byte-diffed**, into `docs/build-evidence.md` beside
    the toolchain table, the way `scripts/checks/toolchain_gate.py` owns its region
    there. A region and not an `ARTIFACT`/`GENERATED_BY` pair, for that gate's
    reason: `claims_gate.generated_pages` reads that pair to excuse a page WHOLE,
-   and `docs/supply-chain.md` is prose that must stay under the claims rule.
+   and `docs/build-evidence.md` contains prose that must stay under the claims rule.
 10. **Floors.** Every rule above is satisfied by an empty roster, so the entry
     and flavor counts are floored — the loop-over-nothing shape.
 
@@ -142,15 +142,11 @@ WORKFLOW = pathlib.Path(".github/workflows/release-build.yml")
 CALLER = pathlib.Path(".github/workflows/release.yml")
 NIX = pathlib.Path("nix/firmware.nix")
 PLATFORM = pathlib.Path("assurance/platform.toml")
-PAGE = pathlib.Path("docs/supply-chain.md")
+PAGE = pathlib.Path("docs/build-evidence.md")
 
-#: The pages whose asset names and flavor counts are held to the workflow. The
-#: region lives on the first; the second is here because it carries the SAME
-#: verify commands and is the page a downloader is sent to, so scoping the rule
-#: to one page leaves the rot it exists to refuse open on the other — measured by
-#: review: renaming the signature asset and repairing every mention on
-#: `docs/supply-chain.md` was exit 0 with three stale mentions on `docs/releases.md`.
-PAGES = (PAGE, pathlib.Path("docs/releases.md"))
+#: Check asset names and flavor counts in both download guides and the
+#: hand-written parts of the report. Generated rows describe the workflow itself.
+PAGES = (pathlib.Path("docs/supply-chain.md"), pathlib.Path("docs/releases.md"), PAGE)
 
 #: The files whose CONTENT decides what a release is, digested into the region.
 #: The table below prints the commands it reads out of them; a digest also covers

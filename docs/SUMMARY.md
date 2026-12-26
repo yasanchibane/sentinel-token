@@ -12,6 +12,7 @@
 - [Build options](build.md)
 - [Releases & verification](releases.md)
 - [Supply chain](supply-chain.md)
+  - [Build tools and release checks](build-evidence.md)
 - [Linux host setup](linux.md)
 - [Windows host setup](windows.md)
 

@@ -61,6 +61,7 @@ WORKFLOW = ".github/workflows/release-build.yml"
 CALLER = ".github/workflows/release.yml"
 NIX = "nix/firmware.nix"
 PAGE = "docs/supply-chain.md"
+REPORT = "docs/build-evidence.md"
 
 BUILDER = """\
 name: release-build
@@ -242,9 +243,8 @@ discharge = "Stage 11's source-to-binary work."
 status = "pending"
 """
 
-#: The hand-written half of the page: the two sections whose asset names rule 8
-#: reads, plus the marker pair the region is written between. It names the
-#: historical signature file on purpose — that carve-out is checked both ways.
+#: The historical filename is legal only in prose. Keep the download commands
+#: separate from the report to catch writes to the wrong page.
 SUPPLY_CHAIN = """\
 # Supply chain
 
@@ -252,16 +252,18 @@ A release carries `SHA256SUMS`, `SHA256SUMS.sigstore.json` (up to v0.4.10 the
 same bytes under the older name `SHA256SUMS.cosign.bundle`),
 `rs-key-<tag>-sbom.cdx.json` and `rs-key-<tag>.intoto.jsonl`.
 
-## The release procedure
-
-<!-- release-manifest:start -->
-<!-- release-manifest:end -->
-
 ## Verifying a download
 
 ```sh
 gh attestation verify rs-key-<tag>-default.uf2 --repo TheMaxMur/RS-Key
 ```
+"""
+
+REPORT_BODY = """\
+## The release procedure
+
+<!-- release-manifest:start -->
+<!-- release-manifest:end -->
 """
 
 RELEASES = """\
@@ -294,6 +296,7 @@ class Tree:
         self.write(NIX, FIRMWARE_NIX)
         self.write("assurance/platform.toml", PLATFORM)
         self.write(PAGE, SUPPLY_CHAIN)
+        self.write(REPORT, REPORT_BODY)
         self.write("docs/releases.md", RELEASES)
         self.write("scripts/build.sh", BUILD_SH)
         self.write("scripts/build/host.rs", "fn main() {}\n")
@@ -340,7 +343,7 @@ class Tree:
         release_gate.run(self.root, write=True)
 
     def region(self):
-        text = (self.root / PAGE).read_text()
+        text = (self.root / REPORT).read_text()
         start = text.index("<!-- release-manifest:start -->")
         end = text.index("<!-- release-manifest:end -->")
         return text[start:end]
@@ -808,11 +811,11 @@ def test_the_page_count_rule_does_not_read_the_generated_region(tree):
     """The region prints the workflow's own `echo "all 3 flavors rebuilt"`, so a
     rule that read it would be holding a derivation against itself and would
     agree with any workflow at all. The mask is what keeps it off."""
-    raw = (tree.root / PAGE).read_text()
+    raw = (tree.root / REPORT).read_text()
     assert [m.group(0) for m in release_gate.PAGE_COUNT.finditer(tree.region())] == [
         "3 flavors"
     ]
-    hand = release_gate.hand_written(tree.root, pathlib.Path(PAGE))
+    hand = release_gate.hand_written(tree.root, pathlib.Path(REPORT))
     assert "3 flavors" not in hand
     assert hand.count("\n") == raw.count("\n")
 
@@ -1127,9 +1130,9 @@ def test_the_toolchain_regions_values_are_not_this_rules_business(tree):
     """[`stable`] read the whole rendered PAGE at first. A hex value in another
     generator's region is not this region's finding, and a message naming the
     wrong region is one nobody can act on."""
-    tree.edit(PAGE, "## Verifying a download",
+    tree.edit(REPORT, "## The release procedure",
               f"<!-- other-table:start -->\n{tree.head()}\n<!-- other-table:end -->\n\n"
-              "## Verifying a download")
+              "## The release procedure")
     assert only(tree.problems(), "names a commit of this repository") == []
 
 
@@ -1152,15 +1155,23 @@ def test_without_rule_7_the_commit_valued_region_is_not_found(tree, monkeypatch)
 # --- rule 9: the region is what the generator writes ---------------------------
 
 
+def test_regeneration_preserves_the_download_guide_and_checks_report_prose(tree):
+    guide = (tree.root / PAGE).read_bytes()
+    tree.edit(REPORT, "## The release procedure", "## The release procedure for 4 images")
+    tree.regenerate()
+    assert (tree.root / PAGE).read_bytes() == guide
+    assert only(tree.problems(), f"{REPORT} says '4 images'")
+
+
 def test_a_hand_edited_region_is_refused(tree):
-    tree.edit(PAGE, "| `firmware-pqc` |", "| `firmware-pqc-and-more` |")
+    tree.edit(REPORT, "| `firmware-pqc` |", "| `firmware-pqc-and-more` |")
     hit = only(tree.problems(), "is not what the generator writes")
     assert hit and "--write" in hit[0]
 
 
 def test_without_rule_9_the_hand_edit_stands(tree, monkeypatch):
     gone(monkeypatch, "check_region")
-    tree.edit(PAGE, "| `firmware-pqc` |", "| `firmware-pqc-and-more` |")
+    tree.edit(REPORT, "| `firmware-pqc` |", "| `firmware-pqc-and-more` |")
     assert only(tree.problems(), "is not what the generator writes") == []
 
 
@@ -1184,7 +1195,7 @@ def test_regenerating_launders_no_clause(tree):
 
 
 def test_a_page_with_no_marker_pair_is_a_finding_not_a_crash(tree):
-    tree.edit(PAGE, "<!-- release-manifest:end -->", "")
+    tree.edit(REPORT, "<!-- release-manifest:end -->", "")
     assert only(tree.problems(), "needs exactly one 'release-manifest' marker pair")
 
 
@@ -1799,24 +1810,19 @@ def test_the_shared_reader_is_what_truncated_the_payload():
 # --- how this generator registers ----------------------------------------------
 
 
-def test_the_page_stays_under_the_claims_rule(tree):
-    """A REGION and not an `ARTIFACT`/`GENERATED_BY` pair, and this is the
-    difference: that pair excuses a page WHOLE from `claims_gate`, and
-    `docs/supply-chain.md` is prose that must stay in its corpus. Measured on the
-    real checkout — 66 pages either way — and asserted here so a later edit that
-    "registers the generator like the others" is a red, not a quiet exemption.
-    """
+def test_both_pages_stay_under_the_claims_rule():
+    """Only generated regions are exempt from the claims rule."""
     source = (ROOT / "scripts/checks/release_gate.py").read_text()
     assert 'ARTIFACT = pathlib.Path(' not in source
     assert "\nGENERATED_BY = " not in source
-    assert PAGE not in claims_gate.generated_pages(ROOT)
+    assert {PAGE, REPORT}.isdisjoint(claims_gate.generated_pages(ROOT))
 
 
 def test_the_region_is_masked_out_of_the_claims_corpus():
     """The mechanism that replaces the whole-page exemption: `claims_gate` blanks
     a `<!-- name:start -->` region wherever it finds one, so what this generator
     writes is not read as somebody's hand-written sentence."""
-    text = claims_gate.normalise((ROOT / PAGE).read_text())
+    text = claims_gate.normalise((ROOT / REPORT).read_text())
     assert "release-manifest:start" in text
     sentinel = "This is a recipe, not a record."
     assert text.count(sentinel) == 1, "the sentinel must live only in the region"
