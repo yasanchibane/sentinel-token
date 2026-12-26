@@ -82,12 +82,11 @@ source "$1"
     ("other", 1, "hold", False),
     ("same", 1, "save", False),
 ])
-def test_onboarding_replaced_by_client(monkeypatch, session, attachment, purpose, valid):
+def test_onboarding_replaced_by_client(session, attachment, purpose, valid):
     import runpy
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    monkeypatch.syspath_prepend(str(ROOT / "tools/rs-key-sdk/python/src"))
     from rs_key import StaleRequest
 
     example = runpy.run_path(str(ROOT / "tests/compat/guest/examples/python-fido/test_uv.py"))

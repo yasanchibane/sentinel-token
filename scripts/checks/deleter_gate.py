@@ -102,7 +102,7 @@ CALL = re.compile(rf"(?:\.|(?:\bFs\b|>)::)({'|'.join(VERBS)})\s*\(")
 #: `third_party/` stays in, because a call there would be a decision too.
 SKIP_DIRS = ("crates/rsk-fs", "fuzz")
 
-#: Not scope — determinism. `tools/emu` and `tools/tui` are their own workspaces
+#: Not scope — determinism. `tools/emu` and `tools/emu/bundle` are their own workspaces
 #: with their own `target/`, and a build there drops generated `.rs` under the
 #: checkout, so a roster walking the tree would depend on whether anyone had run
 #: cargo. Matched by path COMPONENT, at any depth.

@@ -42,7 +42,7 @@ NOT_A_CASE = (
 #: tree is under a pytest root `check.sh` names — `tests/third_party.py` calls
 #: `pytest.main` on them instead.
 A_CASE = (
-    "tools/rsk/test_audit.py::test_detail_of_a_single_config_write",
+    "tools/emu/tests/test_packages.py::test_assembly_never_publishes_or_overwrites",
     "third_party/pico-fido-tests/pico-fido/test_010_pin.py::test_set_pin",
     "third_party/openpgp-card-tests/card_test_reset_pw3.py::test_verify_pw3",
 )

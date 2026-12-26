@@ -109,7 +109,7 @@ FORMAL = pathlib.Path("formal")
 #: same shape of claim — the DIRECTORY carries it. A `KAT/differential` row's
 #: `.py` half is the script that drove published vectors at a device or the
 #: emulator, and `tests/` is where this tree keeps exactly those; `scripts/` is
-#: gates and `tools/` is a CLI, and both resolved a KAT row at exit 0 before this.
+#: gates and `tools/` holds the emulator. Both used to pass for a KAT runner.
 RUNNERS = pathlib.Path("tests")
 
 # A method's bound names vary with the experiment, hence the prefix below.
@@ -199,7 +199,7 @@ UNIT_TEST = re.compile(r"#\[test\]")
 #: will ever have, and 26 honest refusals buys the refusal of two names
 #: (`narrow_gate.py::test_functions`, `token_refinement_gate.py::
 #: test_only_sources`). **pytest's ROOTS, derived from `check.sh`**: the rows
-#: hand it three (`scripts`, `tools/rsk`, `tests/interop`) while
+#: include `scripts`, the pinned CLI and `tests/interop` while
 #: `tests/third_party.py` calls `pytest.main` over three more trees carrying 103
 #: `test_*.py` between them, every one of which the rule would call
 #: un-run. What the prefix alone still cannot see is a `def test_*` that runs no
@@ -261,7 +261,7 @@ SLICE_SEPARATOR = re.compile(r"\s+/\s+")
 #: a device or the emulator against a reference. Naming only `.rs` would refuse
 #: the second half of the method's own word — and naming both without the RUNNER
 #: rule below made the `.py` half a rule that cannot fail: this gate's own file,
-#: `tools/rsk/__init__.py` and a bare `tests/*.py` were each exit 0, while the
+#: `third_party/python-fido2-tests/tests/__init__.py` and a bare `tests/*.py` were each exit 0, while the
 #: mixed row that names the vectors AND the script was refused. The gradient ran
 #: backwards, which is worse than the hole.
 METHOD_KIND = {

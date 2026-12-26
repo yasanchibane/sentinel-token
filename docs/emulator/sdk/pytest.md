@@ -11,10 +11,11 @@ to an existing client. The client can be written in any language.
 ## Install the plugin
 
 Activate your project's [virtual environment](python.md#install-in-your-project).
-From the RS-Key checkout root run the following command.
+From the [SDK checkout](https://github.com/RS-Key/python-rs-key-sdk)
+install the pytest extra.
 
 ```sh
-python -m pip install './tools/rs-key-sdk/python[pytest]'
+python -m pip install '.[pytest]'
 ```
 
 If you installed the wheel instead, install `pytest` in that environment.

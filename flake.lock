@@ -71,12 +71,88 @@
         "type": "github"
       }
     },
+    "python-rs-key-sdk": {
+      "inputs": {
+        "flake-utils": [
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798286147,
+        "narHash": "sha256-F81KG18bEUDcJUy2TFBTm55koE0NqLByXVNCQ7tOYrw=",
+        "owner": "RS-Key",
+        "repo": "python-rs-key-sdk",
+        "rev": "10bae5b918dbd1076b67e97665f94f2e980dcf20",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RS-Key",
+        "repo": "python-rs-key-sdk",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "fenix": "fenix",
         "flake-utils": "flake-utils",
         "nixpkgs": "nixpkgs",
-        "nixpkgs-sdl2": "nixpkgs-sdl2"
+        "nixpkgs-sdl2": "nixpkgs-sdl2",
+        "python-rs-key-sdk": "python-rs-key-sdk",
+        "rsk-cli": "rsk-cli",
+        "rsk-tui": "rsk-tui",
+        "typescript-rs-key-sdk": "typescript-rs-key-sdk"
+      }
+    },
+    "rsk-cli": {
+      "inputs": {
+        "flake-utils": [
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798288127,
+        "narHash": "sha256-ILoLZA9SHZFH2ywKfB73zhNf65u1NkObhejWiok3gOE=",
+        "owner": "RS-Key",
+        "repo": "rsk-cli",
+        "rev": "a1e250a1e570e3a0a00857b45f6b55207baabb33",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RS-Key",
+        "repo": "rsk-cli",
+        "type": "github"
+      }
+    },
+    "rsk-tui": {
+      "inputs": {
+        "fenix": [
+          "fenix"
+        ],
+        "flake-utils": [
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798286147,
+        "narHash": "sha256-TAPRCVcd/UiNXUs3Vr1LnYiglk6ns8SsGSz7nCsjGmw=",
+        "owner": "RS-Key",
+        "repo": "rsk-tui",
+        "rev": "595e03e180e425df7985b02a65b5120161afe390",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RS-Key",
+        "repo": "rsk-tui",
+        "type": "github"
       }
     },
     "rust-analyzer-src": {
@@ -108,6 +184,29 @@
       "original": {
         "owner": "nix-systems",
         "repo": "default",
+        "type": "github"
+      }
+    },
+    "typescript-rs-key-sdk": {
+      "inputs": {
+        "flake-utils": [
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798286147,
+        "narHash": "sha256-84hRxvq8nA/LyOaBs0Ar3hrfreSMvXS4gEgRPxj28+U=",
+        "owner": "RS-Key",
+        "repo": "typescript-rs-key-sdk",
+        "rev": "12abd5d09544b4a51f0caedef3eaa7dd7079c47b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RS-Key",
+        "repo": "typescript-rs-key-sdk",
         "type": "github"
       }
     }

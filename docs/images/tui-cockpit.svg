@@ -125,5 +125,5 @@
   </g>
 
   <path d="M32 635H748" stroke="var(--line)"/>
-  <text class="foot" x="34" y="656">Source: tools/tui · the rsk-tui cockpit (Overview section) · run it with rsk-tui, or rsk-tui --demo without hardware.</text>
+  <text class="foot" x="34" y="656">Source: rsk-tui · the rsk-tui cockpit (Overview section) · run it with rsk-tui, or rsk-tui --demo without hardware.</text>
 </svg>

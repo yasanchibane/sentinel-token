@@ -170,9 +170,16 @@ New dependencies are a conversation, not a default. cargo-deny enforces
 licenses and advisories mechanically, but the real bar is: does this belong
 in an authenticator's trust base? Say in the PR what the crate buys us.
 
-For the Python side (`tools/rsk`): match the neighbouring modules — argparse
-subcommand groups via `register(sub)`, `die()` for errors, 4-space indents,
-dependencies provided by the flake (don't reach for pip).
+## Host clients
+
+The [CLI, dashboard and SDKs](tools/README.md) have independent repositories.
+Follow each project's contributing guide and bump its own version for
+user-facing changes. The firmware repository owns the wire specification,
+the emulator and the [shared client fixtures](tests/compat/contracts/).
+To try a local client, use a [flake input override](docs/build.md).
+Once a compatible client commit is public, update only that input, for
+example with `nix flake update rsk-cli`. Review the lock diff and run
+`nix flake check` and the normal gate before merging.
 
 ## Firmware changes bump bcdDevice
 
@@ -180,14 +187,7 @@ Any change to device behavior bumps `config.device_release` in
 `firmware/src/main.rs` by one (hex). It's the build counter: `rsk inventory
 list` reports it, fleet records key on it, and "which build is this key
 actually running" stops being archaeology. Host-only changes (CLI, docs, CI)
-don't bump it — but a user-facing change to `tools/rsk` (the Python CLI) or
-`tools/tui` (the Rust TUI) **does** bump that package's own version
-(`tools/rsk/__init__.py`'s `__version__` / `tools/tui/Cargo.toml`'s `version`):
-`pipx` / `pip` / a published `uvx` install key off it, so an unbumped tool change
-leaves those users on a stale build — e.g. an old `rsk led` silently mis-parsing
-a new device's config block. (For local dev, run current source with `uv run
---project tools rsk …` or `nix develop` → `rsk`; `uvx --from tools/` caches the
-built env regardless of version — `uv cache clean` busts it.)
+don't bump it.
 
 Don't confuse it with the **anti-rollback epoch** — a separate, much coarser
 number that is *not* in `main.rs`. The epoch is a `picotool seal --rollback N`

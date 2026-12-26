@@ -106,7 +106,7 @@ selected applet then receives `CLA INS P1 P2 [Lc <data>] [Le]`. There is no ISO
 master file, so the master-file SELECT (`00 A4 00 0C …`, GnuPG's `3F00` probe)
 answers `6D00` like a YubiKey. The power-on ATR is T=1, its historical bytes labelled
 `YubiKey` when the effective USB VID is `1050` and `RS-Key` otherwise (identical
-card capabilities). The reference transport is `tools/rsk/ccid.py`:
+card capabilities). The reference transport is [`rsk/ccid.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/ccid.py):
 
 ```python
 def select(conn, aid):
@@ -269,7 +269,7 @@ continuation frames: `CID(4) | SEQ(1) | data[:59]`. `CTAPHID_INIT = 0x86`,
 `CTAPHID_CBOR = 0x90`, `CTAPHID_KEEPALIVE = 0xBB`. A CTAP2 message is
 `command_byte | CBOR_payload`. A CTAP2 response starts with a one-byte status.
 Native HID DeviceInfo commands use their own HID command byte (§6.1).
-Reference implementation in `tools/rsk/ctaphid.py`.
+Reference implementation in [`rsk/ctaphid.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/ctaphid.py).
 
 While a CBOR command runs, the device sends `CTAPHID_KEEPALIVE` every 100 ms
 with status `01` (processing) or `02` (waiting for user presence). A
@@ -441,7 +441,7 @@ See the [threat model](threat-model.md).
 For PC/SC discovery, `rsk` looks for `RS-Key`, `RSK` or the appended USB
 serial `(rs-key-0001)` in reader names. Linux pcscd may use the driver's
 friendly name in place of the USB product string. Probe the applet you
-need on a candidate reader. See `RSK_READER_TOKENS` in `tools/rsk/ccid.py`.
+need on a candidate reader. See `RSK_READER_TOKENS` in [`rsk/ccid.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/ccid.py).
 
 ### 3.2 Firmware version & `bcdDevice`
 
@@ -756,7 +756,7 @@ implementation has to plan for:
 
 Practically: prompt the user to replug, then send the reset. `rsk offboard` does
 exactly that — it sends the reset, and only on `0x30` prints the unplug/replug
-prompt and retries in the new window (`tools/rsk/offboard.py`), so it stays
+prompt and retries in the new window ([`rsk/offboard.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/offboard.py)), so it stays
 correct against a display build and against pre-`0x0854` firmware, which both
 accept the first attempt.
 
@@ -1302,7 +1302,7 @@ A zero-length string TLV is ignored.
 
 Notes for a host implementation:
 - **Read-modify-write.** READ the record, change only your tags, WRITE it back.
-  This is exactly what `rsk hw` does (`tools/rsk/hw.py`).
+  This is exactly what `rsk hw` does ([`rsk/hw.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/hw.py)).
   Preserving tags you don't recognize costs you nothing, but note the **device** does
   not: `merge_save` overlays your blob onto the parsed record and re-serializes only the
   tags this firmware knows, so a tag it does not recognize is dropped at the first write
@@ -1344,7 +1344,7 @@ Touch timeout remains in `EF_PHY`.
 per device status), persisted in flash and applied immediately. Source:
 `crates/rsk-vendor/src/lib.rs`,
 `firmware/src/led.rs`. Reference client:
-`tools/rsk/led.py`.
+[`rsk/led.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/led.py).
 
 | INS | P1 | P2 | Request | Response | Purpose |
 |---|---|---|---|---|---|
@@ -1686,7 +1686,7 @@ subcommands retain the MAC message above.
 
 Use the first 16 MAC bytes with protocol 1 and all 32 with protocol 2.
 `rawSubCommandParams` is the verbatim CBOR encoding of the key-2 map, or
-zero bytes if key 2 is absent. The reference client is `tools/rsk/backup.py`.
+zero bytes if key 2 is absent. The reference client is [`rsk/backup.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/backup.py).
 
 An unsupported protocol (including `0`) returns `02`. Missing key 4 returns
 `36`. If key 4 is present and key 3 is missing, the device returns `14`.
@@ -1817,7 +1817,7 @@ device attached until the host or operator reboots it.
 
 Use DeviceInfo for applet enable/disable (§6), and require explicit confirmation
 before fuse burns (§7), rebooting to BOOTSEL (§7/§8) or exporting a seed (§9).
-Reference client paths under `tools/rsk` include `ccid.py`, `ctaphid.py`,
+Reference client paths under [the CLI](https://github.com/RS-Key/rsk-cli/tree/main/rsk) include `ccid.py`, `ctaphid.py`,
 `hw.py`, `led.py`, `backup.py`, `status.py` and `inventory.py`.
 
 The keyboard-HID SWAP frame (`0x06`) carries its six-byte access code in the

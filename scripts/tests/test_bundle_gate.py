@@ -500,11 +500,11 @@ KAT_VECTORS = "crates/rsk-mldsa/src/testvectors.rs::KeyGenKat"
 #: so the refusal is about the row naming no RUNNER and not about the file being
 #: empty of functions.
 KAT_RUNNER = "tests/00_ctaphid_transport.py"
-KAT_NOT_A_RUNNER = ("scripts/checks/bundle_gate.py", "tools/rsk/__init__.py")
+KAT_NOT_A_RUNNER = ("scripts/checks/bundle_gate.py", "third_party/python-fido2-tests/tests/__init__.py")
 
 #: A `.py` outside `tests/` that a runner really does collect — the shape the
 #: `def` arm exists for, once the arm stopped taking any `def` at all.
-KAT_COLLECTED_CASE = "tools/rsk/test_audit.py::test_detail_of_a_single_config_write"
+KAT_COLLECTED_CASE = "tools/emu/tests/test_packages.py::test_assembly_never_publishes_or_overwrites"
 
 
 def as_kat(root, artifact):

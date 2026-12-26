@@ -275,6 +275,27 @@ nix run .#rsk-tui
 nix run .#flash -- --help
 ```
 
+The [CLI](https://github.com/RS-Key/rsk-cli),
+[dashboard](https://github.com/RS-Key/rsk-tui),
+[Python SDK](https://github.com/RS-Key/python-rs-key-sdk) and
+[TypeScript SDK](https://github.com/RS-Key/typescript-rs-key-sdk) come from
+the revisions in `flake.lock`. The flake supports Apple silicon Macs and
+x86-64 or Arm64 Linux hosts. Build the SDK archives from this checkout.
+Nix places the wheel in `python-dist/` and the npm package in `node-dist/`.
+
+```sh
+nix build '.#rs-key-sdk^dist' -o python
+nix build '.#typescript-rs-key-sdk^dist' -o node
+```
+
+To test an adjacent checkout without changing the lock file, override
+one input for the command. The other input names are `rsk-tui`,
+`python-rs-key-sdk` and `typescript-rs-key-sdk`.
+
+```sh
+nix run --no-write-lock-file --override-input rsk-cli "path:$PWD/../rsk-cli" .#rsk -- --help
+```
+
 `nix run .#flash` signs the default Nix ELF or a supplied partitioned
 combined ELF and flashes it. It expects a board provisioned for the
 matching signing key. `RS_KEY_SECRETS` selects the directory containing

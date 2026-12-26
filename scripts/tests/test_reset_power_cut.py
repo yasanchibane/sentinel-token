@@ -192,10 +192,8 @@ class Stamped:
 def load(path, record_path):
     """The script as a module, its `sys.path` edit undone.
 
-    It puts `tests/` and `tools/` on the path at import; leaving them there for
-    the rest of a `pytest scripts` session would let either shadow a module some
-    other table imports. The dependencies stay in `sys.modules` once loaded,
-    which is what lets a mutant loaded from a temp directory find them.
+    Keep tests/ from shadowing imports in later cases. Modules already in
+    sys.modules remain available to mutants loaded from temporary directories.
     """
     if record_path is None:
         os.environ.pop("RSK_POWER_CUT_LOG", None)

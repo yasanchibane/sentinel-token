@@ -404,7 +404,7 @@ def test_check_sh_no_longer_runs_the_guard(tree):
 
 
 def test_check_sh_no_longer_collects_the_tests(tree):
-    tree.edit(roster_gate.CHECK, "python -m pytest scripts -q", "python -m pytest tools/rsk -q")
+    tree.edit(roster_gate.CHECK, "python -m pytest scripts -q", "python -m pytest tests/compat/tests -q")
     assert only(tree.problems(), f"no longer runs {roster_gate.TESTS}")
 
 

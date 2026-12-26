@@ -12,8 +12,9 @@ on:
       - ".github/workflows/emulator-clients.yml"
       - "tools/emu/**"
       - "tests/compat/**"
-      - "tools/rs-key-sdk/**"
-      - "nix/rs-key-sdk.nix"
+      - "nix/checks.nix"
+      - "nix/host-tools.nix"
+      - "nix/apps.nix"
       - "nix/compat*.nix"
       - "nix/emulator.nix"
       - "flake.nix"
@@ -50,7 +51,7 @@ jobs:
             rsk-emu stop --name ci
             trap - EXIT
           done
-          nix develop -c python -m pytest tests/compat/guest/tests tests/compat/tests tools/rs-key-sdk/python/tests -q
+          nix develop -c python -m pytest tests/compat/guest/tests tests/compat/tests -q
 
   windows:
     if: github.event_name == 'pull_request'
@@ -77,16 +78,12 @@ jobs:
       - name: Test and install the Node package outside the checkout
         run: |
           nix build .#rsk-emu -o "$RUNNER_TEMP/emulator"
+          nix build '.#typescript-rs-key-sdk^dist' -o "$RUNNER_TEMP/sdk-node"
           nix develop -c bash -eu <<'NODE_TEST'
-            cd tools/rs-key-sdk/node
-            npm ci --no-audit --no-fund --ignore-scripts
-            npm test
-            npm pack
-            mv rs-key-sdk-*.tgz "$RUNNER_TEMP/"
             cd "$(mktemp -d)"
-            npm install --ignore-scripts --offline "$RUNNER_TEMP"/rs-key-sdk-*.tgz
+            npm install --ignore-scripts --offline "$RUNNER_TEMP"/sdk-node-dist/*.tgz
             node --input-type=module -e 'import {Emulator, Device} from "@rs-key/sdk"; if (!Emulator.start || !Device.prototype.restore) process.exit(1)'
-            cp "$GITHUB_WORKSPACE/tests/compat/library_check.mjs" "$GITHUB_WORKSPACE/tools/rs-key-sdk/contracts/library.json" .
+            cp "$GITHUB_WORKSPACE/tests/compat/library_check.mjs" "$GITHUB_WORKSPACE/tests/compat/contracts/library.json" .
             PATH="$RUNNER_TEMP/emulator/bin:$PATH" node library_check.mjs
           NODE_TEST
 
@@ -130,8 +127,10 @@ jobs:
       - name: Check USB fixtures and SDK
         run: |
           nix build .#rs-key-tests-smoke -o tests.tar
+          system=$(nix eval --impure --raw --expr builtins.currentSystem)
+          nix build ".#checks.$system.host-clients" --no-link
           nix build .#rs-key-sdk -o sdk
-          nix develop -c python -m pytest tests/compat/guest/tests tests/compat/tests tools/rs-key-sdk/python/tests -q \
+          nix develop -c python -m pytest tests/compat/guest/tests tests/compat/tests -q \
             --basetemp="$RUNNER_TEMP/emulator-tests"
 
       - name: Run standalone clients with the installed wheel

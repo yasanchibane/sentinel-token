@@ -3,11 +3,8 @@
 
 # rsk-tui — the terminal cockpit
 
-`rsk-tui` is a host-side dashboard for an RS-Key. It talks to the device
-directly (CTAPHID over hidapi and the CCID applets over PC/SC), so it does not
-shell out to `rsk` or any other process. It lives in its own workspace
-(`tools/tui`), separate from the firmware, and links the host PC/SC and HID
-stacks.
+The [rsk-tui dashboard](https://github.com/RS-Key/rsk-tui) talks to the
+key over HID and PC/SC. It runs independently of the Python CLI.
 
 It is a companion to the `rsk` CLI, not a replacement: the cockpit covers the
 safe, day-to-day reads and a few in-band actions (LED, seed backup, reboot,
@@ -32,12 +29,14 @@ nix develop .#tui
 rsk-tui              # interactive cockpit
 ```
 
-Without Nix, run it from its workspace (the repo defaults to the firmware
-target, so name the host target explicitly; this is what the launcher does):
+Without Nix, use a stable Rust toolchain and the libraries listed in
+the [dashboard README](https://github.com/RS-Key/rsk-tui#try-the-dashboard).
+Try the demo without connecting a key.
 
 ```sh
-cargo run --release --manifest-path tools/tui/Cargo.toml \
-  --target "$(rustc -vV | sed -n 's/host: //p')"
+git clone https://github.com/RS-Key/rsk-tui.git
+cd rsk-tui
+cargo run --locked --release -- --demo --once
 ```
 
 On Linux the CCID half needs `pcscd` + a polkit rule; see
@@ -278,7 +277,7 @@ for what a backup does and does not recover before you rely on it.
 
 ## Architecture (for contributors)
 
-`tools/tui/src` is split so rendering, state, and I/O stay separate and the UI
+The [dashboard source](https://github.com/RS-Key/rsk-tui/tree/main/src) is split so rendering, state, and I/O stay separate and the UI
 is testable without hardware:
 
 - `model.rs`: typed state (`DeviceSnapshot`, `TransportStatus`, `Section`,
@@ -299,16 +298,14 @@ Because the UI is driven by a `DeviceProvider`, the whole cockpit (navigation,
 confirmation flows, secret redaction, rendering) is unit-tested against the
 mock with no device attached.
 
+Run these checks in the standalone `rsk-tui` checkout.
+
 ```sh
-# fmt / clippy / test / build, host target (the merge gate runs these too):
-H="$(rustc -vV | sed -n 's/host: //p')"
-cargo fmt   --manifest-path tools/tui/Cargo.toml --check
-cargo clippy --manifest-path tools/tui/Cargo.toml --target "$H" --all-targets -- -D warnings
-cargo test   --manifest-path tools/tui/Cargo.toml --target "$H"
-cargo build --release --manifest-path tools/tui/Cargo.toml --target "$H"
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked --release
 ```
 
-The `--target "$H"` is load-bearing: the repo's `.cargo/config.toml` defaults to
-the `thumbv8m` firmware target, and `tools/tui` is a detached workspace (note the
-empty `[workspace]` table in its `Cargo.toml`) precisely so it builds for the
-host instead. See [build.md](../build.md) for the workspace layout.
+The [firmware checkout](../build.md) uses the dashboard revision in
+`flake.lock` and passes its host target explicitly.

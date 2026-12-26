@@ -14,7 +14,7 @@ from unittest.mock import Mock
 import pytest
 
 HERE = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parents[2] / "tools/rs-key-sdk/python/src")]
+sys.path[:0] = [str(HERE), str(HERE.parent)]
 import board
 import oci
 import usb_check

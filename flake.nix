@@ -18,6 +18,27 @@
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    rsk-cli = {
+      url = "github:RS-Key/rsk-cli";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-utils.follows = "flake-utils";
+    };
+    rsk-tui = {
+      url = "github:RS-Key/rsk-tui";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-utils.follows = "flake-utils";
+      inputs.fenix.follows = "fenix";
+    };
+    python-rs-key-sdk = {
+      url = "github:RS-Key/python-rs-key-sdk";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-utils.follows = "flake-utils";
+    };
+    typescript-rs-key-sdk = {
+      url = "github:RS-Key/typescript-rs-key-sdk";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-utils.follows = "flake-utils";
+    };
   };
 
   # The per-system pieces live in nix/: firmware.nix (the `nix build` packages +
@@ -32,8 +53,12 @@
       nixpkgs-sdl2,
       flake-utils,
       fenix,
+      rsk-cli,
+      rsk-tui,
+      python-rs-key-sdk,
+      typescript-rs-key-sdk,
     }:
-    flake-utils.lib.eachDefaultSystem (
+    flake-utils.lib.eachSystem [ "aarch64-darwin" "aarch64-linux" "x86_64-linux" ] (
       system:
       let
         pkgs = import nixpkgs {
@@ -57,7 +82,13 @@
         # cargo-fuzz needs nightly (libfuzzer + -Zsanitizer); host target only.
         fuzzToolchain = fx.complete.toolchain;
 
-        hostTools = import ./nix/host-tools.nix { inherit pkgs; };
+        hostTools = import ./nix/host-tools.nix {
+          inherit pkgs;
+          rskBin = rsk-cli.packages.${system}.rsk;
+          rskModule = rsk-cli.packages.${system}.rsk-python;
+          pythonSDK = python-rs-key-sdk.packages.${system}.rs-key-sdk;
+          rskTui = rsk-tui.packages.${system}.rsk-tui;
+        };
         firmware = import ./nix/firmware.nix { inherit pkgs target toolchain; };
         emulatorTools = import ./nix/emulator.nix {
           inherit
@@ -70,8 +101,8 @@
           ccidOverlay = self.overlays.ccid-rs-key;
         };
         apps' = import ./nix/apps.nix {
-          inherit pkgs self toolchain;
-          inherit (hostTools) rskPython;
+          inherit pkgs;
+          inherit (hostTools) rskBin rskTui;
           firmwarePackage = firmware.packages.firmware;
         };
       in
@@ -81,7 +112,9 @@
           // apps'.packages
           // {
             rsk-emu = emulatorTools.emulator;
-            rs-key-sdk = import ./nix/rs-key-sdk.nix { inherit pkgs; };
+            inherit (rsk-cli.packages.${system}) rsk-python;
+            inherit (python-rs-key-sdk.packages.${system}) rs-key-sdk;
+            inherit (typescript-rs-key-sdk.packages.${system}) typescript-rs-key-sdk;
             ccid-rs-key = import ./nix/ccid.nix { inherit pkgs; };
           }
           # The guest for the USB-stack suites. Linux only — it exists to own a
@@ -117,6 +150,9 @@
               target
               toolchain
               fuzzToolchain
+              rsk-cli
+              rsk-tui
+              python-rs-key-sdk
               ;
           }
           // hostTools
@@ -139,11 +175,16 @@
         checks = import ./nix/checks.nix {
           inherit pkgs toolchain;
           inherit (firmware) firmwareSrc cargoDeps;
+          clients = self.packages.${system};
+          sdkSources = [
+            python-rs-key-sdk
+            typescript-rs-key-sdk
+          ];
         };
       }
     )
     // {
-      # System-independent, so it sits outside eachDefaultSystem. Applying it
+      # System-independent, so it sits outside eachSystem. Applying it
       # (`nixpkgs.overlays = [ rs-key.overlays.ccid-rs-key ]`) is the whole fix on
       # NixOS: the pcscd module's plugin list is `[ pkgs.ccid ]`, so replacing that
       # attribute is enough. Overriding `prev.ccid`, not `final.ccid` — the latter

@@ -95,8 +95,8 @@ def test_an_mjs_file_with_no_header(tree):
 
 
 def test_a_typescript_file_with_no_header(tree):
-    tree.write("tools/rs-key-sdk/node/src/extra.ts", "export const value = 1;\n")
-    assert only(tree.problems(), "tools/rs-key-sdk/node/src/extra.ts has no")
+    tree.write("tools/emu/web/extra.ts", "export const value = 1;\n")
+    assert only(tree.problems(), "tools/emu/web/extra.ts has no")
 
 
 @pytest.mark.parametrize("suffix", ["bash", "desktop", "sudoers", "wxs"])

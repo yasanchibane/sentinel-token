@@ -1,53 +1,18 @@
-# `rsk` — RS-Key device CLI
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (C) 2026 RS-Key contributors -->
 
-The host-side CLI for [RS-Key](https://github.com/TheMaxMur/RS-Key): device
-status, wallet-style seed backup, secure-boot provisioning, OTP/MKEK burn, FIDO2
-management, OpenPGP reset, audit-journal verification, and more.
+# RS-Key host tools
 
-Inside the repo's Nix dev shell `rsk` is already on `PATH`. This package exists
-so you can run it **without Nix** on any host with Python ≥ 3.9.
+The [emulator](emu/) implements the [Control API](../docs/emulator/api.md).
+Its [compatibility tests](../tests/compat/) use the same
+[fixtures](../tests/compat/contracts/) as the clients.
 
-## Run without Nix
+| Project | From the root of this checkout |
+|---|---|
+| [Device CLI](https://github.com/RS-Key/rsk-cli) | `nix run .#rsk -- --help` |
+| [Terminal dashboard](https://github.com/RS-Key/rsk-tui) | `nix run .#rsk-tui -- --demo --once` |
+| [Python SDK](https://github.com/RS-Key/python-rs-key-sdk) | `nix build '.#rs-key-sdk^dist' -o python` |
+| [TypeScript SDK](https://github.com/RS-Key/typescript-rs-key-sdk) | `nix build '.#typescript-rs-key-sdk^dist' -o node` |
 
-With [uv](https://docs.astral.sh/uv/) (no install step — ephemeral env), from
-the repo root:
-
-```sh
-uvx --from ./tools rsk status
-uvx --from ./tools rsk --help
-```
-
-Or install it as a persistent tool:
-
-```sh
-uv tool install ./tools      # then: rsk status
-# or, classic pip / pipx:
-pipx install ./tools
-pip install ./tools
-```
-
-For repeated use during development, `cd tools && uv run rsk status` reuses one
-environment.
-
-### Native dependencies
-
-Two wheels wrap system libraries:
-
-- **`hidapi`** (CTAPHID transport) and **`pyscard`** (PC/SC, the CCID applets).
-- macOS ships both frameworks; wheels work out of the box. On Apple Silicon, if
-  pip pulls a universal2 `pyscard` that crashes, force an arm64 rebuild:
-  `ARCHFLAGS="-arch arm64" pip install --no-binary pyscard pyscard`.
-- On Linux install `pcsclite`/`libpcsclite-dev` and a running `pcscd` for the
-  CCID half (PIV/OATH); see [docs/linux.md](../docs/linux.md). HID needs udev
-  rules for non-root access.
-
-## Tests
-
-The pure-logic unit tests need no device:
-
-```sh
-uv run --with pytest --extra test python -m pytest rsk/test_common.py rsk/test_secureboot.py
-```
-
-The on-device test suites under [`../tests/`](../tests) need real hardware and
-run from the Nix dev shell.
+The [lock file](../flake.lock) selects a compatible revision of each client.
+See the [build guide](../docs/build.md) to test a different checkout.

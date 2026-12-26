@@ -121,8 +121,8 @@ if __name__ == "__main__":
 </details>
 
 ```sh
-export PYTHONPATH="tools:tests/compat:tools/rs-key-sdk/python/src:${PYTHONPATH:-}"
-python target/check_attestation.py target/attestation-builds.json
+export PYTHONPATH="tests/compat:${PYTHONPATH:-}"
+nix develop -c python target/check_attestation.py target/attestation-builds.json
 ```
 
 The script reads `GetInfo`

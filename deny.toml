@@ -63,7 +63,7 @@ multiple-versions = "warn"
 #
 # The root workspace is the whole surface for this. Every crate named below is a
 # member of it, so an edge *between* two of them is declared in a member's own
-# manifest and shows up here whoever adds it. `tools/emu`, `tools/tui` and
+# manifest and shows up here whoever adds it. `tools/emu` and
 # `fuzz/` are detached workspaces this row cannot see, and the only parent each
 # of them adds is its own binary — a composition root by construction, and
 # allowed to reach anything.

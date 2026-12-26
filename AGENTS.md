@@ -158,12 +158,12 @@ not stamped with a different house style. Then:
   host-testable — not appended to an already-long file. Split an oversized file
   along existing applet/command/screen boundaries only when a task touches it,
   as its own refactor commit; never split just to hit a line count.
-- **UI text is presentation only** (`rsk-ui`, `tools/tui`, `tools/rsk`): map
+- **UI text is presentation only** (`rsk-ui`, `tools/emu`): map
   typed state to text at the edge, never branch on a display string, and keep
   each domain's status→label/colour mapping in one place.
 
 The rest — `no_std`/no-alloc, `-D warnings`, `unsafe`, new dependencies, the
-Python conventions for `tools/rsk` — is in the Golden rules above and
+Python conventions — is in the Golden rules above and
 CONTRIBUTING.md → "Code".
 
 ## Build & test
@@ -221,10 +221,8 @@ CONTRIBUTING.md → "Code".
 | `firmware/` | The binary: boot, USB, the worker's sequencing, LED, presence, and the board halves of `rsk-device`'s `Hooks` / `rsk-vendor`'s `Platform`. `no_std`, embedded-only. |
 | `firmware/trustzone/nonsecure/` | `firmware-ns`, the TrustZone USB classes/framing and TIMER1 binary; it shares the root workspace and is built with the Secure half by `scripts/build.sh`. |
 | `crates/rsk-*` | The libraries, and the one thing that separates them from `firmware/`: they are **host-tested**, so host-testable logic belongs here. Which crates exist is [`docs/architecture.md`](docs/architecture.md#crates) — `scripts/checks/crate_graph.py` holds that table to the workspace members, so it is the list that cannot go stale. Naming them here instead is what drifted across four refactors. |
-| `tools/rsk/` | The Python host CLI (`rsk …`). Match the neighbouring modules: `register(sub)`, `die()`, flake-provided deps (no pip). |
-| `tools/tui/` | The Rust TUI cockpit — **its own workspace** (build/clippy/test via its own manifest). |
 | `tools/emu/` | The software emulator — **its own workspace**. Runs the applet crates on the host over TCP, so `tests/*.py` need no board; `--image` serves the firmware ELF itself on an emulated RP2350 (picoem) behind the same ports. |
-| `tools/rs-key-sdk/` | One SDK per language in `python/` and `node/`, with shared fixtures in `contracts/`. |
+| `tests/compat/contracts/` | Control API fixtures shared with the Python and TypeScript SDKs. [Host clients](tools/README.md) are separate repositories pinned by `flake.lock`. |
 | `tests/compat/` | RS-Key compatibility suites using the public Lab interface. |
 | `scripts/` | [Commands and directory map](scripts/README.md). The Python guards and their tests live in `checks/` and `tests/`. |
 | `docs/` | mdBook (`SUMMARY.md` = nav). [`docs/protocol.md`](docs/protocol.md) is the **third-party / PicoForge wire spec** — keep it in sync when a wire format changes. |
@@ -239,20 +237,16 @@ flash layout, and device identity.
 - **A wire format / the protocol surface** (`EF_LED_CONF`, the phy record
   `EF_PHY`, an applet APDU, a CTAP map) → update
   [docs/protocol.md](docs/protocol.md), the host tool that speaks it
-  (`tools/rsk/…`), and add a `CHANGELOG.md` `[Unreleased]` entry. A
+  ([rsk-cli](https://github.com/RS-Key/rsk-cli)), and add a `CHANGELOG.md` `[Unreleased]` entry. A
   persistent-flash change must keep an already-provisioned device working across
   the upgrade — say how, and load older record layouts forward-compatibly.
 - **User-visible behaviour** → the matching `docs/guides/*.md` and a CHANGELOG
   `[Unreleased]` entry.
-- **A `tools/rsk` (Python CLI) or `tools/tui` (Rust TUI) change** → bump that
-  package's version (`tools/rsk/__init__.py` `__version__` /
-  `tools/tui/Cargo.toml` `version`). It's the host-tool analog of the bcdDevice
-  bump: `pipx` / `pip` / a published `uvx` install key off the version, so an
-  unbumped change leaves those users on a **stale build** (e.g. an old `rsk led`
-  silently mis-parsing a new device's config). For local dev, run current source
-  with `uv run --project tools rsk …` (or `nix develop` → `rsk`) — NOT
-  `uvx --from tools/`, which caches the built env regardless of the version
-  (`uv cache clean` busts it if you must).
+- **A host client change** belongs in its [own repository](tools/README.md).
+  Follow that project's versioning policy. Update the matching input in
+  `flake.lock` once the client commit is available. Use a local input
+  override for cross-project testing. Keep firmware and emulator contracts
+  here and test the updated client against them.
 - **A new `unsafe` site** → [docs/unsafe.md](docs/unsafe.md).
 - **The meaning of something shared** — a constant's value, an invariant, an
   ownership rule, a signature → **read every other user of it before calling the

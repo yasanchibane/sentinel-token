@@ -26,20 +26,21 @@ py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-If you have the RS-Key checkout, run this from its root with the
-environment active. You can now return to your project.
+For the [standalone Python SDK](https://github.com/RS-Key/python-rs-key-sdk),
+install from a checkout with the environment active.
 
 ```sh
-python -m pip install ./tools/rs-key-sdk/python
+git clone https://github.com/RS-Key/python-rs-key-sdk.git
+python -m pip install ./python-rs-key-sdk
 ```
 
-To install on another machine, build a wheel at the checkout root
-with `python -m pip wheel --no-deps ./tools/rs-key-sdk/python -w wheels`.
-Copy the wheel from `wheels` into your project. Use the filename you
-built in place of this revision's name.
+To use the revision tested with a specific RS-Key checkout, build its
+wheel at the root of that checkout and install it in your environment.
+On another machine, copy the wheel first and use its local path.
 
 ```sh
-python -m pip install ./rs_key_sdk-3.0.0rc2-py3-none-any.whl
+nix build '.#rs-key-sdk^dist'
+python -m pip install result-dist/*.whl
 ```
 
 Run `python -m pip show rs-key-sdk` and `rsk-emu --version` in the

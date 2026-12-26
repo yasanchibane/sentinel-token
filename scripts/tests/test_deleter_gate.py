@@ -408,7 +408,7 @@ def test_the_scope_exclusions_are_the_two_the_roadmap_names():
 
 
 def test_a_generated_source_under_a_nested_target_is_not_a_caller(tree):
-    """`tools/emu` and `tools/tui` are their own workspaces with their own
+    """`tools/emu` and `tools/emu/bundle` are their own workspaces with their own
     `target/`. A roster that walked into them would answer differently on a
     machine that had run cargo."""
     tree.write("tools/emu/target/debug/build/x/out/gen.rs", "fn f(fs: &mut Fs) { let _ = fs.delete(X); }\n")

@@ -131,5 +131,5 @@
   </g>
 
   <path d="M32 556H748" stroke="var(--line)"/>
-  <text class="foot" x="34" y="577">Reference transport: tools/rsk/ccid.py · selected applet then receives CLA INS P1 P2 [Lc data] [Le]</text>
+  <text class="foot" x="34" y="577">Reference transport: rsk-cli/rsk/ccid.py · selected applet then receives CLA INS P1 P2 [Lc data] [Le]</text>
 </svg>

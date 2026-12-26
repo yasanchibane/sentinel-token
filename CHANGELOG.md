@@ -69,6 +69,12 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 - Keep the reproducible UF2 builds and the separate Secure and Non-secure
   dependency inventories in the same release as the emulator.
 
+### Host tools
+
+- Move the CLI, dashboard and both emulator SDKs out of `tools/` and pin them in
+  `flake.lock`. The `rsk`, `rsk-tui` and `rs-key-sdk` outputs keep their
+  names. Build the npm archive with `nix build '.#typescript-rs-key-sdk^dist'`.
+
 ### Emulator
 
 - Correct the RP2350-One rear view. The side row now starts at GND above

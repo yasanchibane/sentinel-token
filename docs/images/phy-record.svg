@@ -122,5 +122,5 @@
   </g>
 
   <path d="M32 420H748" stroke="var(--line)"/>
-  <text class="foot" x="34" y="441">Source: crates/rsk-phy/src/lib.rs · reference client tools/rsk/hw.py (rsk hw)</text>
+  <text class="foot" x="34" y="441">Source: crates/rsk-phy/src/lib.rs · reference client rsk-cli/rsk/hw.py (rsk hw)</text>
 </svg>

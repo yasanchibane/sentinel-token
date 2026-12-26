@@ -247,7 +247,9 @@ rsk-emu stop
 
 Send `touch` while the application is waiting. See the
 [setup instructions](docs/emulator/overview.md#start-here) for your OS or
-[automate a touch](docs/emulator/sdk/input.md) with the SDK.
+[automate a touch](docs/emulator/sdk/input.md) with the
+[Python](https://github.com/RS-Key/python-rs-key-sdk) or
+[TypeScript](https://github.com/RS-Key/typescript-rs-key-sdk) SDK.
 
 Keep this key for testing. Its credentials can be copied with the store.
 See [protocol and firmware tests](docs/emulator/protocol-tests.md)
@@ -303,19 +305,18 @@ flowchart LR
 
 ## Host tools
 
-The development shell puts two commands on `PATH`.
+The [CLI](https://github.com/RS-Key/rsk-cli) and
+[terminal dashboard](https://github.com/RS-Key/rsk-tui) have separate repositories.
+From this checkout, Nix uses the revisions in [flake.lock](flake.lock).
 
-- **`rsk`** is the Python CLI. Try `rsk status`, `rsk backup`, `rsk lock`,
-  `rsk secure-boot`, `rsk otp`, `rsk fido`, `rsk led` or `rsk reboot`.
-  See `rsk --help` for all commands.
-- **`rsk-tui`** is a terminal dashboard for routine checks and a few
-  in-band actions. Run `rsk-tui --demo` without hardware. See the
-  [guide](docs/guides/tui.md).
+```sh
+nix run .#rsk -- --help
+nix run .#rsk-tui -- --demo --once
+```
 
-Outside the shell, install `rsk` on Python ≥ 3.9 with [uv](https://docs.astral.sh/uv/)
-or pip. Run `uvx --from ./tools rsk status`, `uv tool install ./tools` or
-`pipx install ./tools`. The [tools guide](tools/README.md) lists native
-library requirements.
+Use `nix develop` for `rsk` or `nix develop .#tui` for the dashboard.
+See the [CLI guide](docs/guides/cli.md) and [dashboard guide](docs/guides/tui.md)
+for installation without Nix and examples with a connected key.
 
 **`rsk-wipe` erases flash.** Build and flash this RAM-only image when
 you need an empty board for testing. It has no executable on `PATH`.

@@ -368,7 +368,7 @@ for recovery. If a timeout or broken connection leaves the outcome
 unknown, inspect status and events. Never automatically repeat a touch,
 PIN entry or other write.
 
-The repository's `tools/rs-key-sdk/contracts/v1.schema.json` also covers
+The repository's `tests/compat/contracts/v1.schema.json` also covers
 older report formats. For live calls follow the owner's `actions`.
 For example, `observe` is absent here. Use `events`.
 

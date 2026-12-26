@@ -14,10 +14,15 @@ First install [`rsk-emu`](../overview.md#start-here) and run
 `rsk-emu --version`. The npm package starts that executable. Pass
 `launcher` to `Emulator.start` to select a different path.
 
-Build the tarball from the root of the RS-Key checkout.
+For the revision pinned by RS-Key, run
+`nix build '.#typescript-rs-key-sdk^dist'` at the root of the firmware
+checkout. The npm archive is in `result-dist/`. To build the
+[standalone TypeScript SDK](https://github.com/RS-Key/typescript-rs-key-sdk)
+with npm, run the following commands in a new directory.
 
 ```sh
-cd tools/rs-key-sdk/node
+git clone https://github.com/RS-Key/typescript-rs-key-sdk.git
+cd typescript-rs-key-sdk
 npm ci
 npm pack
 ```

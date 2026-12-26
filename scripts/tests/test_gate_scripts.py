@@ -972,7 +972,7 @@ def test_a_quoted_pytest_is_not_a_call():
     # The comment-cut is `code_lines`', so this pins that a commented-out row
     # neither owes a pin nor answers for one — the way `NAMED` learned to.
     assert not [c for c in code_lines("# python -m pytest scripts -q\n") if PYTEST_CALL.search(unquoted(c))]
-    assert not [c for c in code_lines("true # pytest tools/rsk -q\n") if PYTEST_CALL.search(unquoted(c))]
+    assert not [c for c in code_lines("true # pytest tests/compat/tests -q\n") if PYTEST_CALL.search(unquoted(c))]
 
 
 def test_the_pytest_temp_rules_can_go_red():
@@ -983,8 +983,8 @@ def test_the_pytest_temp_rules_can_go_red():
     rather than the return code trusted. Unmutated: rc 0, 1794 passed.
 
     * the gate row's `--basetemp` deleted → `..._pins_a_basetemp`, rc 1
-    * the `tools/rsk` row's deleted instead → the same rule, rc 1, other row
-    * `tools/rsk` re-pinned onto the `gate` leaf → `..._share_a_basetemp`, rc 1
+    * the `tests/compat/tests` row's deleted instead → the same rule, rc 1, other row
+    * `tests/compat/tests` re-pinned onto the `gate` leaf → `..._share_a_basetemp`, rc 1
     * all three deleted → `..._pins_a_basetemp` names all three, rc 1
     * …and rewritten as a bare `pytest foo -q` → the same rule again, rc 1
     * every row's `pytest` renamed away → `..._there_are_pytest_rows`, rc 1
@@ -1005,9 +1005,9 @@ def test_the_pytest_temp_rules_can_go_red():
     # 1. no pin at all — every row, before this fix
     assert not pinned_at('run "x" python -m pytest scripts -q')
     # 2. the bare spelling, which a `python -m`-only pattern would not see
-    assert PYTEST_CALL.search(unquoted("pytest tools/rsk -q"))
+    assert PYTEST_CALL.search(unquoted("pytest tests/compat/tests -q"))
     # 3. two rows on one leaf: the second wipes the first at startup
-    rows = ['python -m pytest scripts -q --basetemp="$T/a"', "pytest tools/rsk -q --basetemp=$T/a"]
+    rows = ['python -m pytest scripts -q --basetemp="$T/a"', "pytest tests/compat/tests -q --basetemp=$T/a"]
     seen = [pinned_at(r) for r in rows]
     assert len(set(seen)) == 1, seen
     # 4. …and the quoting must not be what makes two paths look different

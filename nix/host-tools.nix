@@ -4,7 +4,13 @@
 # Host-side tooling for the dev shell: the Python interpreter behind the `rsk`
 # CLI + the device tests, and the `rsk` / `rsk-tui` launchers. Returns the three
 # things the dev shell drops on PATH; the two PyPI shims are internal.
-{ pkgs }:
+{
+  pkgs,
+  rskBin,
+  rskModule,
+  pythonSDK,
+  rskTui,
+}:
 let
   # ML-DSA (FIPS 204) reference implementation in pure Python — not in nixpkgs;
   # used by the PQC device test to verify signatures.
@@ -37,8 +43,10 @@ let
     doCheck = false;
   };
 
-  # The host-side Python for the `rsk` CLI (tools/rsk) + the device tests.
+  # Device tests import the same CLI modules as the pinned rsk command.
   rskPython = pkgs.python3.withPackages (ps: [
+    rskModule
+    pythonSDK
     ps.hidapi # FIDO CTAPHID transport
     ps.pyusb # raw USB: the descriptor/interface-order suites (02, 77)
     ps.cryptography # P-256 ECDH / AES-CBC / HMAC (clientPIN + MSE backup)
@@ -55,25 +63,6 @@ let
     # ykman as an importable module (keyboard-OTP test drives its OtpConnection)
     (ps.toPythonModule pkgs.yubikey-manager)
   ]);
-
-  # `rsk` as a first-class dev-shell command: finds the repo root, puts tools/
-  # on PYTHONPATH, and runs the package. Works from any subdir and under
-  # `nix develop -c rsk ...`.
-  rskBin = pkgs.writeShellScriptBin "rsk" ''
-    root="$(${pkgs.git}/bin/git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")"
-    export PYTHONPATH="$root/tools''${PYTHONPATH:+:$PYTHONPATH}"
-    exec ${rskPython}/bin/python -m rsk "$@"
-  '';
-
-  # `rsk-tui` — the Rust ratatui dashboard (tools/tui, its own workspace).
-  # cargo-runs it for the host target (overriding the repo's thumbv8m default);
-  # first run compiles, then it is instant. Reads device state natively.
-  rskTui = pkgs.writeShellScriptBin "rsk-tui" ''
-    root="$(${pkgs.git}/bin/git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")"
-    host="$(rustc -vV | sed -n 's/host: //p')"
-    exec cargo run --release --quiet --target "$host" \
-      --manifest-path "$root/tools/tui/Cargo.toml" -- "$@"
-  '';
 in
 {
   inherit rskPython rskBin rskTui;

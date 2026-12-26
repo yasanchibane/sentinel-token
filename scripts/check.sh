@@ -409,21 +409,11 @@ run "clippy (NS)"              cargo clippy -p firmware-ns -- -D warnings # rost
 # device binaries outside `crates/`. `firmware`, `firmware-ns` and `rsk-wipe` are
 # thumbv8m-only, so a host target cannot build them; nothing else is excluded.
 run "clippy (host tests)"      cargo clippy --workspace --exclude firmware --exclude firmware-ns --exclude rsk-wipe --target "$HOST" --all-targets -- -D warnings
-# tools/tui is its own workspace (host-only), so the --all/--workspace runs
-# above never see it — gate it explicitly. Its lockfile was scanned by nobody
-# until Dependabot flagged a transitive advisory from the GitHub side.
-run "fmt (tui)"                nix develop .#tui -c cargo fmt --manifest-path tools/tui/Cargo.toml --check
-run "clippy (tui)"             nix develop .#tui -c cargo clippy --manifest-path tools/tui/Cargo.toml --target "$HOST" --all-targets -- -D warnings
-# …and its tests, which nothing ran either. Both host suites belong in the same
-# gate as the firmware's. Gating them was necessary and not sufficient: the three
-# checks named as the reason — the typed confirmations, the refuse-to-guess device
-# binding, the "revoking would leave no valid key" brick guard — were asserted at
-# their helpers and at no caller, so all three stayed deletable with every test
-# green (audit run-34 #9 proved it by mutation). They are asserted at the callers
-# now: `rsk/test_refuse_to_guess.py`, `rsk/test_secureboot.py`'s stage commands,
-# and `device_tests.rs`'s `every_hid_open_site_is_classified`.
-run_tests "test (tui)"               nix develop .#tui -c cargo test --manifest-path tools/tui/Cargo.toml --target "$HOST"
-# tools/emu is the third host-only workspace (the software emulator) — same
+# The pinned dashboard lives in the read-only Nix store. Keep Cargo outputs here.
+run "fmt (tui)"                nix develop .#tui -c cargo fmt --manifest-path "$RSK_TUI_SOURCE/Cargo.toml" --check
+run "clippy (tui)"             nix develop .#tui -c cargo clippy --manifest-path "$RSK_TUI_SOURCE/Cargo.toml" --locked --target-dir target/rsk-tui --target "$HOST" --all-targets -- -D warnings
+run_tests "test (tui)"         nix develop .#tui -c cargo test --manifest-path "$RSK_TUI_SOURCE/Cargo.toml" --locked --target-dir target/rsk-tui --target "$HOST"
+# tools/emu is a separate host-only workspace (the software emulator) — same
 # reason it is gated here: nothing in the --workspace runs above can see it, and
 # an emulator that stops compiling is found when someone tries to run the
 # protocol suites without a board, which is exactly when they have no board.
@@ -479,7 +469,7 @@ run "fuzz targets alive"       fuzz_targets_are_alive
 # a link written INSIDE feature-gated code (rsk-fido's `bench` module hid three),
 # and an all-features build cannot see a link TO an item a feature removes
 # (`--features display` drops `Blinker`/`ButtonPresence`, which the default
-# firmware docs link to). `tools/tui` declares no features and `tools/emu`'s two
+# firmware docs link to). The dashboard declares no features and `tools/emu`'s two
 # only forward to rsk-fido, which `--no-deps` excludes, so for those a second
 # permutation would re-document the same source.
 #
@@ -508,7 +498,7 @@ run "rustdoc (host private)"   env RUSTDOCFLAGS="-D warnings" cargo doc --worksp
 # features, so only the firmware needs the second permutation.
 run "rustdoc (embedded)"       env BOARD=waveshare-one RUSTDOCFLAGS="-D warnings" cargo doc -p firmware -p rsk-wipe --no-deps
 run "rustdoc (firmware all-feat)" env BOARD=waveshare-one LED_KIND=none RUSTDOCFLAGS="-D warnings" cargo doc -p firmware --no-deps --all-features
-run "rustdoc (tui)"            nix develop .#tui -c env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path tools/tui/Cargo.toml --no-deps --target "$HOST"
+run "rustdoc (tui)"            nix develop .#tui -c env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path "$RSK_TUI_SOURCE/Cargo.toml" --locked --target-dir target/rsk-tui --no-deps --target "$HOST"
 run "rustdoc (emu)"            env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path tools/emu/Cargo.toml --no-deps --target "$HOST"
 # `--bins` is load-bearing: cargo-fuzz writes `doc = false` on every target, so
 # a plain `cargo doc` here documents nothing, prints no `Documenting` line and
@@ -701,7 +691,7 @@ run "vendored fork linked"     python scripts/checks/vendored_fork_gate.py
 # No `--ignore`: the tree carries no vulnerability advisory. RUSTSEC-2023-0071
 # (the `rsa` crate, no fixed release) was the last one and left with the crate.
 run "cargo-audit (SCA)"        cargo audit
-run "cargo-audit (tui SCA)"    nix develop .#tui -c cargo audit --file tools/tui/Cargo.lock
+run "cargo-audit (tui SCA)"    nix develop .#tui -c cargo audit --file "$RSK_TUI_SOURCE/Cargo.lock"
 # The emulator's own host tests — today the USB/IP codec, whose struct layouts are
 # the Linux kernel's and whose framing rule decides how many bytes come off the
 # socket next; both fail silently on the wire rather than loudly.
@@ -770,14 +760,15 @@ run "delete-caller dispositions" python scripts/checks/deleter_gate.py
 run "pytest (gate scripts)"    python -m pytest scripts -q -m "not assurance" tools/emu/tests -o gate_suite=true \
   --basetemp="$GATE_PYTEST_TMP/gate" "${GATE_PYTEST_KEEP[@]}"
 run "docs constants match code" python scripts/checks/docs_constants.py
-run "pytest (tools/rsk)"       python -m pytest tools/rsk -q \
+export RS_KEY_SOURCE="$PWD"
+run "pytest (rsk-cli)"         python -m pytest "$RSK_CLI_SOURCE/rsk" -q -p no:cacheprovider \
   --basetemp="$GATE_PYTEST_TMP/rsk" "${GATE_PYTEST_KEEP[@]}"
 # The interop allow-list is the only thing that tells an expected RS-Key/YubiKey
 # divergence from a fidelity gap, and it goes stale silently — a firmware change
 # moved maxSerializedLargeBlobArray and nobody noticed until the next two-key run.
 run "pytest (tests/interop)"   python -m pytest tests/interop -q \
   --basetemp="$GATE_PYTEST_TMP/interop" "${GATE_PYTEST_KEEP[@]}"
-run "pytest (tests/compat/guest)"       python -m pytest tests/compat/guest/tests tests/compat/tests tools/rs-key-sdk/python/tests -q \
+run "pytest (tests/compat/guest)"       python -m pytest tests/compat/guest/tests tests/compat/tests "$RSK_PYTHON_SDK_SOURCE/tests" -q -p no:cacheprovider \
   --basetemp="$GATE_PYTEST_TMP/compat" "${GATE_PYTEST_KEEP[@]}"
 run "betterleaks (history)"    betterleaks git --config .betterleaks.toml --redact --no-banner
 

@@ -37,8 +37,7 @@ are held, and the lock is the half that cannot be talked round:
   directory. It is spelled differently in every manifest that carries it, so the
   string cannot be compared; it has to be resolved.
 
-A workspace that does not depend on the crate owes neither, which is `tools/tui`
-and has to stay green. A vendored crate no workspace's lock names at all is a
+A workspace that does not depend on the crate owes neither. A vendored crate no workspace's lock names at all is a
 fork nothing builds, and that is its own direction rather than a silence.
 
 Which forks exist is DERIVED: every directory under `third_party/` whose
@@ -233,9 +232,7 @@ def audit(root):
         reached, idle = [], []
         for workspace, (lock, manifest) in read.items():
             entries = resolved(lock, crate)
-            # A workspace that does not depend on the crate owes neither
-            # direction: `tools/tui` is that case and a rule demanding a stanza
-            # from it would be a red on a manifest that is right.
+            # A workspace that never uses a fork needs no patch for it.
             (reached if entries else idle).append(workspace)
             if entries:
                 problems += held(workspace, manifest, entries, crate, home)

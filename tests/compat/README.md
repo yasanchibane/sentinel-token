@@ -14,7 +14,7 @@ It registers a credential, deletes the disposable original and verifies
 a fresh signed assertion on each of two independent copies.
 
 The Python sync, asyncio and Node checks share the variants and expected
-errors in `tools/rs-key-sdk/contracts/library.json`. To test the installed
+errors in `tests/compat/contracts/library.json`. To test the installed
 packages outside this checkout, copy that file, `library_check.py` and
 `library_check.mjs` to a directory with the npm package installed.
 Run `python -I library_check.py` and `node library_check.mjs` there.

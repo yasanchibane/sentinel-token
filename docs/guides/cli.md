@@ -78,29 +78,28 @@ rsk <group> --help    # a group's subcommands and flags
 
 ### Without Nix
 
-`rsk` also runs on any host with Python ≥ 3.9, packaged at `tools/`. With
-[uv](https://docs.astral.sh/uv/) (no install step, an ephemeral environment),
-from the repo root:
+Use Python 3.10 or later. To install the
+[standalone CLI](https://github.com/RS-Key/rsk-cli) with
+[uv](https://docs.astral.sh/uv/), run these commands from a new directory.
 
 ```sh
-uvx --from ./tools rsk status
-uvx --from ./tools rsk --help
+git clone https://github.com/RS-Key/rsk-cli.git
+cd rsk-cli
+uv tool install .
+rsk --help
 ```
 
-Or install it as a persistent tool, so plain `rsk` is on your `PATH`:
+You can also run `python -m pip install .` inside a virtual environment,
+or `uv run --locked rsk --help` to try the checkout without a permanent install.
+
+The CLI uses `hidapi` for FIDO and `pyscard` for PC/SC. On Linux, install
+the PC/SC libraries, start `pcscd` and configure [udev rules](../linux.md)
+for HID access. If a universal `pyscard` wheel crashes on Apple silicon,
+rebuild the bindings in the active arm64 Python environment.
 
 ```sh
-uv tool install ./tools        # then: rsk status
-pipx install ./tools           # or pipx
-pip install ./tools            # or a venv + pip
+ARCHFLAGS="-arch arm64" python -m pip install --force-reinstall --no-binary pyscard pyscard
 ```
-
-Two dependencies wrap system libraries: `hidapi` (the CTAPHID transport) and
-`pyscard` (PC/SC, for the CCID applets). macOS ships both frameworks and the
-wheels work out of the box. On Linux install `pcsclite` and run `pcscd` for the
-CCID half, plus udev rules for non-root HID. The full setup and the Apple-Silicon
-`pyscard` rebuild note are in [tools/README.md](https://github.com/TheMaxMur/RS-Key/blob/main/tools/README.md)
-and [Linux host setup](../linux.md).
 
 The Nix shell stays the primary, reproducible path (it also carries `picotool`,
 `ykman`, `gpg`, and the test suites). The uv/pip path is for hosts without Nix.
@@ -240,7 +239,7 @@ DEVK) instead of a bare stack trace.
 
 ## For contributors
 
-The CLI lives in `tools/rsk/`: one module per group, each exposing a
+The [CLI source](https://github.com/RS-Key/rsk-cli/tree/main/rsk) has one module per group, each exposing a
 `register(sub)` that adds its argparse subparser, wired together in
 `__main__.py`. Shared helpers (error exit, the `--pin` flag + PIN resolution,
 the picotool runner, the FIDO HID connect) live in `common.py`. The raw CTAPHID
@@ -251,8 +250,8 @@ and `common.add_pin_arg` (the shared flag), so consistency is structural, not
 per-command discipline. The pure-logic unit tests need no device:
 
 ```sh
-# from tools/ (or: uv run --extra test python -m pytest …)
-nix develop -c bash -c 'cd tools && python -m pytest rsk/'
+# From the rsk-cli checkout
+nix develop -c python -m pytest -q
 ```
 
 Host-tool changes like these do **not** bump the firmware `bcdDevice`. See

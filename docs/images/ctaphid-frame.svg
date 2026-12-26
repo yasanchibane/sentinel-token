@@ -102,5 +102,5 @@
   </g>
 
   <path d="M32 412H748" stroke="var(--line)"/>
-  <text class="foot" x="34" y="433">Reference transport: tools/rsk/ctaphid.py · CID assigned by the CTAPHID_INIT handshake</text>
+  <text class="foot" x="34" y="433">Reference transport: rsk-cli/rsk/ctaphid.py · CID assigned by the CTAPHID_INIT handshake</text>
 </svg>

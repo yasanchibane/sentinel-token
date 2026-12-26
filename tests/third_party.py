@@ -189,8 +189,8 @@ DIVERGENCES: dict[str, dict[str, str]] = {
     # the dominant client copes with either.
     #
     # Listed rather than "fixed" because moving to the other reading is a wire
-    # change: a `bcdDevice` bump and every reader of these DOs (`tools/tui`'s
-    # `ber_find`, `tools/rsk`, the trusted display's OpenPGP screens) revisited.
+    # change: a `bcdDevice` bump and every reader of these DOs (`rsk-tui`'s
+    # `ber_find`, `rsk-cli`, the trusted display's OpenPGP screens) revisited.
     # That is the maintainer's call on an ambiguous spec, not a test's.
     "openpgp": {
         "::test_ds_counter": "§4.4.1 vs §7.2.6: we send DO 7A with its own tag; the example omits it",

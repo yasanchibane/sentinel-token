@@ -238,7 +238,7 @@ async def check_async(contract, backend, board, panel):
 if __name__ == "__main__":
     path = Path(__file__).with_name("library.json")
     if not path.exists():
-        path = path.resolve().parents[2] / "tools/rs-key-sdk/contracts/library.json"
+        path = path.resolve().parent / "contracts/library.json"
     contract = json.loads(path.read_text())
     variants = [v for v in contract["variants"] if not sys.argv[1:] or v["backend"] in sys.argv[1:]]
     assert variants

@@ -178,7 +178,23 @@ reason = "SDL2 alone, for the tools/emu --display window (flake.nix:9-15). Nothi
 
 [[not_tcb]]
 input = "flake-utils"
-reason = "eachDefaultSystem plumbing (flake.nix:36). It emits no binary into any build; it decides which systems the outputs are instantiated for."
+reason = "The eachSystem helper generates flake outputs for the supported hosts. It emits no binaries."
+
+[[not_tcb]]
+input = "rsk-cli"
+reason = "Host commands and device-test imports. The flash app uses rsk to request a reboot after signing. The CLI does not build the image or run a proof."
+
+[[not_tcb]]
+input = "rsk-tui"
+reason = "The dashboard runs on the host. Its Rust dependencies are built separately and never linked into the firmware or proof harnesses."
+
+[[not_tcb]]
+input = "python-rs-key-sdk"
+reason = "The Python client drives a running emulator in integration tests. No firmware or proof build consumes the client or its wheel."
+
+[[not_tcb]]
+input = "typescript-rs-key-sdk"
+reason = "The Node client connects to the emulator after it is built. Its JavaScript, declarations and npm dependencies do not enter a firmware image or proof."
 
 # ---- The FFI boundaries -------------------------------------------------------
 # The criterion's sixth category. A boundary is every place a Rust name in this

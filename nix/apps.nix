@@ -6,62 +6,14 @@
 #   nix run .#rsk -- status        # the Python device CLI
 #   nix run .#rsk-tui              # the ratatui dashboard (prebuilt host binary)
 #   nix run .#flash -- [UF2]       # build + sign + flash, one command (secure boot)
-#
-# Hand it pkgs, the flake `self` (source for the CLI + TUI), the host toolchain,
-# the `rskPython` interpreter (host-tools.nix), and the default firmware package
-# (the reproducible unsigned image the flasher seals).
 {
   pkgs,
-  self,
-  toolchain,
-  rskPython,
+  rskBin,
+  rskTui,
   firmwarePackage,
 }:
 let
   inherit (pkgs) lib;
-
-  # The Python `rsk` CLI as a standalone app: the interpreter already carries
-  # every dep (host-tools.nix); point PYTHONPATH at the in-store `tools/` tree so
-  # `import rsk` resolves without a checkout, and run the package.
-  rskApp = pkgs.writeShellApplication {
-    name = "rsk";
-    runtimeInputs = [ rskPython ];
-    text = ''
-      export PYTHONPATH="${self}/tools''${PYTHONPATH:+:$PYTHONPATH}"
-      exec python -m rsk "$@"
-    '';
-  };
-
-  # The ratatui dashboard, built as a prebuilt host binary (no compile-on-run).
-  # Reuse the pinned fenix toolchain (its host rust-std builds host binaries);
-  # tools/tui is its own detached workspace with its own Cargo.lock (crates.io
-  # only — no git deps, so no outputHashes). System deps mirror the dev shell:
-  # pcsclite + libudev on Linux; the apple SDK frameworks come from the darwin
-  # stdenv (the dev-shell tui build needs no explicit framework inputs either).
-  rustPlatform = pkgs.makeRustPlatform {
-    cargo = toolchain;
-    rustc = toolchain;
-  };
-  rskTuiPkg = rustPlatform.buildRustPackage {
-    pname = "rsk-tui";
-    version = "0.1.0";
-    src = self;
-    sourceRoot = "source/tools/tui";
-    cargoLock.lockFile = ../tools/tui/Cargo.lock;
-    nativeBuildInputs = [ pkgs.pkg-config ];
-    buildInputs = lib.optionals pkgs.stdenv.isLinux [
-      pkgs.pcsclite
-      # libudev (hidapi's hidraw backend) — `udev` is systemd-minimal-libs, which
-      # keeps libudev.so.1 in lib/; `systemd` does not, so it linked but lost the
-      # library at runtime.
-      pkgs.udev
-    ];
-    meta = {
-      description = "RS-Key device dashboard — a self-contained ratatui cockpit";
-      license = lib.licenses.agpl3Only;
-      mainProgram = "rsk-tui";
-    };
-  };
 
   # One-command flasher wrapping the secure-boot ritual (docs/production.md,
   # docs/build.md). With no argument it seals the reproducible default firmware
@@ -77,7 +29,7 @@ let
       pkgs.picotool
       pkgs.gnupg # gpgconf, to free the CCID reader before the reboot
       pkgs.coreutils
-      rskApp # `rsk reboot bootsel`
+      rskBin # `rsk reboot bootsel`
     ];
     text = ''
       keys_dir="''${RS_KEY_SECRETS:-$HOME/.rs-key-secrets}"
@@ -177,19 +129,19 @@ let
 in
 {
   packages = {
-    rsk = rskApp;
-    rsk-tui = rskTuiPkg;
+    rsk = rskBin;
+    rsk-tui = rskTui;
     rsk-flash = flashApp;
   };
 
   apps = {
     rsk = {
       type = "app";
-      program = "${rskApp}/bin/rsk";
+      program = "${rskBin}/bin/rsk";
     };
     rsk-tui = {
       type = "app";
-      program = "${lib.getExe rskTuiPkg}";
+      program = "${lib.getExe rskTui}";
     };
     flash = {
       type = "app";

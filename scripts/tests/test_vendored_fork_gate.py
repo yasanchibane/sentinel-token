@@ -16,7 +16,7 @@ case then proves that a clean tree is clean — which is the first case's job.
 
 Both directions, because a guard that cannot go green is deleted as fast as one
 that cannot go red. Four fixtures must NOT move the answer: a workspace that does
-not depend on the crate (`tools/tui`), a vendored directory that is not a crate
+not depend on the crate (`tools/viewer`), a vendored directory that is not a crate
 at all (the two pytest suites), an upstream lock shipped inside the vendored copy,
 and prose added above every stanza.
 """
@@ -107,8 +107,8 @@ class Tree:
         self.write("fuzz/Cargo.lock", PATCHED_LOCK)
         self.write("tools/emu/Cargo.toml", manifest("emu", "../../third_party/sequential-storage"))
         self.write("tools/emu/Cargo.lock", PATCHED_LOCK)
-        self.write("tools/tui/Cargo.toml", "[package]\nname = \"tui\"\nversion = \"0.1.0\"\n")
-        self.write("tools/tui/Cargo.lock", TUI_LOCK)
+        self.write("tools/viewer/Cargo.toml", "[package]\nname = \"tui\"\nversion = \"0.1.0\"\n")
+        self.write("tools/viewer/Cargo.lock", TUI_LOCK)
         # `forks` and `workspaces` ask git what the tree is, so the fixture must
         # be a checkout — and one that ignores build output, like the real one.
         self.write(".gitignore", "target/\n")
@@ -175,7 +175,7 @@ def test_the_summary_names_both_halves(tree, capsys):
     said = summary(tree, capsys)
     assert "sequential-storage at third_party/sequential-storage" in said, said
     assert "linked by Cargo.toml, fuzz/Cargo.toml, tools/emu/Cargo.toml" in said, said
-    assert "not depended on by tools/tui/Cargo.toml" in said, said
+    assert "not depended on by tools/viewer/Cargo.toml" in said, said
 
 
 def test_a_control_mutant_stays_green(tree, capsys):
@@ -393,14 +393,14 @@ def test_the_fork_floor_refuses_an_empty_derivation(tree, capsys):
 def test_the_workspace_floor_refuses_a_single_lock(tree, capsys):
     """The same shape on the other derivation, and floored at two rather than one
     because the case this row is about is a DETACHED workspace."""
-    for rel in ("fuzz/Cargo.lock", "tools/emu/Cargo.lock", "tools/tui/Cargo.lock"):
+    for rel in ("fuzz/Cargo.lock", "tools/emu/Cargo.lock", "tools/viewer/Cargo.lock"):
         (tree.root / rel).unlink()
     said = red(tree, capsys)
     assert f"the checkout has 1 Cargo.lock(s), under the floor of {gate.FLOOR_WORKSPACES}" in said, said
 
 
 def test_a_workspace_that_does_not_depend_owes_nothing(tree, capsys):
-    """The green control, and the reading that would break the tree: `tools/tui`
+    """The green control, and the reading that would break the tree: `tools/viewer`
     has no entry and no stanza, and a rule demanding one from every workspace is
     a red on a manifest that is right. Driven by giving it a second sibling."""
     before = summary(tree, capsys)
@@ -408,4 +408,4 @@ def test_a_workspace_that_does_not_depend_owes_nothing(tree, capsys):
     tree.write("tools/rescue/Cargo.lock", TUI_LOCK)
     said = summary(tree, capsys)
     assert said != before
-    assert "not depended on by tools/rescue/Cargo.toml, tools/tui/Cargo.toml" in said, said
+    assert "not depended on by tools/rescue/Cargo.toml, tools/viewer/Cargo.toml" in said, said

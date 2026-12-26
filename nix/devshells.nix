@@ -12,6 +12,9 @@
   rskPython,
   rskBin,
   rskTui,
+  rsk-cli,
+  rsk-tui,
+  python-rs-key-sdk,
 }:
 let
   llvmBin = "${toolchain}/lib/rustlib/${pkgs.stdenv.hostPlatform.rust.rustcTarget}/bin";
@@ -107,6 +110,11 @@ rec {
     ];
 
     buildInputs = [ sdl2 ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.pcsclite;
+
+    # Run the client test suites from the same revisions as the installed commands.
+    RSK_CLI_SOURCE = rsk-cli.outPath;
+    RSK_TUI_SOURCE = rsk-tui.outPath;
+    RSK_PYTHON_SDK_SOURCE = python-rs-key-sdk.outPath;
 
     # Cargo may prefer rustup's subcommand shims in ~/.cargo/bin over PATH.
     RUSTUP_TOOLCHAIN = "${toolchain}";

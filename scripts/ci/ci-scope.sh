@@ -45,7 +45,7 @@ MUTANTS='^(crates/|Cargo\.(toml|lock)$|\.cargo/|\.config/nextest\.toml$|rust-too
 PROOFS_STATE='^(crates/rsk-(fido|fs|store)/|rsk-wipe/|scripts/testing/kani\.sh$)'
 
 # These host and registry paths still run the ordinary checks and assurance.
-HOST_ONLY='^(tools/(rsk|tui|rs-key-sdk)/|assurance/|scripts/(checks/|tests/|(check-assurance|reproduce)\.sh$))'
+HOST_ONLY='^(assurance/|scripts/(checks/|tests/|(check-assurance|reproduce)\.sh$))'
 GUIDE='^docs/guides/[[:alnum:]_-]+\.md$'
 
 classify() {
@@ -180,7 +180,7 @@ crates/rsk-fido/src/getinfo.rs"                              "firmware=true emul
   check "the firmware"         "firmware/src/main.rs"        "firmware=true docs_only=false"
   check "an on-device test"    "tests/10_fido_getinfo.py"    "firmware=false emulator=true docs_only=false"
   check "the image runner"     "scripts/testing/image-suites.sh"    "firmware=false emulator=true docs_only=false"
-  check "the host CLI"         "tools/rsk/led.py"            "firmware=false emulator=false docs_only=false"
+  check "the client contracts" "tests/compat/contracts/library.json" "firmware=false emulator=true docs_only=false"
   check "the toolchain pin"    "flake.lock"                  "firmware=true emulator=true docs_only=false"
   # The nix tree is split: what pins the toolchain reaches every image, what
   # packages a host tool reaches none of them.
@@ -201,7 +201,7 @@ crates/rsk-fido/src/getinfo.rs"                              "firmware=true emul
   check "the wiper"            "rsk-wipe/src/main.rs"        "proofs=true proofs_state=true"
   check "the tier script"      "scripts/testing/kani.sh"             "proofs=true proofs_state=true"
   check "a doc alone, proofs"  "docs/guides/display.md"      "proofs=false proofs_state=false"
-  check "the host CLI, proofs" "tools/rsk/led.py"            "proofs=false proofs_state=false"
+  check "client contracts, proofs" "tests/compat/contracts/library.json"            "proofs=false proofs_state=false"
   check "nothing known, proofs" ""                           "proofs=true proofs_state=true"
   check "accepted mutants"      "scripts/mutants/mutants-accepted.txt" "mutants=true proofs=false"
   check "mutation toolchain"    "flake.lock"                  "mutants=true"
