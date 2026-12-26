@@ -99,8 +99,16 @@ button key when shortcuts are enabled and the desktop has focus.
 A free button gesture requires **Enable physical button gestures**.
 
 Choose **Board view → Token2 Pico** for the narrow board with a
-white indicator. **RP2350-One** has a color indicator. Both use the
-same virtual button. Choosing a model changes the artwork only.
+white indicator. The back identifies the white LED on GPIO25 and
+the RGB LED on GPIO22. **RP2350-One** has a color indicator.
+On either model, click **BOOT** on the left. The right switch
+(**MODE** or **RESET**) has no action in the emulator.
+Choosing a model changes the artwork only.
+
+On the RP2350-One, use the rear view to inspect the solder pads.
+The right column runs from GND at the top through GPIO25 to GPIO17.
+The three debug pads read CLK, GND and DIO from left to right.
+The edge pin numbers are on the front.
 
 [![Token2 Pico unlocked for inspection](../../images/emulator/token2-rotate.png)](../../images/emulator/token2-rotate.png)
 

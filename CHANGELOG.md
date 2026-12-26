@@ -71,6 +71,10 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ### Emulator
 
+- Correct the RP2350-One rear view. The side row now starts at GND above
+  GPIO25 and ends at GPIO17. The edge labels appear on the front only.
+- Fix the Token2 Pico rear labels for the white LED (GPIO25) and RGB
+  LED (GPIO22).
 - Start bundled Picoem keys faster. Run initial flash setup on the
   virtual clock and keep the first local USB connection on the same
   boot for both button and display boards.

@@ -43,6 +43,20 @@ fn all_models_render_front_side_and_rear_without_sending_input() {
 }
 
 #[test]
+fn one_rear_exposes_ground_and_gpio_25_through_17() {
+    let rear = Model::get(Kind::One).render([532, 1008], vec2(std::f32::consts::PI, 0.), None);
+    // Sample inside the pad column. Ignore isolated gold pixels at the edges.
+    let gold = |y| {
+        let pixel = rear[(403, y)];
+        pixel.r() > pixel.g() && pixel.g() > pixel.b() && pixel.g() > 100
+    };
+    let pads = (1..rear.height() - 12)
+        .filter(|&y| !gold(y - 1) && (y..y + 12).all(gold))
+        .count();
+    assert_eq!(pads, 10);
+}
+
+#[test]
 fn outside_hits_and_stale_releases_do_not_send_a_command() {
     let ctx = egui::Context::default();
     let mut device = Device::new("test.sock".into());
