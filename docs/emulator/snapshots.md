@@ -40,15 +40,23 @@ after taking the snapshot would erase the matching server record.
 
 ## In the desktop
 
-Stop `alice` under **Actions**. Open **Library → Devices**, select
-`alice` and enter `enrolled` in **Name**. Choose **Save snapshot**.
+1. On `alice`, open **… → Stop**. Check that the dialog says the
+   store will remain on disk. If it warns that the state will be
+   deleted, choose **Cancel** and check which key you selected.
+2. With the key stopped, open **Key library** in Focus. If another
+   key is still running, use **Workbench → Library**.
+3. Under **Devices**, select `alice`. Copy the device ID below the
+   table. Enter `enrolled` in **Name** and choose **Save snapshot**.
 
 [![The stopped alice key with enrolled entered beside Save snapshot](../images/emulator/save-snapshot.png)](../images/emulator/save-snapshot.png)
 
-Choose **Related snapshots** and select `enrolled`. **Copied from**
-matches the device ID on the previous screen. Enter a short reminder
-in **Note** and choose **Save note**. Use one line of up to 512 bytes.
-Keep PINs and account details out of the note.
+Choose **Related snapshots** and select `enrolled`. Check that
+**Copied from** matches the ID you copied. You can add a reminder
+such as `registered` in **Note** and choose **Save note**. Use one
+line of up to 512 bytes. Keep PINs and account details out of it.
+
+To try the registration on a separate saved key, enter `spare` in
+**Name** and choose **Create copy**. Open **Devices** to find it.
 
 [![The enrolled snapshot selected under Snapshots of alice with spare entered for a saved copy](../images/emulator/related.png)](../images/emulator/related.png)
 
@@ -152,7 +160,7 @@ The device ID stays the same. If `cleanup_pending` is true, the switch
 succeeded but old files may remain. Keep the backup and check storage
 before another restore.
 
-[![Previous state saved as before-cf6fc212fcddb37d5c5e while the list still shows only snapshots of alice](../images/emulator/restore-backup.png)](../images/emulator/restore-backup.png)
+[![The backup name appears below the restore controls. The list still shows only snapshots of alice](../images/emulator/restore-backup.png)](../images/emulator/restore-backup.png)
 
 **To undo**, choose **Show all**. The backup belongs to `spare`, so it
 is hidden by the **Snapshots of alice** filter in this capture. Select

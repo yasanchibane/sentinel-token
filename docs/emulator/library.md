@@ -28,9 +28,14 @@ rsk-emu stop alice
 rsk-emu list
 ```
 
-Open `rsk-emu` from the same shell and choose **Library → Devices**.
-Click `alice` to see its ID. The sidebar counts one saved key and one
-temporary key. Closing the window leaves `trial` running.
+Open `rsk-emu` from the same shell. Click the connection count in the
+lower left, even if it reads **0 connected**, and choose **Library**.
+You can also open **Library** from the Workbench sidebar. When no
+keys are running, choose **Key library** in Focus.
+
+Under **Devices**, click `alice` in the table. Check the ID below it.
+The sidebar shows one saved key and one temporary key. Closing the
+window leaves `trial` running.
 
 [![Library shows alice stopped and trial exporting. Selecting alice reveals its ID and Start button.](../images/emulator/library.png)](../images/emulator/library.png)
 
@@ -62,6 +67,19 @@ and **Profiles**. Use 1–32 ASCII letters, digits, hyphens or underscores.
 Start with a letter or digit. The emulator reserves 32-character hex IDs
 and Windows device names such as `CON`, `NUL` and `COM1` on all platforms.
 A temporary session cannot take a saved device's name.
+
+## Before updating the emulator
+
+Stop your saved keys and keep the original emulator, the firmware you used
+and a private backup of the [library](#where-the-files-live). For a single
+key you can also [export a private copy](#move-state-privately). Anyone
+with the archive can read its credentials.
+
+After updating, start the key and sign in to a test account. Seeing the
+profile, report or snapshot in the library only confirms that the emulator
+can read its metadata. If startup reports `incompatible store or build`,
+reopen the key with the [matching build](builds.md#pin-the-result).
+Restoring a snapshot also requires a compatible build.
 
 ## Where the files live
 
@@ -154,13 +172,16 @@ separately. File hashes detect damage but cannot identify who made a copy.
 1. Select the stopped `alice` in **Devices**. Enter an unused path
    such as `alice.rsk` in **File**. Tick the confirmation box and
    choose **Export private copy**.
-2. On the receiving installation, enter `alice.rsk` in **File** and an
-   unused name such as `imported` in **Name**. Choose **Import** and
-   check the new entry before retiring the original.
+2. On the receiving installation, open **Library → Devices**. In
+   **File**, enter the path to the archive. In **Name**, enter an
+   unused name such as `imported`. Choose **Import**.
+3. Select `imported` and check its ID. It has a new library ID but
+   shares the original USB identity. Disconnect the original before
+   testing a sign-in with the copy.
 
 [![The export warning and confirmation for alice.rsk on a stopped key](../images/emulator/export-key.png)](../images/emulator/export-key.png)
 
-[![The same file with imported as the new name and Import enabled](../images/emulator/import-key.png)](../images/emulator/import-key.png)
+[![The File field contains alice.rsk. Entering imported in Name enables Import](../images/emulator/import-key.png)](../images/emulator/import-key.png)
 
 ```sh
 rsk-emu export alice --output alice.rsk

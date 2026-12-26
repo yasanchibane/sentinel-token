@@ -11,17 +11,28 @@ use a [snapshot](snapshots.md).
 
 ## Keep a profile in the desktop library
 
-Open **Profiles → Create profile** and enter a **Profile name**.
-Choose **Edit a copy** to start with a built-in template. Valid edits
-save automatically in the local library. Wait for **Saved locally** or
-choose **Done** to finish saving. Closing Profiles brings you back to
-the same view. **New key** opens a key form with that profile.
-From an open form, use **Browse profiles → Select** to keep the key
-name and backend. Open **Manage library** for import and removal.
+Open **Profiles** in the top bar. Choose **Create profile** for a blank
+profile or **Edit a copy** next to a built-in template. Enter a
+**Profile name** such as `trial`. The selection in **Board & USB**
+determines which board and interfaces a new key will use.
 
-Use **Export** to write a new TOML file. The terminal command
-`rsk-emu profile list` lists your saved profiles. Editing a library
-profile updates that entry. Editing a copy leaves the original alone.
+[![Device profile named trial with RP2350-One and all three interfaces selected. Saved locally appears beside Done](../images/emulator/builder.png)](../images/emulator/builder.png)
+
+Wait for **Saved locally**. You can also choose **Done** to finish a
+pending save. To check from a terminal, run `rsk-emu profile list`.
+Invalid changes leave the last saved version intact. An inline PIN,
+password or seed turns autosave off. Use a
+[reference](#reuse-a-profile-with-different-values) to keep those
+values out of the profile.
+
+| To do this | In **Profiles** |
+| --- | --- |
+| Check a profile without starting a key | Click its name to open **Review** |
+| Start from a saved profile | Choose **New key** next to its name |
+| Keep the name and backend in a form you already opened | In **New key → Device**, choose **Browse profiles** and then **Select** |
+| Update a library entry | Choose **Edit**. Existing keys keep their state |
+| Write a separate TOML file | Choose **Export**, enter an unused path and choose **Export .toml** |
+| Import or remove a profile | Open **Manage library** |
 
 The desktop and `--profile` accept the same four read-only templates.
 
@@ -46,12 +57,10 @@ Use **Review** to check the board, interfaces, USB identity, firmware,
 applications, LED and PIN policy before export. The credential list shows
 which fields you configured and hides the values and reference names.
 
-Use [references](#reuse-a-profile-with-different-values) for secrets.
-A literal PIN or other test secret disables autosave. Invalid edits
-also leave the previous version intact. For a separate TOML file,
-enter an unused path under **Export to** and click **Export .toml**.
-Export writes literal test values in plain text and refuses to replace
-an existing file.
+You can export directly from the editor using **Export to**. Choose a
+new file in an existing directory. Export refuses to overwrite a file.
+It writes inline test values in plain text, even when the editor masks
+them on screen.
 
 ## Pick an example
 
@@ -93,32 +102,33 @@ accept a touch alone.
 
 ### In the desktop
 
-1. Choose **New key → Create profile**. Keep the
-   [button board and default USB interfaces](../images/emulator/builder.png).
-2. In **PINs & secrets**, enable **FIDO Client PIN**. Leave **From file**
-   clear and type `04829071`. The editor masks the digits on screen
-   and writes them as text in the file.
-3. Scroll inside the credentials list. Check **Minimum PIN length**,
+1. In **New key → Device**, choose **Create profile**. Keep the
+   RP2350-One board and all three USB interfaces. Leave the profile
+   name empty for this file-only example.
+2. Open **PINs & secrets**. Enable **FIDO Client PIN**, leave
+   **From file** clear and enter `04829071`. The editor masks the
+   digits and shows **Autosave off**.
+3. Scroll down in the credentials list. Enable **Minimum PIN length**,
    set it to **6** and check **Always require user verification**.
-   These settings appear once you enable the Client PIN.
-4. Enter `pin.toml` under **Export to** and choose **Export .toml**.
-   Use a new filename in an existing directory. If you saved the TOML
-   block above, select that file with **Browse** instead.
 
-The following capture shows the same PIN fields in the earlier editor.
+[![A masked FIDO Client PIN with From file clear and pin.toml as the export destination](../images/emulator/pin-fields.png)](../images/emulator/pin-fields.png)
 
-[![PINs and secrets scrolled to show a masked FIDO PIN, minimum length 6, Always require user verification and the filename pin.toml](../images/emulator/pin-fields.png)](../images/emulator/pin-fields.png)
+Open **Review**. Check **Credentials** for **FIDO Client PIN**.
+The last two rows should say **Minimum 6** and **Always verify**.
+The warning below them reminds you that the exported file contains
+the test PIN.
 
-Choose **Preview**. The line under the buttons is a quick
-way to catch a mistake. **USB fido, ccid, otp** lists the interfaces
-and **Setup fido** identifies the settings the owner will apply.
+[![Review shows the FIDO Client PIN policy and warns that the file contains literal test values](../images/emulator/pin-preview.png)](../images/emulator/pin-preview.png)
 
-[![New key with pin.toml selected, button board and all three interfaces. Setup fido identifies the one configured applet](../images/emulator/pin-preview.png)](../images/emulator/pin-preview.png)
+Enter `pin.toml` in **Export to** and choose **Export .toml**.
+If you already created the file from the TOML block, use the folder
+beside **Device profile** in the new key form to select it instead.
+Choose **Preview** in the form to check the selected profile before
+starting the key.
 
-Give the temporary key the name `trial` and choose **Start key**.
-Leave **State & build → Keep in library** off for this exercise.
-If you plan to sign in again tomorrow, [save the device](library.md)
-when you create it.
+Name the key `trial`. Leave **State & build → Keep in library** off
+for a temporary key. To [keep the device](library.md) for another
+session, turn it on now. Choose **Start key**.
 
 ### In a terminal
 
@@ -185,7 +195,7 @@ its own value. In **PINs & secrets**, check **From file** and enter
 `alice_pin`. That is the **entry name**. The path goes in **Secrets**
 back in the New key form.
 
-[![From file is checked next to FIDO Client PIN. The field contains the reference alice_pin and the same two policy settings](../images/emulator/pin-ref.png)](../images/emulator/pin-ref.png)
+[![FIDO Client PIN uses From file and the reference alice_pin. The profile is named shared](../images/emulator/pin-ref.png)](../images/emulator/pin-ref.png)
 
 Save the following as `shared.toml`. The PIN reference goes in the same
 field as the inline value.
@@ -222,9 +232,12 @@ when creating the device. If validation passes and startup says
 
 ## Fix a field before starting
 
-[![Saving a profile with wrong in the Chip ID field reports that identity.chip_id needs 16 hex digits](../images/emulator/bad-profile.png)](../images/emulator/bad-profile.png)
+[![The Board and USB tab flags wrong in Chip ID and asks for 16 hex digits](../images/emulator/bad-profile.png)](../images/emulator/bad-profile.png)
 
-The earlier editor shown here rejected `wrong` in **Chip ID**. Clear it to
-use the backend default or enter exactly 16 hexadecimal digits, such
-as `0102030405060708`. See [field constraints and startup errors](reference/profile.md#distinguish-parse-errors-from-startup-errors)
-for the checks that need a selected backend.
+In **Board & USB**, typing `wrong` in **Chip ID** stops autosave.
+The editor shows the affected TOML field, `identity.chip_id`, below
+the form. Clear the field to use the backend default or enter exactly
+16 hexadecimal digits, such as `0102030405060708`. Wait for
+**Saved locally** before reopening the profile. Some
+[checks need a selected backend](reference/profile.md#distinguish-parse-errors-from-startup-errors)
+and run when you start a key.

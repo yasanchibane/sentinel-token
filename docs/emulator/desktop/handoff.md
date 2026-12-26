@@ -3,14 +3,15 @@
 
 # Move control between a test and a person
 
-Pausing **Timeline** stops only the review cursor. Playback does not
-claim a lease or resume a paused SDK. Switch to **Workbench** to use
-**Actions → Take control** or **Actions → Resume**. A change of owner
-invalidates a touch in progress even if the request number stays the same.
+In **Workbench**, click **…** in the header to open **Actions**.
+If you see **Input held by python**, the test controls the key. If
+you see **Paused**, the test is waiting for someone to resume it.
+These states can overlap.
 
-You can open **Workbench → Events** while a test controls a key. To give a person a
-turn at the controls, the test needs to **release input**. To keep the
-test from running ahead while you inspect the key, **pause** it.
+You can inspect **Events** in either state. Pausing **Timeline** only
+stops playback. It leaves the SDK and the input lease alone. A change
+of controller cancels a touch in progress even if the request number
+stays the same.
 
 | Action | What changes | What stays live |
 | --- | --- | --- |
@@ -34,8 +35,9 @@ name throughout if you already have an `alice`.
 rsk-emu start --name alice --export-only
 ```
 
-Open the desktop with `rsk-emu`, select **Workbench → alice → Events** and leave
-the window open. With the [Python SDK](../sdk/python.md) installed,
+Open `rsk-emu`, choose **Workbench** and select `alice`. Expand the
+inspector to open **Events**. Leave the window open. With the
+[Python SDK](../sdk/python.md) installed,
 save this as `handoff.py` and run `python handoff.py` in terminal B.
 Use an interactive shell with `CI` unset. The SDK disables interactive
 pauses when `CI` has a nonempty value.
@@ -74,15 +76,15 @@ requires permission to change the session.
 
 ### 2. Yield and resume
 
-Press Enter in B. Look for **control-released** followed by **pause**.
-Select the pause row. Here `controller` is already `null` and
+Close the menu and press Enter in B. Look for **Control released**
+followed by **Pause**. Select the pause row and reopen **Actions**. Here `controller` is already `null` and
 `control_epoch` is 2. You have 120 seconds to inspect the key.
 
 [![Event 3 releases control before event 4 pauses the test. The Actions menu offers Resume](../../images/emulator/resume-test.png)](../../images/emulator/resume-test.png)
 
 Choose **Actions → Resume** or run `rsk-emu resume alice` in A. Use
 one of them once. In B, expect the session ID, an empty prompt on this
-idle key and a step number. In the [finished timeline](../../images/emulator/returned.png),
+idle key and a step number. In the [event stream](../../images/emulator/returned.png),
 **#5** resumes the test, **#6–#8** show the new claim, step and release.
 Here Python printed `Step 7`. Search for `#7` to find that marker.
 
@@ -98,12 +100,12 @@ to inspect the screen. If you only need to look, leave the prompt
 unchanged and resume. If you answer it, the prompt the test was waiting
 on may already be gone.
 
-In the [denied sign-in](events.md#follow-a-refusal-and-a-retry), Python
-paused while the key was waiting. A person chose **Deny**. The client
-received CTAP `27` and Python raised `StaleRequest`. The first result
-describes the sign-in. The second tells the test to discard its previous
-input target. Read `key.status()` and `key.prompt()` again. Let the
-application start a new attempt before answering.
+For example, pause the Python test after a sign-in prompt appears.
+Close **Actions** and choose **Deny** in the banner. The USB client
+receives [CTAP `27`](events.md#after-deny) and the Python call raises
+`StaleRequest`. Both results describe the same action. Discard the
+old request, then read `key.status()` and `key.prompt()` again. Wait
+for the application to start a new attempt before answering.
 
 | Symptom | Next action |
 | --- | --- |

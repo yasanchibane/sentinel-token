@@ -60,11 +60,13 @@ inspect events on the emulator host.
 
 ## Follow one sign-in across both paths
 
-Open [the captured exchange](../images/emulator/assertion.png). The
-browser requested an assertion for `localhost` in event **#75**. The
-key replied in **#79**. The rows between them describe the user input.
-Here is the same exchange grouped into messages for a Native button key.
-Time runs down the page.
+In [Workbench](../images/emulator/assertion.png), the test client asked
+for an assertion for `demo.example` in event **#17**. The key replied
+in **#21**. Look between those rows for the user input.
+
+The diagram follows a browser on `localhost` in a separate session.
+The same exchange uses **#75** and **#79** here. Follow the USB
+request down the page and the control calls across it.
 
 [![The browser sends GetAssertion through USB. A second client reads the prompt and approves it. The signed assertion returns over USB. Response 79 links to request 75.](../images/emulator/assertion-flow.svg)](../images/emulator/assertion-flow.svg)
 

@@ -3,14 +3,21 @@
 
 # Answer a prompt
 
-Check the selected key in **Focus** or the [Workbench sidebar](workspace.md#work-with-two-keys).
-The display faces forward and button boards face up. Click **Rotate**
-or press **R** to inspect the model. Drag to turn it. Flick to keep it
-turning and grab it again to stop. **Lock** or
-**Escape** returns to the front. Open **Board view** with the **…** button
-next to **Rotate**. It offers a rear view, zoom and **Fit**. The rear view and rotation both disable input.
+Check the key name in **Focus** or the [Workbench sidebar](workspace.md#work-with-two-keys).
+If you are in **Timeline**, choose **Return to live**. The board in
+an event preview is read-only.
+
+Button boards start face up. The display faces you. Both start locked
+in position so a click goes to the key. To inspect the hardware, choose
+**Rotate** or press **R**. Drag to turn the model. A flick keeps it
+spinning until you grab it again. The **…** beside **Rotate** opens
+**Board view**, where you can inspect the back or change the zoom.
+
+While rotating, choose **Lock** or press **Escape** to return to the
+front. If you selected **Back**, choose **Board view → Front**. You
+can answer a request once the front is locked in place.
 Turn off **Interface animations and rotation inertia** in **Settings →
-Appearance** to stop on release and keep the desktop lights steady.
+Appearance** to stop the model when you release it and keep the desktop lights steady.
 
 ## Button
 
@@ -20,15 +27,17 @@ the controls that appear below the board during a request.
 
 [![Focus with a pending GetAssertion on a button key and the Press BOOT and Deny controls](../../images/emulator/focus-button.png)](../../images/emulator/focus-button.png)
 
-The selected key here is named `button-lab`. Click its outlined BOOT
-switch, choose **Press BOOT** below it or press **Space** with
-shortcuts enabled. Check the key name first if more than one key
-is waiting.
+The selected key here is named `button-lab`. Check the key name first
+if more than one key is waiting. Choose **Inspect request** to check
+the operation and relying party.
 
-Choose **Inspect request** to open the event list. Check the
-operation and relying party on the corresponding request before
-answering. Answer once and wait for
-the application. To test a refusal on Native, choose **Deny** and
+To confirm, click the outlined BOOT switch or choose **Press BOOT**.
+For the **Space** shortcut, enable shortcuts and keep the live board
+visible in **Focus** or **Workbench → Board**. In **Device & build**
+or **Events**, use the button in the request banner.
+
+Answer once and wait for the application. To test a refusal on Native,
+choose **Deny** and
 [follow the response](events.md#after-deny). On a Picoem button key,
 cancel in the client or wait for its deadline. Run
 `rsk-emu capabilities alice` to check whether `deny` is available.
@@ -49,17 +58,18 @@ separate verification. A touch alone need not set UV. Check the
 
 ## Click, double-click and hold
 
-Use physical gestures when you want to test the button itself.
-Start a temporary key with an unused name and a local USB connection.
+To test the switch between requests, open **New key → Input & USB**.
+Leave automatic confirmation off and select **Enable physical button
+gestures**. You can also start a temporary key from the terminal.
+Use an unused name and a local USB connection.
 
 ```sh
 rsk-emu start --name alice --free-button
 ```
 
-In **Focus** or **Workbench → Board**, try **Click BOOT** or **Hold**. While
-the key is waiting for presence these controls are disabled. Use the
-prompt above them. To control timing from a terminal, send the same
-gestures by name.
+In **Focus** or **Workbench → Board**, try **Click BOOT** or **Hold**.
+A presence request replaces these controls with the prompt. For a
+precise interval between clicks or a specific hold time, use the CLI.
 
 ```sh
 rsk-emu button click --name alice
@@ -67,20 +77,20 @@ rsk-emu button click --name alice --count 2 --interval 200
 rsk-emu button hold --name alice --duration 1500
 ```
 
-[![Physical button controls and four pairs of button events. Selected event 39 shows down changing from true to false](../../images/emulator/gestures.png)](../../images/emulator/gestures.png)
+Open **Timeline → Events**. Each press and release produces two
+**Button** rows. Select the last row to see `down` change from
+`true` to `false` in **Event details → Fields**.
 
-Each press and release made a pair of rows. **#32–#33** show one
-click, **#34–#37** show two, and
-**#38–#39** show the hold. Subtract the timestamps for the last pair.
-The measured interval was 5,935 − 4,426 = **1,509 ms** for a requested
-1,500 ms. The final row shows `down` returning to `false`.
+[![Timeline with eight Button rows and the release of the final hold selected](../../images/emulator/gestures.png)](../../images/emulator/gestures.png)
 
-**Only one button event in the terminal?** On this Mac the first 31
-events included card reader traffic. The first page ended at **#32**,
-halfway through the click. Running `rsk-emu events alice --after 32`
-returned the other seven rows. Use the [last sequence number on your
-page](../reference/events.md#subscribe-before-triggering-the-application)
-as the cursor.
+The three commands above produced four pairs of rows on `button-lab`.
+The last press started at **00:04.374** and ended at **00:05.881**.
+That gives 1,507 ms for a requested 1,500 ms. Other traffic changes the
+event numbers, so use the timestamps of your own pair.
+
+If the terminal shows only the press, fetch the next page with
+`rsk-emu events alice --after 32`. Replace `32` with the
+[last sequence number you received](../reference/events.md#subscribe-before-triggering-the-application).
 
 Duration and interval use milliseconds. Native measures host time.
 Picoem counts a pulse on the virtual board clock and waits between
@@ -144,13 +154,14 @@ is separate.
 Tap **Allow** for a sign-in request alone. Other permissions require a
 hold. The key asks you to confirm the sign-in separately.
 
-[![The firmware asks to save a new passkey for localhost and offers Cancel or Save](../../images/emulator/screen-save.png)](../../images/emulator/screen-save.png)
+[![Add passkey for alex at demo.example with Cancel and Save on the display](../../images/emulator/screen-save.png)](../../images/emulator/screen-save.png)
 
-**Registration.** On a connected key, check the domain and tap **Save**
-once. Wait for the site to accept the credential before starting a
-sign-in.
+**Registration.** Check the domain and account, then tap **Save**
+once. This example uses `alex` at `demo.example` over an external
+USB/IP connection. Your local site will show its own domain. Wait
+for registration to finish before starting a sign-in.
 
-[![The localhost sign-in screen offers Deny and Hold to approve](../../images/emulator/screen-hold.png)](../../images/emulator/screen-hold.png)
+[![Sign-in for alex at demo.example with Deny and Hold to approve](../../images/emulator/screen-hold.png)](../../images/emulator/screen-hold.png)
 
 **Sign-in.** Check the domain again. Keep the pointer down on
 **Hold to approve** for the required time, then lift. The desktop renews a held contact
@@ -161,24 +172,32 @@ Wait for the next screen before tapping again.
 
 ## Distinguish a sleeping panel from a lost connection
 
-[![The Native screen is black while the USB export is still attached on attachment 1](../../images/emulator/sleeping.png)](../../images/emulator/sleeping.png)
+A black screen can still belong to a connected key. In **Focus**,
+check the state under the key name. Here **External USB** and
+**Ready for requests** show that the client is still attached.
+**USB client unavailable** in the footer refers to this computer's
+local USB/IP client. The key can still serve an external client.
 
-Read the header before pressing anything. Here the USB export still
-has **Attachment 1**. Run `rsk-emu panel default`, substituting your
-key's name. If the panel is asleep, press **Wake** once or run
-`rsk-emu wake default`. Read the panel again.
+[![Focus shows a dark display alongside External USB and Ready for requests](../../images/emulator/sleeping.png)](../../images/emulator/sleeping.png)
 
-[![After one wake pulse the firmware shows Ready and USB connected, still on attachment 1](../../images/emulator/after-wake.png)](../../images/emulator/after-wake.png)
+Open **…** beside **Inspect events** and choose **Wake** once.
+In a wide Workbench, **Wake** is visible in the toolbar.
+From a terminal, substitute your key name for `display-lab` and
+check `sleeping` before sending a pulse.
 
-| Field | Asleep in this Native run | After Wake |
-| --- | --- | --- |
-| `sleeping` | `"true"` | `"false"` |
-| `backlight` | `"0"` | `"255"` |
-| USB attachment | 1 | 1 |
+```sh
+rsk-emu panel display-lab
+# Only if sleeping is "true"
+rsk-emu wake display-lab
+rsk-emu panel display-lab
+```
 
-**Wake** sends a physical pulse. A second pulse on the lit Native
-screen put it back to sleep. In automation compare `sleeping` as a
-string. Python treats even `"false"` as truthy. Wait for the boolean
+[![The same display shows Ready and USB connected after one wake pulse](../../images/emulator/after-wake.png)](../../images/emulator/after-wake.png)
+
+On Native, `sleeping` changed from `"true"` to `"false"` and
+`backlight` from `"0"` to `"255"`. A second pulse puts the lit
+display back to sleep. In scripts, compare `sleeping` as a string.
+Python treats even `"false"` as truthy. Wait for the boolean
 `input_ready` to be `true` before sending a touch.
 
 If the screen is lit but USB is unavailable, [check onboarding](../troubleshooting.md).

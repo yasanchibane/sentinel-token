@@ -42,29 +42,30 @@ says Alice is registered, choose **Sign in**.
 
 ### Why did it ask for a second touch?
 
-Filter **Events** by `ClientPIN`, then clear the filter and find
-`GetAssertion`. The client can request authorization to use the PIN
-and then ask the key to sign. Each operation can ask for its own
-confirmation.
+Open **Workbench → Events** and search for `ClientPIN`. The client
+can ask for permission to use a PIN token and later ask the key to
+sign. Either operation can require confirmation. Clear the search
+before looking for the final `GetAssertion`.
 
 [![A refused PIN request leaves the site signed out. On retry the key issues a PIN token and signs an assertion with UP and UV set](../images/emulator/pin-uv.svg)](../images/emulator/pin-uv.svg)
 
-Here the Python FIDO client used the same local relying party with
-UV required. On the Native button key we denied the first request
-for presence at **#65**. **#66** returned `27` for `ClientPIN`. There
-was no assertion to verify and the account stayed signed out.
+In the diagram, declining the first request on a Native button key
+produced `27` for `ClientPIN` at **#66**. The account stayed signed out.
+On retry, the client received a token at **#75** and ran a preliminary
+check. The key requested presence again to sign at **#80**. The user
+confirmed and the key returned the assertion at **#84**.
 
-On retry, **#75** authorized the client. A preliminary check completed
-at **#79**. The client then sent **#80** and the key requested presence
-again. Approving that prompt produced **#84**.
+The screenshot below shows a separate run. Select the last successful
+**FIDO · GetAssertion** reply. In **Details**, check that **Request #51**
+names `localhost` and **Response #55** shows `00`, **User present** and
+**User verified** both true. Event numbers depend on the session.
 
-[![GetAssertion response 84 for localhost shows success, a 71-byte signature, User present true and User verified true](../images/emulator/uv-accepted.png)](../images/emulator/uv-accepted.png)
+[![Event inspector pairs request 51 with response 55 for localhost. The key reports success, user presence and verification.](../images/emulator/uv-accepted.png)](../images/emulator/uv-accepted.png)
 
-The Picoem button key needed one confirmation for the successful
-sign-in in the same test. Both runs ended with a verified signature,
-`UP true` and `UV true`. Use those results as the test condition.
-The number of prompts can change with the client, backend and token
-state.
+Check the signature at the server even when both flags are set.
+With the same Python FIDO client, sign-in took two confirmations on
+the Native button key and one on Picoem. The number can change with
+the client, backend and token state.
 
 In the browser, look for **Signature verified · UP true · UV true**
 and **signed in**. For a refusal test, sign out, try again and
@@ -186,10 +187,11 @@ replacement. The file stays unchanged for the next run.
 
 [![A separate Native session shows a one-byte ClientPIN error 31 Incorrect PIN and masks the private request](../images/emulator/invalid-pin.png)](../images/emulator/invalid-pin.png)
 
-In this manual capture, **#44** returned `31`. Compare the
+In **Workbench → Events**, select the failed **FIDO · ClientPIN**
+reply. Here **#17** returned `31` for request **#13**. Compare the
 [successful exchange after the change](../images/emulator/valid-pin.png).
-The status in that reply is `00`. Neither exchange exposes the PIN
-in the hex panel.
+Reply **#37** returned `00` for request **#33**. The inspector
+hides the protected bytes in both exchanges.
 
 ### Recover from a block
 
@@ -224,10 +226,11 @@ pin = "681902"
 pin = "481930"
 ```
 
-In the editor choose **Board & USB → Touchscreen**, then set
+In **Device profile → Board & USB**, select **Touch LCD 2.8″**. Set
 [**Screen PIN** and **FIDO Client PIN**](../images/emulator/screen-pins.png)
-under **PINs & secrets**. In the terminal, the board comes from the
-profile.
+under **PINs & secrets**. Inline values turn off autosave. For the
+terminal exercise, use the example file above or export a disposable
+copy with **Export .toml**. The file selects the board.
 
 ```sh
 rsk-emu start --name panel --profile screen.toml
@@ -236,7 +239,7 @@ rsk-emu attach panel
 
 ### Unlock the menus
 
-![Home shows the connection status and an Unlock menus button](../images/display-locked.png)
+[![Focus shows Ready on the firmware display. USB is connected and Unlock menus is available.](../images/emulator/unlock-display.png)](../images/emulator/unlock-display.png)
 
 Once USB is ready you can use FIDO with the menus locked. To browse
 the key, tap **Unlock menus** and enter **681902**. Check `status` for
@@ -247,21 +250,24 @@ can take different amounts of time to expose the interface.
 
 Start the local site with `--uv` and register again. If the client requests
 a token, read the permissions first. Hold to approve registration or a
-combined request. For sign-in alone, tap **Allow**. The domain in this
-example will differ from the one on your local site.
+combined request. For sign-in alone, check for `localhost` and tap
+**Allow**. You still need to approve the actual sign-in separately.
 
-![The key asks whether to allow an app to request sign-in for github.com](../images/display-sign-in-access.png)
+[![The key asks whether to let localhost request sign-in. Deny and Allow appear on the touchscreen.](../images/emulator/uv-access.png)](../images/emulator/uv-access.png)
 
 [![The firmware keypad is labelled FIDO PIN. The previous host access prompt has closed](../images/emulator/uv-keypad.png)](../images/emulator/uv-keypad.png)
 
 **FIDO PIN.** Enter **481930** on the key and tap the check mark.
 For registration, verify the domain on the
 [save screen](../images/emulator/uv-register.png) and tap **Save**.
-For sign-in, read the domain again before holding to approve.
+For sign-in, check the domain and account again. Keep **Hold to
+approve** pressed until the key responds. A short tap leaves the
+request pending.
 
 [![Sign in to localhost with Deny and Hold to approve on the firmware screen](../images/emulator/uv-sign-in.png)](../images/emulator/uv-sign-in.png)
 
-**Test a refusal.** On the next sign-in, deny at the FIDO PIN prompt.
+**Test a refusal.** Sign out and try again. Tap the back arrow on
+the FIDO PIN keypad to cancel.
 Check that the account stays signed out. Start a new sign-in, answer
 the new prompts and check the verified signature and both flags.
 This sequence worked with the Python FIDO client on Native and

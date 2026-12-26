@@ -127,21 +127,25 @@ leaves attachment to the external consumer.
 
 ### In the desktop
 
-1. Open a running key and select **Workbench → Tests**. Choose a
-   **Report directory** with **Browse**. Set **Cycles** to `2`,
+1. Select a connected key in **Workbench** and click **Tests** in the
+   sidebar. In **Tests & recordings**, type a new **Report directory**
+   or use **Browse…**. Set **Cycles** to `2`,
    **Interval (ms)** to `3000` and **Time limit (seconds)** to `120`.
 
 [![The trial key is connected. The recording directory and two reconnects with a three-second interval are ready.](../images/emulator/recording.png)](../images/emulator/recording.png)
 
 2. Click **Start recording**, then **Run reconnect test**.
-   During the pause between reconnects, look for **1 / 2**.
+   The blue bar shows **Recording · Reconnect 1 / 2** during the pause.
+   **Finish recording** is unavailable until the test stops.
    **Cancel reconnects** ends the series early.
 
 [![One reconnect has completed. Recording remains active and the second reconnect can be cancelled.](../images/emulator/cycle-progress.png)](../images/emulator/cycle-progress.png)
 
 3. Wait for `cycle-finished` and read `completed`. Click the recording
    path to copy it, then choose **Finish recording**. In this run the
-   series took 3434 ms including the three-second interval.
+   series took 4557 ms including the three-second interval. **Idle**
+   means the reconnect test has stopped. The blue **Recording** bar
+   stays visible until you finish the recording.
 
 [![The reconnect test is idle after two cycles. Finish recording is available again.](../images/emulator/cycles.png)](../images/emulator/cycles.png)
 

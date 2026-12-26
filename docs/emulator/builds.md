@@ -34,13 +34,15 @@ features = ["strict-up"]
 
 ### In the desktop
 
-1. Open **New key → Create profile → Firmware**. Leave **RS-Key revision**
-   empty for the bundled sources. Search for `strict-up`.
+1. In **New key → Device**, choose **Create profile**. Name the profile
+   `strict`. In **Firmware**, leave **RS-Key revision** empty for the
+   bundled sources. Search for `strict-up`.
 2. Select **strict-up** under **Verification**. Use **Show active**
    to check the selection and any required features. For a reusable
    file, enter `strict.toml` under **Export to** and click **Export .toml**.
-3. In **New key**, select the backend on **Device**. Switch to
-   **State & build** and expand **Device version & build**.
+3. Wait for **Saved locally** and choose **Done**. In **New key**, check
+   the profile and select a backend on **Device**. In **State & build**,
+   expand **Device version & build**. Scroll down to the build controls.
    Choose **Check prerequisites**, then **Build from source**.
    A successful build fills **Build ID**. Start the key and check
    **Device & build**.
@@ -119,8 +121,10 @@ rsk-emu status trial
 rsk-emu stop trial
 ```
 
-Before stopping, open the key in the desktop to see the same metadata.
-For a browser test, omit `--export-only` and [attach locally](connections.md).
+Before stopping, open the key in the desktop. In **Key settings**,
+choose **Device & build**. Compare the **Build** column with the
+`build` object in `status`. For a browser test, omit `--export-only`
+and [attach locally](connections.md).
 
 [![Device and build shows the Native build ID and strict-up under both Requested features and Active features](../images/emulator/id.png)](../images/emulator/id.png)
 
@@ -164,7 +168,7 @@ In **Device profile → Firmware**, try selecting `pqc-long-attestation`
 on a revision that offers it. The editor counts one explicit selection.
 The grey tick beside `pqc-attestation` shows the dependency.
 
-[![One explicit selection pulls in pqc-attestation, marked Required by another selection](../images/emulator/dependent.png)](../images/emulator/dependent.png)
+[![Selecting pqc-long-attestation also checks pqc-attestation and shows one required feature](../images/emulator/dependent.png)](../images/emulator/dependent.png)
 
 Clear the feature that requires the dependency to remove the grey
 tick. Another example is `fido-conformance`, which also enables
@@ -177,7 +181,7 @@ features from cache** in the profile editor for a prepared revision.
 Only an explicit build can fetch a revision. Until the editor has the
 source metadata it cannot check a typed feature name against that tree.
 
-[![The Firmware tab with v0.5.0 entered and a feature awaiting a compatibility check](../images/emulator/revision.png)](../images/emulator/revision.png)
+[![With v0.5.0 entered, Firmware keeps the feature name and offers Load features from cache](../images/emulator/revision.png)](../images/emulator/revision.png)
 
 ### Resolve a revision conflict
 

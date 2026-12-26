@@ -32,9 +32,9 @@ The **Board & USB** tab uses shorter names than the file.
 
 | Desktop | `build.board` | Backend |
 | --- | --- | --- |
-| Button | `"default"` | Native or Picoem |
-| Touchscreen | `"waveshare-rp2350-touch-lcd-2.8"` | Native or Picoem with the display ELF |
-| Touchscreen v2 | `"waveshare-rp2350-touch-lcd-2.8-v2"` | Picoem with matching v2 firmware |
+| RP2350-One | `"default"` | Native or Picoem |
+| Touch LCD 2.8″ | `"waveshare-rp2350-touch-lcd-2.8"` | Native or Picoem with the display ELF |
+| Touch LCD 2.8″ v2 (Picoem) | `"waveshare-rp2350-touch-lcd-2.8-v2"` | Picoem with matching v2 firmware |
 
 Use **Firmware** for revision and features. A revision takes 1–128
 ASCII bytes. Letters, digits, dot, underscore, slash and hyphen are
@@ -89,9 +89,10 @@ independent of the SDK timeout and the automatic response delay.
 
 ### Expose only FIDO
 
-Save this as `usb.toml`. In **Board & USB**, clear
-**CCID** and **OTP keyboard**. Set **Product** and **Device presence
-timeout** as shown.
+Save this as `usb.toml`. To set up the same key in **Board & USB**,
+leave **FIDO HID** selected and turn off **CCID** and **OTP HID**.
+Enter `FIDO test key` in **Product**, enable **Custom presence timeout**
+and set it to 15 seconds.
 
 ```toml
 version = 1
@@ -104,7 +105,7 @@ interfaces = ["fido"]
 timeout = 15
 ```
 
-[![Board and USB shows only FIDO checked, the product FIDO test key and a 15 second presence timeout](../../images/emulator/usb-settings.png)](../../images/emulator/usb-settings.png)
+[![Only FIDO HID is enabled for FIDO test key, with a custom presence timeout of 15 seconds](../../images/emulator/usb-settings.png)](../../images/emulator/usb-settings.png)
 
 ```sh
 rsk-emu profile validate usb.toml
@@ -157,6 +158,11 @@ the value.
 
 ### Applications & LED
 
+Open **Apps & LED**. Turn on **Choose enabled applications** to pick
+the applets, or **Set idle LED brightness** to expose the slider.
+The USB interfaces in **Board & USB** determine how the host connects.
+The application list determines what the key offers over that connection.
+
 | Field | Editor control | Value |
 | --- | --- | --- |
 | `led.brightness` | Idle LED brightness | Integer 0–255. Omit to keep the existing firmware default |
@@ -201,7 +207,7 @@ brightness = 50
 enabled = ["fido", "u2f", "piv", "openpgp", "oath", "otp"]
 ```
 
-[![Applications and LED shows brightness 50, six enabled applications and a Review line listing the settings in apps.toml](../../images/emulator/app-led.png)](../../images/emulator/app-led.png)
+[![Apps and LED with all six applications selected and idle brightness set to 50](../../images/emulator/app-led.png)](../../images/emulator/app-led.png)
 
 Start without a USB consumer so the virtual keyboard cannot type into
 your desktop.

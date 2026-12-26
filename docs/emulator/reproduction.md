@@ -44,9 +44,12 @@ marker is already there, so `follow` returns `matched:1`. Skip the
 marker to see a timeout. The copy stays alive. You can mark the step
 and run `follow` again while the history still fits.
 
-Expect `full_history:true`, no `configuration_changes` and
-`first_difference:null`. Each report has its own `session`. The repeat's
-`source_session` points to the original.
+Expect `full_history:true`, `different_events:0` and
+`first_difference:null`. The repeat's `source_session` points to the
+original. Each temporary key uses its own session ID as
+`build.device_id`, so `configuration_changes` includes `"build"`.
+Inspect both reports. In this example, only that ID should differ
+inside `build`.
 
 ### Run the whole example from Python
 
@@ -106,8 +109,16 @@ def check(directory, backend):
     diff = run("compare", first, second)
     if repeat["source_session"] != source["session"] or repeat["session"] == source["session"]:
         raise RuntimeError("Wrong reproduction session")
-    if not diff["full_history"] or diff["configuration_changes"] or diff["first_difference"] is not None:
-        raise RuntimeError("Check both reports before using this repeat")
+    if not diff["full_history"] or diff["different_events"] or diff["first_difference"] is not None:
+        raise RuntimeError("Incomplete history or different events")
+    if diff["configuration_changes"] != ["build"]:
+        raise RuntimeError("Unexpected configuration change")
+    expected = dict(source["build"])
+    if expected["device_id"] != source["session"]:
+        raise RuntimeError("Expected a temporary key")
+    expected["device_id"] = repeat["session"]
+    if repeat["build"] != expected:
+        raise RuntimeError("Build changed beyond the temporary device ID")
     print(f"{backend}: matched 1 marker, no event differences")
     print("Inspect both runs in", directory)
 
@@ -198,25 +209,26 @@ rsk-emu show-report original
 rsk-emu show-trace original
 ```
 
-In the desktop choose **Open recording** and select the run directory,
-`report.json` or `trace.zip`. The screenshot uses a copy of the ZIP
-named `failure.zip`. Search for `denied`. Select the presence event
-and look at **Before** and **After**. The pending request cleared and
-`waiting` changed from true to false.
+In **Focus** with no active key, choose **Open recording**. Enter
+the path to `original` or select its `report.json` or `trace.zip`.
+Choose **Open**. In the read-only Timeline, type `denied` into
+**Find event**. Select **Denied** under **Events**. In **Event details**,
+`waiting` changed from true to false and the pending request cleared.
 
-[![Read-only recording. Event 18 is the denial. The following reply points back to request 15.](../images/emulator/refusal.png)](../images/emulator/refusal.png)
+[![Event 19 shows Denied with the cancelled request. The next GetAssertion row shows status 27.](../images/emulator/refusal.png)](../images/emulator/refusal.png)
 
-The **USB reply** tells you what the application received. In the
-recording's `index.html` select `usb-response` and locate the reply
-whose `request_seq` matches the original `GetAssertion`. Here event
-19 answers request 15 with the hexadecimal status `27` (**Operation
-denied**). An earlier assertion succeeded without prompting.
+Select **FIDO · GetAssertion · 27** to see what the client received.
+For the matching request, clear the filter and open **CTAPHID log**.
+A successful preliminary exchange can precede the request that needs
+confirmation.
+
+You can also open the recording's `index.html`. Filter for `usb-response`
+and check `request_seq` and `status_code`. In this separate capture,
+reply 19 answers request 15 with hexadecimal status `27` (Operation
+denied). Use the [request and reply](reference/events.md#read-a-sign-in)
+from your own run. Different clients can issue extra requests.
 
 [![The sixth USB response has request_seq 15, status 27 and result Operation denied.](../images/emulator/rejected-reply.png)](../images/emulator/rejected-reply.png)
-
-These numbers come from a Python FIDO client using the same sample
-server logic on macOS. A browser can issue extra requests. Match the
-[request and reply](reference/events.md#read-a-sign-in) in your own log.
 
 ## Guide a second attempt
 
@@ -298,18 +310,24 @@ rsk-emu stop trial
 rsk-emu compare original changed
 ```
 
-[![Searching the approved repeat for confirmed shows the changed decision at event 18.](../images/emulator/difference.png)](../images/emulator/difference.png)
+Open `changed` in Timeline. Search for `confirmed` and select the
+decision. The two desktop captures use a Python FIDO client with
+the sample server logic on Native over USB/IP.
+
+[![Searching the approved repeat for confirmed shows the changed decision at event 19.](../images/emulator/difference.png)](../images/emulator/difference.png)
 
 | Check in this run | Same refusal | Changed to approval |
 | --- | --- | --- |
 | Live guide | 4 observations matched | Stopped on observation 4 |
-| `configuration_changes` | `[]` | `[]` |
-| `first_difference` | `null` | `18` |
+| `configuration_changes` | `["build"]` | `["build"]` |
+| `first_difference` | `null` | `19` |
 | `different_events` | `0` | `1` |
 | `GetAssertion` status (hex) | `27` | `00` |
 | Application | Signed out | Signature verified, signed in |
 
-### Why four observations and 22 rows can both be right
+<a id="why-four-observations-and-22-rows-can-both-be-right"></a>
+
+### Why four observations can cover a longer recording
 
 - `follow` watches selected events in order. It checks prompt kind and
   purpose, input action, button edges and decisions. It skips USB
@@ -317,8 +335,8 @@ rsk-emu compare original changed
   the plan matches or a step fails.
 - `compare` compares rows at the same **zero-based index**. It checks
   `event`, `action`, `purpose`, `iteration`, `usb` and `down`. An extra
-  probe can shift all later rows. Index 18 means row 19 in the unfiltered
-  viewer. Its event sequence was also 18 here, but sequences and array
+  probe can shift all later rows. Index 19 means row 20 in the unfiltered
+  viewer. Its event sequence was also 19 here, but sequences and array
   indices can differ.
 - In this run the response changed too. `status_code` is outside that
   field list, so only the decision counted as a difference. Inspect the

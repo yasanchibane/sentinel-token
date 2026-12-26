@@ -3,7 +3,7 @@
 
 # Read the bytes for each applet
 
-Check **Type** in [Events](events.md) before reading a status code.
+Check **Source** in [Events](events.md) before reading a status code.
 FIDO can speak over HID or a card connection. OTP has both a card
 applet and a separate HID interface. Each route frames its replies
 differently.
@@ -41,7 +41,9 @@ Choose **Details** to compare request and response.
 
 [![CTAPHID log with the public GetInfo fields in CBOR diagnostic notation](../../images/emulator/timeline-cbor.png)](../../images/emulator/timeline-cbor.png)
 
-The following capture shows the expanded fields in the earlier inspector.
+In Workbench, expand the inspector and select the same reply in
+**Events**. Under **Details**, compare the advertised algorithms
+and the lists of enabled and disabled options.
 
 [![GetInfo replies with versions, algorithm IDs, extensions and separate enabled and disabled options](../../images/emulator/info.png)](../../images/emulator/info.png)
 
@@ -64,10 +66,14 @@ other.
 
 ## CCID and card applications
 
-Filter by **CCID** and type `PIV`. A card client first chooses an
-applet with SELECT. Check that exchange before interpreting the next
-instruction. In this example **#9** selects PIV, **#10** returns
-`9000`, **#11** asks for the version and **#12** returns it.
+Open **Workbench → Events**, choose **CCID** in **All events** and
+search for `PIV`. Select the **SELECT** reply first. Check for `9000`
+before interpreting the next instruction. Clear the filters to see
+the preceding USB and card power events.
+
+Here **#9** selects PIV, **#10** returns `9000`, **#11** asks for the
+version and **#12** returns it. The inspector pairs each reply with
+the request that produced it.
 
 [![PIV SELECT and Read version exchanges. Reply 12 contains three version bytes and two status bytes](../../images/emulator/piv.png)](../../images/emulator/piv.png)
 
@@ -121,29 +127,32 @@ something different.
    reply and you have 574 bytes. The first is the CTAP status, `00`.
    The rest is the GetInfo map.
 
-[![Searching for number 35 leaves four matching rows. The inspector expands the six events through response 40 and shows Assembled CTAP](../../images/emulator/card-origin.png)](../../images/emulator/card-origin.png)
+[![Searching for #35 leaves four matching rows. The last response shows the assembled 574 bytes and the decoded GetInfo fields](../../images/emulator/card-origin.png)](../../images/emulator/card-origin.png)
 
 Search for `#35` and select **#40**. Its `request_seq` is **39**, the
 last GET RESPONSE. Its `origin_seq` is **35**, the GetInfo command.
 That explains why the filter keeps **#36**, **#38** and **#40**.
-Expand **Assembled CTAP · hex** for the joined reply. To also see the
-two intermediate requests on the left, [filter by FIDO](../../images/emulator/continuation.png).
+Scroll down in **Details** to see **Assembled bytes**. Expand
+**Assembled CTAP · hex** for the joined reply. Clear the number
+filter to see [both GET RESPONSE commands](../../images/emulator/continuation.png)
+in the stream.
 
 ## OTP HID
 
 In **Timeline → OTP HID**, select a row to compare both directions.
-This capture shows a serial number request. The configuration
-example below uses an earlier version of the inspector.
+This capture shows a serial number request. To inspect the configuration
+instead, open **Events** in Workbench and look for **OTP · Read configuration**
+with **OTP HID** in the **Source** column.
 
 [![OTP HID serial request and response in Timeline](../../images/emulator/timeline-otp.png)](../../images/emulator/timeline-otp.png)
 
 [![OTP HID configuration command 13 in request 41 and the completed 29-byte response 42](../../images/emulator/otp.png)](../../images/emulator/otp.png)
 
-Compare **#41** with [OTP over CCID](../../images/emulator/otp-status.png).
-Here the host sent HID command `13` to read configuration. **#42**
-reports firmware **5.8.0** and the same application masks as
-[Management](../../images/emulator/management-config.png). The 29 bytes
-describe configuration.
+In **#41**, the host sent HID command `13`. **#42** ends the exchange
+with **OTP 40**. Its 29 bytes report firmware **5.8.0** and the same
+application masks as [Management](../../images/emulator/management-config.png).
+For slot status, see the separate [OTP over CCID](../../images/emulator/otp-status.png)
+exchange. A successful card reply ends in `90 00`.
 
 If the command is missing, check that the host sent a complete frame
 with a valid CRC. If the reply is missing, check that it fetched the

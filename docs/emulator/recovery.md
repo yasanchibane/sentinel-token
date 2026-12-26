@@ -9,8 +9,9 @@ registration or reset lost its reply, check what the application and the
 key recorded before sending another request.
 
 The **owner** holds the store lock and answers the control API. Its
-**worker** runs Native or Picoem. Losing the window, the worker and the
-owner calls for three different responses.
+**worker** runs Native or Picoem. The desktop can close while both
+continue running. Check which process is still available before
+restarting anything.
 
 [![The owner may hold a private lock, remain available after a worker fault, or leave an interrupted device behind.](../images/emulator/recovery.svg)](../images/emulator/recovery.svg)
 
@@ -62,8 +63,8 @@ is healthy. The disabled buttons protect the open store.
 
 [![Library shows alice In use and waits for its control endpoint. Start and file actions are disabled.](../images/emulator/reserved.png)](../images/emulator/reserved.png)
 
-Refresh the list. If the launcher used a private path, ask it for the
-exact path and run `rsk-emu status --control PATH` with that value.
+Open **Library → Devices** and choose **Refresh**. If the launcher
+used a private path, get the exact path from the launcher and run `rsk-emu status --control PATH` with that value.
 Compare `device_id` and `session`. Let the owner finish or stop it
 through that same endpoint when the application is idle.
 
@@ -73,8 +74,13 @@ directories to force a second writer.
 
 ## The worker stopped
 
-If the owner still responds, get the status and the events separately.
-On a fresh session these commands include the first event.
+In **Workbench**, select the key marked **Unavailable**. Expand the
+inspector and select **Backend failed** in **Events**. In the example,
+`fault` changes from `false` to `true`. Save the event details before
+choosing **Restart**.
+
+If the owner still responds, get status and events separately. On a
+fresh session these commands include the first event.
 
 ```sh
 rsk-emu status alice
@@ -101,9 +107,10 @@ Here the owner returned the following fields after its worker exited.
 }
 ```
 
-When `actions` includes `power-cycle`, click **Restart** or run the
-commands below. This boots a new worker from the current store.
-It keeps the owner session and discards pending input.
+When `actions` includes `power-cycle`, choose **Restart** next to
+**Record** or run the commands below. This boots a new worker from
+the current store. It keeps the owner session and discards pending
+input.
 
 ```sh
 rsk-emu restart alice
@@ -124,8 +131,10 @@ When a saved key's owner disappears without closing the session,
 the library can show **Interrupted**. Its files may contain an unfinished
 write. Preserve them before starting the original.
 
-1. In **Library → Devices**, refresh and check the ID of `alice`.
-   Wait for any active owner to release the device.
+1. Open **Key library** in Focus, or **Library** in Workbench.
+   Under **Devices**, choose **Refresh** and select `alice`.
+   Verify its ID and the **Previous session interrupted** warning.
+   If the key is still **In use**, wait for the owner to release it.
 2. Enter `after-interruption` under **Name** and choose **Save snapshot**.
    Use an unused name for each incident.
 3. Open **Related snapshots** and select the new entry. Check **Copied

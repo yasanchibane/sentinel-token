@@ -133,31 +133,31 @@ Double-click `rsk-emu.exe` or run `rsk-emu` without arguments.
 
 1. Open **Settings → USB/IP → Open**. **USB client detected** means
    the app found `usbip.exe`. The next steps test the driver.
-2. Click **New key**. Keep the name `default` and select **Native**.
-   Leave the checkboxes clear for a temporary button key with manual
-   confirmation.
+2. Click **New key**. In **Device**, keep the name `default`, choose
+   **RP2350-One** and select **Native**. Turn off **Keep in library**
+   in **State & build**.
+3. Under **Input & USB**, turn off **Confirm presence automatically**
+   and **Export only (USB/IP)**. Click **Start key**.
 
-These two platform captures show the earlier desktop layout.
+[![Shared New virtual key dialog with three boards and the Native backend selected.](../../images/emulator/narrow.png)](../../images/emulator/narrow.png)
 
-[![New key on Windows 11. Native is selected, the USB client is available and Start key is at the bottom right.](../../images/emulator/windows-start.png)](../../images/emulator/windows-start.png)
+In **Focus**, wait for **Connected** next to `default`. Open **Workbench**
+and select **Device & build** from the **…** menu. Look for **FIDO** in
+**USB interfaces** and a **FIDO HID** path. If startup times out,
+[check USB discovery](#slow-usb-discovery) before starting a second key.
 
-Click **Start key**. Wait for **Connected** next to `default`. Under **Workbench → Device & build**, check
-that **Interfaces** includes FIDO. If startup times out, check
-[USB discovery](#slow-usb-discovery) before starting a second key.
-
-[![The connected Native key on Windows. The workspace shows the USB transport, interfaces and session events.](../../images/emulator/windows-online.png)](../../images/emulator/windows-online.png)
-
-Windows may query the smart card before you open a browser. In this
-example, row 16 shows a PIV SELECT request. The `#16` in row 17 ties
-the successful `9000` reply to that request. The final **Power off**
-event belongs to the card. The USB key is still connected.
+Windows may query the smart card before you open a browser. In
+**Timeline → CCID**, select a PIV SELECT reply and look for `9000`.
+A subsequent **Power off** event belongs to the card. Check the key's
+connection separately in **Focus** or
+[Device Manager](../../images/emulator/windows-device-manager.png).
 
 [Try a browser registration](../first-key.md#start-the-sample-site)
 with the existing key. Choose the external **Security key** in the
 Windows prompt and confirm the request in the emulator.
 
 **Disconnect** removes the USB device while the key keeps running.
-Use **Connect** to plug it back in. **Actions → Stop** ends the session
+Use **Connect** to plug it back in. **Workbench → … → Stop** ends the session
 and discards this temporary key. Closing the window keeps the key running.
 
 ## Start a key in PowerShell
@@ -324,7 +324,7 @@ rsk-emu start --name alice --timeout 360
 rsk-emu attach alice
 ```
 
-Use **Actions → Stop** or `rsk-emu stop alice` to finish. The startup
+Use **Workbench → … → Stop** or `rsk-emu stop alice` to finish. The startup
 limit only affects `start`. If `stop` reports `key did not stop`, the
 30-second wait expired. USB cleanup can still be in progress. Check
 `& "$env:ProgramFiles\USBip\usbip.exe" port` and the Plug and Play

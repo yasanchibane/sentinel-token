@@ -20,8 +20,10 @@ that board selected. Previewing a board never starts a key or attaches USB.
 Click the key name in any live view to switch keys.
 The **Workbench** sidebar and the connection count in the footer
 also open the key list. In **Focus**, **+N** opens the keys that do not
-fit beside the active key. Choose **Library → Devices →
-Start** for a stopped key. **New key** opens the creation form.
+fit beside the active key. To restart a saved key, click the connection
+count in the lower left and choose **Library → Devices**. Select the
+key in the table and choose **Start**. **New key** opens a separate
+creation form.
 
 | View | Shortcut | What you can do |
 | --- | --- | --- |
@@ -117,7 +119,7 @@ If you started the extra key for this exercise, stop it with
 | --- | --- |
 | What does the key need from me? | **Focus** and **Workbench** show the button or firmware screen. Use **Board** to return from a full tab |
 | What did the browser send? | Select a row in [**Events**](events.md) above the Workbench inspector. Expand the inspector for more room |
-| Which build and USB interface opened? | [**Device & build**](../../images/emulator/id.png) shows the session, interfaces, revision, features and build ID. Click a value to copy its full text. A detached export can have a port with no local reader |
+| Which build and USB interface opened? | Open **Key settings** and follow [**Device & build**](../../images/emulator/id.png). It shows the session, interfaces, revision, features and build ID. Click a value to copy its full text. A detached export can have a port with no local reader |
 | How do I keep a failure for later? | Choose [**Record**](../recordings.md) before reproducing it. Finish the recording, then use **Recordings** in the sidebar |
 | Can I repeat a disconnect? | Start or cancel a reconnect series in **Tests**. Check the application after each new attachment |
 | Why is input disabled? | Check **Actions** for a [controller or paused test](handoff.md). For a display, also check whether the screen is asleep |
@@ -129,8 +131,13 @@ Closing the window leaves the owner running. Open `rsk-emu` again or
 run `rsk-emu attach alice` to return to the same running key.
 
 Open **Actions** with the **…** button in the Workbench header or
-beside **Inspect events** in Focus. Use **Disconnect** to simulate
-removal and **Connect** to attach again.
+beside **Inspect events** in Focus. For a local attachment, use
+**Disconnect** to simulate removal and **Connect** to attach again.
+For an export-only key, disconnect and reconnect the external USB/IP
+client instead.
+
+[![Connected Native key in Workbench with the actions menu open beside Restart. Stop is the last item.](../../images/emulator/connected.png)](../../images/emulator/connected.png)
+
 On Picoem, **Actions → Enter BOOTSEL** switches USB/IP to
 [PICOBOOT and mass storage](../backends.md#use-picotool-with-picoem).
 **Restart** boots virtual flash from BOOTSEL or restarts the worker

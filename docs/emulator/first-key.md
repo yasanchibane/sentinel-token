@@ -252,11 +252,13 @@ Choose one method. A browser needs the
    Select **RP2350-One** and **Native**. Leave **Keep in library** off
    in **State & build**. In **Input & USB**, leave **Confirm presence
    automatically** and **Export only** off.
-3. Click **Start key**. Wait for **Connected**.
+3. Click **Start key**. In **Focus**, wait for **Connected** and
+   **Ready for requests**.
 
 [![New key with the RP2350-One and Native selected before configuring the host USB client](../images/emulator/native-new.png)](../images/emulator/native-new.png)
 
-The site's account is always Alice. The name in the emulator identifies
+If the footer says **USB client unavailable**, finish [USB setup](overview.md#start-here)
+before trying to register. The site's account is always Alice. The name in the emulator identifies
 the device. If yours is `default`, use `default` in place of `alice` in
 every command below. You can use the desktop throughout.
 
@@ -355,15 +357,20 @@ You should get **Signature verified** without registering again.
 
 ## Finish or keep the registration
 
-To continue with the [SDK](sdk/python.md), sign out and leave both
-the server and the key running. To reuse a key after stopping it, choose
-[Keep in library](library.md) when you first create it.
+Closing the window leaves the key running. Reopen `rsk-emu` or run
+`rsk-emu attach alice` to return to it. To continue with the
+[SDK](sdk/python.md), sign out and leave the site and key running.
 
-To finish, click **Reset** on the site. This forgets the registration
-on the server. Click **Actions → Stop** in the emulator or run
-`rsk-emu stop alice`. Stopping a temporary key discards its credentials.
-Closing the window leaves the key running. Press Ctrl+C in the site
-terminal to stop the server and clear its in-memory account.
+- **Temporary key.** Click **Reset** on the site to forget the
+  registration. In **Workbench**, choose **… → Stop** or run
+  `rsk-emu stop alice`. This discards the key and its credentials.
+- **Saved key.** If you enabled [Keep in library](library.md) when
+  creating the key, sign out and leave the site running. Stop the
+  key, then open **Workbench → Library**. Start the same `alice` and
+  choose **Sign in** on the site. You can reuse the registration.
+
+Press Ctrl+C in the site terminal when finished. This clears the
+server's in-memory account even if you saved the key.
 
 ## Without a USB driver
 

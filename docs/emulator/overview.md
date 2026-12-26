@@ -21,7 +21,7 @@ Already set up? [Start your first key](#your-first-virtual-key),
 
 [![Two virtual keys waiting for input in Workbench](../images/emulator/workspace.png)](../images/emulator/workspace.png)
 
-Here the selected key, `button`, is waiting for a touch during sign-in.
+Here the selected key, `button-lab`, is waiting for a touch during sign-in.
 Choose **Press BOOT** to approve the request or **Deny** to test a
 refusal. The other key keeps waiting.
 
@@ -93,9 +93,12 @@ exercise. Choose **one** way to start a temporary key.
 <a id="try-a-key-from-the-desktop"></a>**From the desktop**
 
 1. Run `rsk-emu` and open **Settings → USB/IP → Open**.
-2. Click **New key**. Choose **RP2350-One** and **Native**. Leave automatic
-   confirmation and **Keep in library** off.
-3. Click **Start key** and wait for **Connected**.
+2. Click **New key**. In **Device**, name the key `alice` and choose
+   **RP2350-One** and **Native**.
+3. Leave **Keep in library** off under **State & build**. In **Input & USB**,
+   turn off **Confirm presence automatically** and **Export only (USB/IP)**.
+4. Click **Start key**. In **Focus**, wait for **Connected** and
+   **Ready for requests**.
 
 [Explore the desktop workspace](desktop/workspace.md) to see where
 prompts and replies appear.
@@ -124,8 +127,15 @@ run `rsk-emu touch alice` for the terminal key. Click **Sign in** and
 confirm again. Look for **Signature verified** on the site.
 
 To try the SDK examples, **sign out** on the site and leave the terminal
-key running. Otherwise click **Stop** or run `rsk-emu stop alice`.
-Stopping a temporary key deletes its credentials.
+key running. Otherwise choose **Workbench → … → Stop** or run
+`rsk-emu stop alice`. Stopping a temporary key deletes its credentials.
+
+| What do you want to keep? | What to use |
+| --- | --- |
+| The same key and its registrations after a stop | Enable [Keep in library](library.md) before creating it. Start that saved key again from **Library** |
+| The settings for another new key | Use a [device profile](profiles.md). It can initialize a key but cannot restore a previous registration |
+| A copy of the key at a particular point | Take a [snapshot](snapshots.md) before the operation you want to repeat |
+| Evidence of what happened | Open a [recording](recordings.md) in Timeline. Playback is read-only |
 
 ## Automation and SDKs
 

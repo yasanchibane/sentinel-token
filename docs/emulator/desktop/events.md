@@ -32,73 +32,63 @@ or click **Navigate → Latest**. Use **Return to live** to answer a request.
 
 ## Follow a refusal and a retry
 
-Register a passkey on the [local site](../first-key.md) with a
-Native button key and manual confirmation. In **Workbench**, expand
-the inspector to open **Events**. Start a sign-in and leave the prompt open.
+Register a passkey on the [local site](../first-key.md) with a Native
+button key and manual confirmation. In **Workbench**, expand the
+inspector to open **Events**. Start a sign-in and leave the prompt open.
 
-1. Choose **CTAPHID** in **All events** and search for `GetAssertion`.
-   Look for the request just before the key started waiting. If the
-   client first checked for a credential without asking for presence,
-   you may see a complete exchange before this one.
-2. Check the relying party. Here it is `localhost`. Read the number
-   beside the outgoing arrow and search for that number with a `#`.
-   The screenshots follow **#51**. Use the number from your session.
-3. Choose **Deny**. Keep the filter in place until the reply appears.
-   Then start a fresh sign-in and choose **Press BOOT**. Clear the old filter
-   to find the new request.
-
-[![Denied request 51 and successful retry 66, each linked to its own USB response and the outcome at the site](../../images/emulator/event-outcomes.svg)](../../images/emulator/event-outcomes.svg)
-
-The captures below show an earlier desktop version during one run
-with a Python FIDO client. **Confirm** in those captures is now
-**Press BOOT**. Browsers can send different preliminary requests.
-Read down each column. The dashed arrows point back to the original
-request. The diagram skips unrelated events.
+1. Find **FIDO · GetAssertion** in the event stream. Search for
+   `GetAssertion` if the list is busy. A browser can check for
+   credentials before asking for a touch, so look just above
+   **Waiting for input**.
+2. Select the request. Under **Details**, check the relying party
+   and note the request number. Use the site and numbers from your
+   own session. The examples below use a test client for `demo.example`.
+3. Choose **Deny** in the banner. Select the **GetAssertion · 27**
+   reply and compare its request number with the one you noted.
+4. Start another sign-in. Check the site, then choose **Press BOOT**.
+   Clear any search filter and choose **Latest** to see the new reply.
 
 ### While the key waits
 
-[![Live banner for Request 2 above USB event 51. The inspector shows localhost and No response captured](../../images/emulator/request-wait.png)](../../images/emulator/request-wait.png)
+[![Request 2 is waiting for input. USB request 12 names demo.example and has no response yet](../../images/emulator/request-wait.png)](../../images/emulator/request-wait.png)
 
-Three numbers tell you where you are.
+The banner follows the live key. The inspector follows your selection.
+Here **Request 2** is the prompt waiting for a person. **Request #12**
+in the inspector is the USB message that caused the prompt. Search
+for `#12` to find the command and its reply.
 
-| On screen | What it identifies |
-| --- | --- |
-| **Attachment 1** | This USB connection to the key |
-| **Request 2** | The current prompt for a person to answer |
-| **#51** | The USB request in this session's event history |
-
-**No response captured** is expected here. The inspector shows the
-state at **#51**, when `waiting` was still false. The key started
-waiting at **#52** and issued the prompt at **#53**. The banner at
-the top shows the live state, even when you select an older row.
+**No response captured** is expected while the key waits. The
+**Before** and **After** columns describe the selected event. Select
+**Waiting for input** to see when `waiting` changed to `true`.
 
 ### After Deny
 
-[![Search for number 51 now returns two rows. Response 57 points to request 51 and contains one byte, 27 Operation denied](../../images/emulator/request-denied.png)](../../images/emulator/request-denied.png)
+[![Response 16 points to request 12 and contains one status byte, 27 Operation denied](../../images/emulator/request-denied.png)](../../images/emulator/request-denied.png)
 
-**#57 → request #51** tells you which request failed. The only byte
-in the CTAP reply was `27` (**Operation denied**). The site stayed
-signed out. A card reader also sent **Power off** at **#54**. Its
-reply at **#58** belongs to a different interface.
+**Response #16 → request #12** links the refusal to the sign-in.
+The one-byte reply `27` means **Operation denied**. To see the action
+that caused it, clear any filters and choose **Previous error** at
+the bottom of the stream. A CTAPHID filter hides the input event.
 
-To see the human action, choose **Clear** and jump back with **‹ !**
-(**Previous error**). The CTAPHID filter would hide this row.
+[![Event 15 shows the request being cleared and waiting changing from true to false](../../images/emulator/previous-error.png)](../../images/emulator/previous-error.png)
 
-[![Event 56 shows denied, waiting changing from true to false and the prompt being cleared](../../images/emulator/previous-error.png)](../../images/emulator/previous-error.png)
-
-**#56** shows the prompt disappearing. The **pause** and **resume**
-nearby came from a [second client inspecting the same key](handoff.md#when-a-person-answers-a-live-prompt).
-You can reproduce the refusal without that client.
+Event **#15** cleared the prompt. If you also see **pause** or
+**resume**, check whether [another client has control](handoff.md#when-a-person-answers-a-live-prompt).
 
 ### After Confirm
 
-[![Response 70 points to request 66 and reports success, 232 bytes, user present true and user verified false](../../images/emulator/request-retry.png)](../../images/emulator/request-retry.png)
+[![Response 21 points to request 17. User present is true and User verified is false](../../images/emulator/request-retry.png)](../../images/emulator/request-retry.png)
 
-This time the key received **#66**, recorded **confirmed** at **#69**
-and returned **#70**. The 232-byte response includes a 70-byte
-signature. **User present** is true. **User verified** is false.
-The site verified the signature and accepted this sign-in. If your
-site requires UV, [check the signed flags at the server](../verification.md).
+The retry has its own request **#17**. The key recorded **Confirmed**
+and returned **#21** with status `00`. **User present** is true because
+you pressed BOOT. **User verified** is false. If the site requires
+verification, [check the signed flags at the server](../verification.md).
+
+The diagram follows another session on `localhost`. Read each column
+from top to bottom. Follow the dashed arrow to find the request for
+each reply. A successful response leaves the site to verify the signature.
+
+[![On localhost, request 51 is denied and retry 66 succeeds. Each response points to its own request](../../images/emulator/event-outcomes.svg)](../../images/emulator/event-outcomes.svg)
 
 ## Read the two panes
 
@@ -119,10 +109,9 @@ outside that filter if the window has retained it.
 Open [**Raw · hex** on a request](../../images/emulator/assertion.png)
 to see the reassembled command. Expand **Response · hex** for the reply.
 
-[![A separate display session shows response 22 for request 13 with masked bytes, a signature counter of 1 and UP set](../../images/emulator/pair-response.png)](../../images/emulator/pair-response.png)
+[![Response 21 for request 17 starts with 90 00. The remaining bytes are masked](../../images/emulator/pair-response.png)](../../images/emulator/pair-response.png)
 
-In this [display run](input.md#touchscreen) the first two bytes
-are `90 00`. Here `90` identifies CTAPHID CBOR and `00` means CTAP
+In this reply, `90` identifies CTAPHID CBOR and `00` means CTAP
 success. A [card reply](exchanges.md#ccid-and-card-applications)
 can **end** in the same two bytes with a different meaning.
 
@@ -139,7 +128,7 @@ for domains and other identifying details before sharing them.
    [event sequence](../reference/events.md). The live window retains
    up to 512 rows. For a long run, [start a recording](../recordings.md)
    before trying again.
-3. Compare the client log with **Time (ms)** since the owner started.
+3. Compare the client log with **Elapsed** in the event stream.
    A reply's `elapsed_us` includes time until the host reads it. That
    interval can include a person deciding whether to approve.
 

@@ -124,23 +124,24 @@ shell where you installed it.
 1. Open **Settings → USB/IP → Open**. **USB client detected**
    means the emulator found the MacUSBIP executable. If the check
    fails, read the diagnostic in the same window.
-2. Click **New key**. Use the name `default` and select **Native**.
-   Leave all checkboxes clear for a temporary button key with manual
-   confirmation.
-3. Click **Start key**.
+2. Click **New key**. In **Device**, keep the name `default` and choose
+   **RP2350-One** and **Native**. In **State & build**, turn off
+   **Keep in library** for a temporary key.
+3. Under **Input & USB**, turn off **Confirm presence automatically**
+   and **Export only (USB/IP)**. Click **Start key**.
 
-[![New key on macOS with Native and manual presence selected. The footer shows a missing client.](../../images/emulator/native-new.png)](../../images/emulator/native-new.png)
+[![New virtual key on a Mac before client setup. The footer reports that the USB client is unavailable.](../../images/emulator/native-new.png)](../../images/emulator/native-new.png)
 
-The screenshot shows a Mac before client setup. For local attachment,
-check the client first and wait for **Connected** next to `default`.
-The following capture is from an earlier desktop version.
-
-[![The temporary key named default is connected on Native. The workspace shows the FIDO, CCID and OTP interfaces.](../../images/emulator/mac-online.png)](../../images/emulator/mac-online.png)
+If your footer looks like the screenshot, finish MacUSBIP setup first.
+For a local connection, wait for **Connected** next to `default` in
+**Focus**. In **Workbench**, open **… → Device & build**. Check
+**USB interfaces** and **FIDO HID**. To verify that macOS sees the
+device, compare its IDs with [System Information](../../images/emulator/mac-usb-report.png).
 
 [Try a browser registration](../first-key.md#start-the-sample-site)
 with this key already running. Choose the external security key in the
 browser and confirm the request in the emulator. When finished, choose
-**Actions → Stop**. Closing the window leaves the key running.
+**Workbench → … → Stop**. Closing the window leaves the key running.
 
 ## Start a key in Terminal
 
@@ -222,7 +223,7 @@ reported the supported versions. Both interfaces disappeared after stop.
 
 [![One Native reader and one FIDO device appeared during the test. The matching device counts returned to zero after stop.](../../images/emulator/mac-reader.png)](../../images/emulator/mac-reader.png)
 
-Stop the key with **Actions → Stop** or `rsk-emu stop alice`. If macOS
+Stop the key with **Workbench → … → Stop** or `rsk-emu stop alice`. If macOS
 cannot distinguish multiple readers, test one CCID key at a time.
 
 ## Trace a missing key

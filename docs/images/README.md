@@ -85,10 +85,11 @@ bridge and [compare the two workers](emulator/engines.svg). The
 [session diagram](emulator/session.svg) separates state from build inputs.
 The [connection states](emulator/connection-states.svg) explain which
 OS owns the handles on each [route into a VM](emulator/usb.svg).
-For the desktop guides, match the numbers in [the two sign-ins](emulator/event-outcomes.svg),
-[the split card reply](emulator/card-chain.svg) and [the control handoff](emulator/control-handoff.svg)
-to the events in their respective captures. Keep each sequence together
-if you replace a screenshot.
+The diagrams for [two sign-ins](emulator/event-outcomes.svg),
+[a split card reply](emulator/card-chain.svg) and [input handoff](emulator/control-handoff.svg)
+follow their own sessions. Keep sequence numbers consistent within
+each diagram. When replacing a capture, check the event numbers in
+the guide against that specific recording.
 The [profile lifecycle](emulator/profile-life.svg) follows the saved
 key after its template is gone. Check [interface requirements](emulator/profile-interfaces.svg)
 against the applet settings, [PIN and UV](emulator/pin-uv.svg) against
@@ -108,7 +109,7 @@ show where the wrapper bypasses the OS USB driver. The
 row from the button profile on both builds.
 The [USB diagnostic](emulator/diagnose-usb.svg) follows a listening
 owner to the OS that can open the key. [Login evidence](emulator/login-evidence.svg)
-uses the request and response numbers in the live Events captures.
+shows how to follow a request through to the site’s result.
 The [SDK lifecycle](emulator/sdk-ownership.svg) follows the two ways
 to obtain a Device. The [SDK sign-in](emulator/sdk-sign-in.svg) uses
 the request, prompt, confirmation and response numbers from the same
@@ -121,32 +122,31 @@ Edit the labels and paths in the SVGs. Check both book themes at narrow width.
 
 Use a clean `RSK_EMU_HOME`, an isolated USB host and disposable credentials.
 Capture the running app on the indicated OS at 1440 × 900 logical pixels, or
-1024 × 768 for `narrow`. Export the framebuffer at 1×. Check every
+940 × 660 for `narrow`. Export the framebuffer at 1×. Check every
 screenshot for personal paths, physical keys, PINs and account details
 before adding it. Keep the text instructions usable without the images.
 
 | PNG files in `emulator/` | Capture point |
 | --- | --- |
-| linux-start, linux-online | On Linux ARM64 under X11, check the USB client in an empty library. Capture New key, start a temporary Native key named default and [read its FIDO capabilities](../emulator/integrations.md#read-fido-capabilities). Capture the connected workspace with the GetInfo reply selected |
-| mac-start, mac-online | On macOS with MacUSBIP available, check the USB client in an empty library. Start a temporary Native key named default and capture its connected workspace |
-| windows-start, windows-online | On Windows 11 x64 with usbip-win2, capture New key with Native selected, then the connected workspace for the temporary default key. Use the egui framebuffer at 1× |
+| linux-start, linux-online, connected | On Linux ARM64 with a local USB/IP client, create a temporary Native key called trial. Show Input & USB, the connected key in Focus and the actions menu in Workbench |
+| native-new | On macOS, capture the device choices before installing the USB client. Keep the footer visible |
 | windows-device-manager | Open Properties for the virtual USB composite device. Select Details and Hardware Ids. Include the two default IDs without the computer name or other devices |
-| new, narrow, connected, workspace | Open New key, then start Native with manual presence. Leave a localhost registration pending with another temporary export running |
+| narrow, workspace | Open New virtual key in a small window. In a separate session leave a button key and a display key waiting for input. Select the button key in Workbench |
 | registered, denied, success | Run the [local site](../emulator/first-key.md) in Chrome at 950 × 536. Capture the first registration, sign in and out, deny the next request, cancel the chooser if needed and capture the signed-out state. Capture the verified retry |
 | assertion, info | Select the localhost assertion with masked hex, then filter for GetInfo |
 | gestures, stop-check | Start a temporary Native key with physical gestures. Send one click, two clicks and a 1,500 ms hold. Select the last release, then open the Stop confirmation |
-| request-wait, request-denied, previous-error, request-retry | Register on localhost with a Native button key. Filter by the pending sign-in sequence. Pause a second client without a lease, deny in the window and capture the paired error. Clear the filters and jump to the denied row. Repeat the sign-in and approve it |
+| request-wait, request-denied, previous-error, request-retry | Register on a Native button key with a test client for demo.example. Capture the pending request, denial and reply. Navigate to the previous error and approve a new sign-in |
 | piv, continuation | Filter by PIV and FIDO in turn. Keep SELECT and the following commands visible |
 | openpgp-aid, management-config, otp-status, oath-empty, vendor-led, rescue-config | Send the [applet commands](../emulator/desktop/exchanges.md#compare-the-applets) on an empty Native key over an isolated USB/IP connection. Search by request number and select its response |
 | card-origin, otp | Filter by the first CCID GetInfo request and select the last GET RESPONSE. Switch to the OTP HID configuration request after reading all feature reports |
 | input-lease, resume-test, returned | Follow the [two-terminal handoff](../emulator/desktop/handoff.md). Open Actions during the claim and again during the pause. Resume in the desktop and capture the final release |
-| panel, handoff | Start a fresh display key, then pause automation and open Actions |
-| builder, features | Open Board & USB and expand Cargo features on a blank profile |
-| pin-fields, pin-preview, pin-ref | [Create pin.toml](../emulator/profiles.md) in the editor. Scroll the PIN list to show both policy choices. Save and preview. Open shared.toml and show the reference name |
-| screen-pins, usb-settings, app-led, strict-up | Use Edit a copy on screen.toml, usb.toml, apps.toml and strict.toml. Show the two masked PINs, FIDO alone, LED and app settings, and strict presence respectively |
+| handoff | Start a display key, then open the actions menu during a prompt |
+| builder | Name a new profile trial. Show Board & USB with all three interfaces enabled and confirm the local save |
+| pin-fields, pin-preview, pin-ref | [Create pin.toml](../emulator/profiles.md). Show the PIN policy, review the profile and check the file reference in shared.toml |
+| screen-pins, usb-settings, app-led | Open copies of screen.toml, usb.toml and apps.toml. Show the masked PINs, FIDO alone and the applet and LED options |
 | source-form | Select strict.toml in New key, expand Device version & build and scroll down to Check prerequisites |
-| uv-accepted | Run the local relying party with UV required and pin.toml on a Native button key. After a denial, filter by the successful assertion and show both flags |
-| unlock-display, uv-access, uv-keypad, uv-register, uv-sign-in | On Native with screen.toml, capture the locked screen, first host approval, empty FIDO keypad and save prompt. Deny a sign-in at the keypad, then capture the final hold on retry |
+| uv-accepted | Run the local relying party with UV required and pin.toml on a Native button key. After a denial, select the successful assertion and show both flags |
+| unlock-display, uv-access, uv-keypad, uv-register, uv-sign-in | On Native with screen.toml, capture the locked screen, empty FIDO keypad and save prompt. On sign-in capture the request for permission and the final hold prompt |
 | library | Stop the saved key and keep a separate export alive |
 | export-key, import-key | In a private directory, select the stopped alice key. Enter alice.rsk and confirm the private export. After exporting, enter imported and the same path for Import |
 | save-snapshot, related | Register alice on the sample site and stop it. Enter enrolled and save the snapshot. Open Related snapshots, select enrolled, add a note and type spare as the copy name |
@@ -160,10 +160,10 @@ before adding it. Keep the text instructions usable without the images.
 | history-cut | Send 4100 step markers during a fresh export-only recording, stop the key and view the gap in the saved report |
 | pw-site, pw-retries | Run the [sign-in](../emulator/sdk/playwright.md) and [retry](../emulator/ci/reports.md) specs together with the local HTML reporter and one retry. Open each test and expand Attachments |
 | bad-profile, id | Try a non-hex chip ID in the editor. In a separate run start the Native strict-up build and open Device & build |
-| invalid-pin, valid-pin | Filter Events by ClientPIN during the [retry exercise](../emulator/verification.md), once after refusal and again after verification |
+| invalid-pin, valid-pin | In Events select the ClientPIN reply for the [rejected PIN](../emulator/verification.md) and the successful verification after the PIN change |
 | refusal, difference | Follow [the failed sign-in](../emulator/reproduction.md). Use Open recording on the two stopped Native sessions. Search for denied in the original and confirmed in the changed attempt |
-| rejected-reply | Open the original HTML report and select the USB response at sequence 19 for request 15. Keep the status code in view |
-| screen-save, screen-hold, pair-response | With Native display and a local USB client, skip onboarding, register and assert for localhost. Capture both prompts and expand Response · hex in Events |
+| rejected-reply | In the separate HTML report select the USB response at sequence 19 for request 15. Keep the status code in view |
+| screen-save, screen-hold, pair-response | With a Native display key, capture registration and sign-in prompts. Select a successful reply in Events and expand the masked hex view |
 | chooser | Start [registration](../emulator/first-key.md) with no imported key. Capture the prompt from Chrome for Testing 161.0.8219.4 on Linux ARM64 in an isolated 1024 × 768 Xvfb display |
 | sleeping, after-wake | Run the Native screen board. Wait for backlight zero, then use [Wake](../emulator/desktop/input.md) on the same connection |
 | dependent, revision | Open the Native [build editor](../emulator/builds.md). Select the long attestation feature and inspect its required dependency. Enter v0.5.0 in the revision field |

@@ -183,26 +183,28 @@ open its window.
 
 1. Run `rsk-emu` and open **Settings → USB/IP → Open**.
    **USB client detected** means the emulator found the USB/IP client and controller.
-2. Click **New key**. Keep the name `default` and select **Native**.
-   Leave the checkboxes clear for a temporary button key with manual
-   confirmation.
+2. Click **New key**. Enter `trial` as the **Key name**. Choose
+   **RP2350-One** and **Native**. Turn off **Keep in library** under
+   **State & build** for a temporary key.
+3. In **Input & USB**, leave **Confirm presence automatically** and
+   **Export only (USB/IP)** off. Linux will import the device locally
+   and you will answer each request yourself.
 
-These two platform captures show the earlier desktop layout.
+[![New virtual key on Linux. Input and USB options are off, and the footer shows trial, Native and Button-only.](../../images/emulator/linux-start.png)](../../images/emulator/linux-start.png)
 
-[![New key on Linux with Native selected, USB client available and Start key at the bottom right.](../../images/emulator/linux-start.png)](../../images/emulator/linux-start.png)
+Click **Start key**. In **Focus**, look for **Connected** and **Ready
+for requests**. If the key stays at **Starting** but appears in
+`usbip port`, [check access to both HID nodes](#fix-hid-access).
 
-Click **Start key**. Wait for **Connected** next to `default`. If the key stays at **Starting**
-but appears in `usbip port`, [check access to both HID nodes](#fix-hid-access).
+[![Focus shows trial connected through USB/IP on Linux. The latest events are Ready, Connected and Listening.](../../images/emulator/linux-online.png)](../../images/emulator/linux-online.png)
 
-[![Connected Native key on Linux. Device summary lists FIDO, CCID and OTP. Session events pairs the GetInfo request in row 8 with the reply in row 9.](../../images/emulator/linux-online.png)](../../images/emulator/linux-online.png)
-
-In this screenshot a [FIDO client](../integrations.md#read-fido-capabilities)
-has already queried the key. In **Session events**, the `#8` in row 9
-links the reply to the `GetInfo` request in row 8. Before a client opens
-the key, you may see only `listening`, `connected` and `ready`.
+Before a client opens the key, **Recent events** may contain only
+those three entries. Run a [FIDO capability check](../integrations.md#read-fido-capabilities)
+and choose **Inspect events**. Select the **FIDO · GetInfo** reply
+to find the request and decoded response together.
 
 [Try a browser sign-in](../first-key.md#start-the-sample-site) with the
-key already running. Choose **Actions → Stop** when finished. Closing
+key already running. Choose **Workbench → … → Stop** when finished. Closing
 the window leaves the key running.
 
 ### Start a key in a terminal
@@ -220,7 +222,7 @@ you can [export the key to another consumer](../external-usb.md#usbip).
 ### Verify the connection
 
 If you started the key in the desktop, replace `alice` with the name
-in the sidebar (`default` in the screenshots).
+in the sidebar (`trial` in the screenshots).
 
 ```sh
 rsk-emu status alice
