@@ -321,16 +321,9 @@ CITED_CHECK_ROW = re.compile(r"^check\.sh:\s*(\S.*)$")
 
 #: The cargo subcommand a row runs, past any `env VAR=… ` prefix.
 CARGO_SUB = re.compile(r"(?<![\w-])cargo\s+(\w+)")
-#: The ones that build the image and execute nothing in it. A `check.sh` row
-#: that is not cargo at all (`firmware_size_budget`, a shell function reading the
-#: ELF) is deliberately not here: those DO measure something, and which of them
-#: measures a given property is the `why`'s judgement, not a subcommand's.
-#:
-#: `check` is anticipatory and says so: this tree has 0 `cargo check` rows, so no
-#: input reaches that member and nothing here can falsify it. It stays because
-#: the member that CAN be falsified is `doc` — 8 `rustdoc` rows exist, none of
-#: them pinned to a column's features today — and dropping a correct entry to
-#: raise a mutation score is how the next `cargo check` row becomes evidence.
+#: These Cargo subcommands execute no tests. A shell function such as
+#: firmware_size_budget can measure the built image directly, so this rule only
+#: classifies Cargo invocations.
 COMPILE_ONLY = ("build", "check", "clippy", "doc")
 
 #: What a broken input raises before it can become a finding. A traceback is a

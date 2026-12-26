@@ -63,7 +63,7 @@ rsk-device = { path = "../../../crates/rsk-device", features = ["display"] }
 rsk-store = { path = "../../../crates/rsk-store" }
 sequential-storage = { version = "=8.0.0", features = ["_test"] }
 rsk-display = { path = "../../../crates/rsk-display" }
-rsk-ui = { path = "../../../crates/rsk-ui" }
+rsk-ui = { path = "../../../crates/rsk-ui", features = ["std"] }
 embedded-graphics = "0.8"
 embedded-graphics-simulator = { version = "0.7", default-features = false }
 embassy-time = { git = "https://github.com/embassy-rs/embassy", branch = "main", features = ["std"] }

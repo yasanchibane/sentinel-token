@@ -84,6 +84,8 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 - Give dropdowns room above and below each field. Move font licenses to
   their own settings tab and fit the profile and USB/IP controls in smaller
   windows.
+- Fix Native builds from bundled sources. Profiles that enable features
+  such as `strict-up` can build a worker with host theme support again.
 - Show the original panel colours in Native, Picoem and Timeline.
   The window theme only affects the desktop interface.
 - Reduce touch latency by keeping the last preview until the panel changes.

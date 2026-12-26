@@ -198,14 +198,7 @@ def test_no_shipped_cell_rests_on_a_compile_only_row():
 
 
 def test_the_compile_only_list_still_has_the_subcommands_in_it():
-    """A rule over an empty tuple passes every case above it.
-
-    Every member individually, not a `>=` over two of four: `>= {"build",
-    "clippy"}` left `check` and `doc` deletable with the suite green, which is
-    the decorative half of a list that reads as complete. `doc` is driven below;
-    `check` is asserted as an anticipatory member and the assertion SAYS so, with
-    the measurement that makes it one.
-    """
+    """Each compile-only subcommand has a refusal case in this suite."""
     assert set(matrix_gate.COMPILE_ONLY) == {"build", "check", "clippy", "doc"}
     rows = matrix_gate.check_sh_rows(ROOT)
     subcommands = [
@@ -213,20 +206,19 @@ def test_the_compile_only_list_still_has_the_subcommands_in_it():
         for _features, _env, command in rows.values()
         if (found := matrix_gate.CARGO_SUB.search(command))
     ]
-    assert subcommands.count("check") == 0, "a `cargo check` row exists — drive it here"
+    assert subcommands.count("check") == 1, subcommands.count("check")
     assert subcommands.count("doc") == 8, subcommands.count("doc")
 
 
-def test_a_covered_cell_resting_on_a_rustdoc_row_is_refused(tree, capsys):
-    """The member that was decorative only because no `rustdoc` row happens to
-    pin a column's features. Eight of them exist in the real tree; pin one and
-    the word `covered` rests on rustdoc having accepted the file."""
+@pytest.mark.parametrize("subcommand", ["check", "doc"])
+def test_a_covered_cell_resting_on_check_or_rustdoc_is_refused(tree, capsys, subcommand):
+    label = f"{subcommand} (screen)"
     swap_evidence(
         tree,
-        'run "doc (screen)" cargo doc -p rsk-screen -p firmware --features screen\n',
-        "doc (screen)",
+        f'run "{label}" cargo {subcommand} -p rsk-screen -p firmware --features screen\n',
+        label,
     )
-    assert "`doc (screen)` runs `cargo doc`" in red(tree, capsys)
+    assert f"`{label}` runs `cargo {subcommand}`" in red(tree, capsys)
 
 
 # --- the fourth rule: the registry's evidence, not the crate's unit tests ------

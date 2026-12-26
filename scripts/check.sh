@@ -431,6 +431,8 @@ run "fmt (emu)"                cargo fmt --manifest-path tools/emu/Cargo.toml --
 run "fmt (emu builder)"        cargo fmt --manifest-path tools/emu/bundle/Cargo.toml --check
 run "clippy (emu builder)"     cargo clippy --locked --manifest-path tools/emu/bundle/Cargo.toml --target "$HOST" --all-targets -- -D warnings
 run "clippy (emu)"             cargo clippy --manifest-path tools/emu/Cargo.toml --target "$HOST" --all-targets -- -D warnings
+# Building the desktop alongside the worker unifies Cargo features and can hide a missing host dependency.
+run "check (emu native worker)" cargo check --locked --manifest-path tools/emu/native/Cargo.toml --target "$HOST" --features strict-up
 run "clippy (emu conformance)" cargo clippy --manifest-path tools/emu/Cargo.toml --target "$HOST" --all-targets --features fido-conformance -- -D warnings
 picoem_manifest() {
   cargo metadata --locked --manifest-path tools/emu/Cargo.toml --format-version 1 |
