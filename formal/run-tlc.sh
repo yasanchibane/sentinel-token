@@ -356,9 +356,10 @@ one() {
   # A configuration arming two defects predicts no single name, but it does
   # predict a SET: what one of its OWN switches targets. `TypeOK`, an invariant
   # no armed switch is about, and a refusal naming none all fall outside it.
+  # Read every name. With pipefail, grep -q can turn a match into a SIGPIPE failure.
   elif [ "$got" = RED ] && [ "$armed_n" -gt 1 ] \
        && ! names_a_property "$cfg" "$verdict" \
-       && ! allowed_names "$cfg" | grep -qxF "${verdict#RED: }"; then
+       && ! allowed_names "$cfg" | grep -xF "${verdict#RED: }" >/dev/null; then
     mark="  !! expected RED on an invariant one of its armed switches targets"
     FAILED=$((FAILED + 1))
   # And a RED with NOTHING armed is held to a SHAPE, having no defect to name.

@@ -451,6 +451,16 @@ def test_a_two_armed_mutant_may_redden_on_either_switch_s_own_target(fake_tlc):
     assert "RED: NoTokenAfterInvalidation" in result.stdout
 
 
+def test_matching_first_target_does_not_break_the_producer_pipe(fake_tlc, arena):
+    # A quiet grep can stop after the first match. Fill the pipe so the writer
+    # cannot finish before that exit and pipefail would reject the right target.
+    emit = "  printf '%s\\n' \"${narrowed:-$mine}\""
+    script = arena(emit, emit + "\n  printf '%1048576s\\n' ''")
+    result = run(fake_tlc, "Mut_BugBackupSealedNotAGate.cfg", RED_TARGET, runner=script)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "RED: ResetNeverWeakensSurvivingState" in result.stdout
+
+
 def test_the_other_two_armed_mutant_reddening_on_its_own_target_passes(fake_tlc):
     """And the recorded verdict of the second row, so the narrowing is shown not
     to have reddened the run it was derived from."""
