@@ -82,6 +82,7 @@ jobs:
       # shell injection.
       - name: what changed
         id: scope
+        shell: bash
         env:
           BASE: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}

@@ -154,6 +154,45 @@ def test_empty_or_unknown_paths_run_all_jobs(paths):
         assert jobs[job] == "true", paths
 
 
+@pytest.mark.parametrize("filename", ["ci.yml", "integration.yml"])
+def test_scope_failure_reaches_the_workflow(tmp_path, filename):
+    text = (ROOT / ".github/workflows" / filename).read_text()
+    step = text.split("id: scope\n", 1)[1].split("\n\n", 1)[0]
+    command = step.split("run: ", 1)[1].strip()
+    # GitHub enables pipefail for explicit Bash. A plain tee can hide a bad base.
+    shell = ["bash", "-e"]
+    if "shell: bash" in step:
+        shell += ["-o", "pipefail"]
+    output = tmp_path / "outputs"
+    env = dict(os.environ, GITHUB_EVENT_NAME="pull_request", GITHUB_REF="refs/pull/42/merge",
+               GITHUB_OUTPUT=str(output), BASE_SHA="f" * 40)
+    failed = subprocess.run([*shell, "-c", command], cwd=ROOT, env=env)
+    assert failed.returncode != 0
+    env["BASE_SHA"] = "HEAD"
+    subprocess.run([*shell, "-c", command], cwd=ROOT, env=env, check=True)
+    assert "emulator=true" in output.read_text().splitlines()
+
+
+@pytest.mark.parametrize("name", ["sockets", "usb"])
+def test_only_an_explicit_negative_can_skip_required_integration(name):
+    text = (ROOT / ".github/workflows/integration.yml").read_text()
+    job = text.split(f"\n  {name}:\n", 1)[1]
+    condition = " ".join(job.split("if:", 1)[1].split("runs-on:", 1)[0].split())
+    assert condition == (
+        ">- github.ref_type != 'tag' && github.event.deleted != true && !cancelled() && "
+        "(needs.changes.result != 'success' || needs.changes.outputs.emulator != 'false')"
+    )
+    first = job.split("steps:\n", 1)[1].split("\n      - ", 1)[0]
+    assert "SCOPE: ${{ needs.changes.result }}" in first
+    assert "EMULATOR: ${{ needs.changes.outputs.emulator }}" in first
+    cmd = first.split("run: ", 1)[1].strip()
+    for scope in ("success", "failure", "cancelled", "skipped"):
+        for flag in ("true", "false", ""):
+            result = subprocess.run(["bash", "-ec", cmd],
+                                    env=dict(os.environ, SCOPE=scope, EMULATOR=flag))
+            assert (result.returncode == 0) == (scope == "success" and flag == "true")
+
+
 def test_client_scope_reaches_the_integration_job(scope_history):
     git, commit, scope = scope_history
     git("init", "-q")

@@ -43,6 +43,7 @@ jobs:
       # shell injection.
       - name: what changed
         id: scope
+        shell: bash
         env:
           BASE: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
@@ -50,10 +51,18 @@ jobs:
 
   sockets:
     needs: changes
-    if: github.ref_type != 'tag' && needs.changes.outputs.emulator == 'true'
+    if: >-
+      github.ref_type != 'tag' && github.event.deleted != true && !cancelled() &&
+      (needs.changes.result != 'success' || needs.changes.outputs.emulator != 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Require a valid integration scope
+        env:
+          SCOPE: ${{ needs.changes.result }}
+          EMULATOR: ${{ needs.changes.outputs.emulator }}
+        run: test "$SCOPE/$EMULATOR" = success/true
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
@@ -143,13 +152,21 @@ jobs:
 
   usb:
     needs: changes
-    if: github.ref_type != 'tag' && needs.changes.outputs.emulator == 'true'
+    if: >-
+      github.ref_type != 'tag' && github.event.deleted != true && !cancelled() &&
+      (needs.changes.result != 'success' || needs.changes.outputs.emulator != 'false')
     runs-on: ubuntu-latest
     # The guest runs on TCG, so everything inside it is several times slower than
     # the same suites on metal. The budget is generous on purpose: a timeout here
     # would read as a device fault.
     timeout-minutes: 60
     steps:
+      - name: Require a valid integration scope
+        env:
+          SCOPE: ${{ needs.changes.result }}
+          EMULATOR: ${{ needs.changes.outputs.emulator }}
+        run: test "$SCOPE/$EMULATOR" = success/true
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
