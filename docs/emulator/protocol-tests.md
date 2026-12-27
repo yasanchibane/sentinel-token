@@ -8,6 +8,11 @@ to a foreground server. The same client can test Native and a firmware
 image without a USB/IP driver. To check OS discovery, use a
 [managed USB key](overview.md).
 
+For an existing test that discovers USB devices, [run the test
+unchanged](existing-tests.md). For a [CI smoke test](ci.md) of both
+backends without a USB client, use the marker job. Choose the socket
+tests below when your client needs to send protocol messages directly.
+
 Run the integration suites from [RS-Key](https://github.com/RS-Key/RS-Key).
 For the socket tests, install [rsk-emu](overview.md#start-here).
 For tests that compile the emulator, `nix develop` supplies the pinned

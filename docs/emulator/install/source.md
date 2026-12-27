@@ -13,6 +13,11 @@ Cargo fetches the pinned RS-Key firmware sources. If you already have
 the app and want to test firmware changes, [build a device profile](../builds.md)
 without rebuilding the desktop.
 
+For a CI worker, [verify the package away from the checkout](#test-away-from-the-checkout)
+under the job account. Run the Native probe first and the Picoem probe
+if you need the [two-backend job](../ci.md#run-both-backends). That job
+also needs the [pytest plugin](../sdk/pytest.md#install-the-plugin).
+
 ## Choose what to include
 
 | What you want to test | How to build it |

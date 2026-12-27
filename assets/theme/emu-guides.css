@@ -1,0 +1,210 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright (C) 2026 RS-Key contributors */
+
+.emu-cases fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0 20px 16px;
+  border: none;
+}
+.emu-cases legend {
+  margin-bottom: 12px;
+  padding: 16px 0 0;
+  font-weight: 580;
+}
+.case-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.case-buttons label {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  font-size: 15px;
+  font-weight: 550;
+  padding: 8px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--control);
+  cursor: pointer;
+}
+.case-buttons label:hover { background: var(--hover) }
+.case-buttons label:has(:checked) {
+  color: var(--action);
+  background: var(--active);
+  border-color: var(--action);
+}
+.case-buttons input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+.case-buttons label:has(:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+.case-result, .job-result {
+  background: var(--paper);
+  padding: 16px 20px 20px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 10px 10px;
+  color: var(--text);
+}
+.case-part { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px }
+.case-part + .case-part { margin-top: 12px }
+.case-part > span { font: 500 14px/24px var(--mono); color: var(--muted) }
+.case-part code span { white-space: nowrap }
+.case-part code { overflow-wrap: anywhere; white-space: pre-wrap }
+.case-part:first-child code, .job-result samp {
+  background: none;
+  border: none;
+  color: var(--action);
+  font: 500 14px/24px var(--mono);
+  padding: 0;
+}
+.job-settings, .emu-lookup { padding: 20px }
+.job-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.job-settings label, .emu-lookup label { display: grid; gap: 8px; font-size: 15px; font-weight: 550 }
+.job-settings select, .emu-lookup input {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  font: 400 16px/24px Geist, sans-serif;
+  padding: 10px 12px;
+  color: var(--ink);
+  background-color: var(--control);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.job-select { position: relative }
+.job-select select {
+  appearance: none;
+  padding-right: 40px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.job-select select:disabled { cursor: default }
+.job-select::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: 50%;
+  right: 16px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-70%) rotate(45deg);
+}
+.job-select:has(:open)::after { transform: translateY(-30%) rotate(225deg) }
+.job-select select:enabled:open { border-color: var(--action) }
+
+/* Keep the system menu where the browser cannot style the picker. */
+@supports (appearance: base-select) {
+  .job-select select, .job-select select::picker(select) { appearance: base-select }
+  .job-select select::picker-icon, .job-select select option::checkmark { display: none }
+  .job-select select::picker(select) {
+    box-sizing: border-box;
+    width: anchor-size(width);
+    max-height: min(45dvh, 300px);
+    margin-block: 6px;
+    padding: 5px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    color: var(--ink);
+    background: var(--control);
+    box-shadow: 0 8px 26px var(--shadow);
+    overscroll-behavior: contain;
+  }
+  .job-select select option {
+    position: relative;
+    min-height: 40px;
+    padding: 8px 36px 8px 10px;
+    border-radius: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .job-select select option:hover, .job-select select option:focus { background: var(--hover) }
+  .job-select select option:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
+  .job-select select option:checked {
+    color: var(--action);
+    background: color-mix(in srgb, var(--action) 8%, var(--control));
+    font-weight: 550;
+  }
+  .job-select select option:checked::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 7px);
+    right: 15px;
+    width: 5px;
+    height: 10px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  @media (pointer: coarse) {
+    .job-select select option { min-height: 44px }
+  }
+}
+.job-settings select:hover, .emu-lookup input:hover { border-color: var(--edge-hover) }
+.job-settings select:focus-visible, .emu-lookup input:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.job-result strong { display: block; color: var(--ink); margin-bottom: 4px }
+.job-result samp { display: block; margin-top: 16px }
+.job-result details {
+  margin-top: 16px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.job-result summary { padding: 10px 16px; border-radius: 10px }
+.job-result summary:hover { color: var(--action) }
+.job-result summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px }
+.job-result details pre { margin-top: 0 }
+.job-result details pre code {
+  padding: 16px;
+  border-width: 1px 0 0;
+  border-radius: 0 0 9px 9px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+:is(.emu-job, [data-browser-files]) .session-primary { flex: none }
+:is(.emu-job, [data-browser-files]) [role=status]:not(:empty),
+.emu-lookup [role=status]:not(:empty) { color: var(--muted); font-size: 14px; margin-top: 8px }
+[data-browser-files] .session-footer { border-top: none }
+.session .session-primary:disabled { cursor: progress; opacity: .8 }
+.emu-lookup ul { padding: 0; list-style: none; overflow-y: auto; max-height: 320px }
+.emu-lookup li { padding-top: 12px; color: var(--text); font-size: 15px }
+.emu-lookup li + li { border-top: 1px solid var(--line); margin-top: 12px }
+.emu-lookup li a { display: block; font: 500 14px/1.6 var(--mono); margin-bottom: 4px }
+main tr.found-command td { background: var(--active) }
+main tr.found-command td:first-child { box-shadow: inset 2px 0 var(--action) }
+@media (prefers-reduced-motion: no-preference) {
+  .case-buttons label, .job-settings select, .emu-lookup input {
+    transition: color 160ms ease-out, border-color 160ms ease-out, background-color 160ms ease-out;
+  }
+}
+@container sample (max-width: 520px) {
+  .job-settings { grid-template-columns: 1fr; gap: 12px; padding-block: 16px }
+  .job-result { padding-block: 16px }
+  .case-part { grid-template-columns: 1fr; gap: 4px }
+  .emu-cases fieldset, .case-result, .job-result, .job-settings { padding-inline: 16px }
+  .case-buttons label { padding: 8px 12px; flex: 1 1 auto }
+  .emu-job button, [data-browser-files] button { width: 100% }
+}
+@media print {
+  main [data-cases][hidden] { display: block !important }
+}

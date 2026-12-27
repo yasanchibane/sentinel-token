@@ -7,6 +7,12 @@ Open a recording to see when a request arrived, how the user answered
 and how long USB took to reconnect. Keep the application result alongside
 it. A key can close cleanly after refusing a sign-in.
 
+<div data-session="record"></div>
+
+[Repeat this exercise on your computer](#record-a-marker-without-usb)
+or [trace one CI attempt](ci/reports.md#find-the-matching-trace).
+If you already have a recording, start in Timeline.
+
 | What you need | Start here |
 | --- | --- |
 | Try a recording on a machine without a USB driver | [Record a marker](#record-a-marker-without-usb) |

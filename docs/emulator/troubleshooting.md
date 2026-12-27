@@ -9,6 +9,7 @@ state](recovery.md) before starting a replacement.
 
 | What you see | Where to start |
 | --- | --- |
+| Tests pass locally but the CI job fails | [Check the job account and reports](#when-a-ci-job-fails) |
 | The shell cannot find the command or the key | [Check the executable and owner](#find-the-running-key) |
 | The USB client is installed but the first connection fails | [Check a temporary USB connection](connections.md#test-usb-before-starting-a-key) |
 | The screen says **Unavailable** after a worker failure | [Read the events and restart the key](recovery.md#the-worker-stopped) |
@@ -20,6 +21,25 @@ state](recovery.md) before starting a replacement.
 | GetInfo works but PIV has no reader | [Check CCID and reader discovery](#fido-works-but-piv-has-no-reader) |
 | A browser offers only local passkeys, times out or leaves you signed out | [Follow the request](#the-browser-cannot-finish-a-sign-in) |
 | An input request is stale, a key is busy or a build fails | [Check the owner, build or recording](#other-failures) |
+
+## When a CI job fails
+
+Use the directory printed by the failed run. Check the original logs
+on the private worker before cleanup. A retry gets a new directory.
+
+<div data-cases="Where did the job stop?">
+
+| Symptom | Evidence | What to check | Next step |
+| --- | --- | --- | --- |
+| Startup | `pytest.log` | An unknown `--rskey-` option means the Python interpreter did not load the plugin. | Run [the environment checks](ci.md#choose-a-runner) under the job account. |
+| USB | `wait("hid")` | The worker can control the key but has no usable local HID path. | Check [attachment and permissions](connections.md). Run the export test separately to isolate startup. |
+| Reports | `pair.log` | A passing selection can still omit a backend or a recording. | Read [the JUnit properties](ci/reports.md#from-pytest-junit). Check both session IDs before repeating the test. |
+| Browser | `attempts.log` | The browser run has its own verdict and attachments. | Read `playwright.log` first. [Match the attempt](ci/reports.md#from-playwright-json) to its trace. |
+
+</div>
+
+If cancellation interrupted cleanup, [locate the original owner](recovery.md#after-a-ci-job-was-interrupted)
+before allowing another job on the host.
 
 ## Find the running key
 
@@ -44,7 +64,7 @@ rsk-emu status alice
   reopens the desktop on that session. A second `start` creates a
   conflict if the name or store is still in use.
 
-For a short view, save the following as `key_status.py`. It reads
+For a short view, save the following as <a href="#key-status-py" data-example="key-status-py">key_status.py</a>. It reads
 the CLI status without taking control or opening USB. It prints
 interface **availability** in place of local paths.
 

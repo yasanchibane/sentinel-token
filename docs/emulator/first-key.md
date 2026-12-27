@@ -3,9 +3,11 @@
 
 # Register and sign in locally
 
-Register Alice on a local site. Approve one sign-in, deny the next,
-then try again. A successful attempt ends with **Signature verified**
-and **signed in** on the site.
+Register a passkey for Alice on a local site. Approve a sign-in,
+deny the next one and try again. Watch what happens to her account
+after each answer.
+
+<div data-session="desktop"></div>
 
 Use a temporary Native button key with manual confirmation. If you
 connected one during installation, keep it running. Disconnect physical
@@ -261,7 +263,7 @@ Use the exact hostname and port. The server checks the origin, so opening
 
 ## Open a key
 
-Choose one method. A browser needs the
+Choose the [desktop](desktop.md) or the [CLI](cli.md). A browser needs the
 [USB client for your OS](overview.md#start-here). If you already see
 **Connected**, [continue to registration](#recognize-the-browser-prompt).
 
@@ -397,6 +399,14 @@ You should get **Signature verified** without registering again.
 | No prompt and no `MakeCredential` | Check the selected authenticator and [try GetInfo](integrations.md#read-fido-capabilities) under the same account. |
 | Registration succeeds without a touch | Check automatic confirmation and [the firmware build](backends.md#check-a-button-build-before-testing-refusal). |
 | The site remembers Alice but the key was stopped | A new temporary key has different credentials. Click **Reset** on the site and register the new key. |
+
+## Run the same check in CI
+
+The [Playwright test](sdk/playwright.md) registers Alice, denies one
+sign-in and verifies the retry. Check the server’s account state after
+each step. For a CI worker with a USB client and Chromium, [download
+the display test](ci.md#collect-a-browser-run-in-ci). Stop your manual
+site first so the fixture can bind port 8765.
 
 ## Finish or keep the registration
 

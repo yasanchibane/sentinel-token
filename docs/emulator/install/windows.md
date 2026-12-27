@@ -7,6 +7,11 @@
 Windows PC that runs your browser or tests. The emulator runs the key.
 The usbip-win2 driver connects it to Windows as a USB device.
 
+**Testing without USB?** Install the emulator in step 1, then
+[try the CLI](../cli/first-key.md). The [event test](../sdk/pytest.md#start-with-an-event)
+also works without usbip-win2. Continue with step 2 for a browser,
+a smart card reader or an existing USB client.
+
 1. [Get the emulator](#get-the-emulator) or [build it from source](#build-from-source).
 2. [Install usbip-win2](#install-usbip-win2) once.
 3. Start a temporary key [in the desktop app](#start-a-key-in-the-desktop-app)

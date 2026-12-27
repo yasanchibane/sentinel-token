@@ -13,6 +13,13 @@ For a specific ELF or a direct command, use the [protocol harness](protocol-test
 The [bootloader tests](#virtual-bootloader-and-mass-storage) need an isolated
 Linux guest.
 
+Before testing a custom build in CI, [run the same case on both
+bundled backends](ci.md#run-both-backends). Keep that report for
+comparison. For a firmware-only run, pass `--rskey-backend picoem` and
+`--rskey-image FILE` to [pytest](sdk/pytest.md#fixture-options). The
+two-backend report check expects two recordings, so use the individual
+test result for a single image.
+
 ## Attestation profiles
 
 Open the [RS-Key firmware repository](https://github.com/RS-Key/RS-Key)

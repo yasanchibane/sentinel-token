@@ -7,6 +7,11 @@
 install two applications. **RS-Key Emulator** runs the key.
 **MacUSBIP** connects it to macOS as a USB device.
 
+**Testing without USB?** Install the emulator in step 1, then
+[try the CLI](../cli/first-key.md). The [event test](../sdk/pytest.md#start-with-an-event)
+also works without MacUSBIP. Continue with step 2 for a browser,
+a smart card reader or an existing USB client.
+
 1. [Get the emulator](#get-the-emulator), [build from source](#build-from-source)
    or [use Nix](#use-nix).
 2. [Install MacUSBIP](#install-macusbip) once.

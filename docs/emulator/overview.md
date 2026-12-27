@@ -10,9 +10,9 @@ account. Anyone who copies the key’s state can use its credentials.
   Create a test passkey and approve a sign-in on the virtual touchscreen.
 - **Test a display build.** [Load your own UF2 in a browser](web.md).
   Only the test site in that tab can use the key.
-- **Connect your app.** [Start a desktop key](#start-here) on Linux, macOS
+- **Connect your app.** [Start a desktop key](desktop.md) on Linux, macOS
   or Windows. Your browser, SSH client or test suite sees a USB device.
-  Inspect requests in the window or answer them from the [CLI](control.md)
+  Inspect requests in the window or answer them from the [CLI](cli.md)
   or [SDKs](#automation-and-sdks).
 
 ## Start here
@@ -23,8 +23,8 @@ Download a [release package](https://github.com/RS-Key/rsk-emu/releases)
 or build [rsk-emu from source](https://github.com/RS-Key/rsk-emu).
 Install the USB/IP client for your OS to connect other apps.
 
-Already installed? [Start a key](#your-first-virtual-key),
-[run an existing test](existing-tests.md) or [set up CI](ci.md).
+Already installed? [Try the terminal](cli/first-key.md) without a driver,
+[register a passkey in the desktop](first-key.md) or [run an existing test](existing-tests.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/emulator/focus-button-dark.webp">
@@ -155,6 +155,10 @@ key running. Otherwise choose **Workbench → … → Stop** or run
 
 ## Automation and SDKs
 
+[Choose a CI job](ci.md) for your runner or [run an existing test](existing-tests.md).
+For a first run without a driver, [mark a point in the event log](cli/first-key.md).
+Use an SDK when the test itself must decide which request to answer.
+
 Install the [Python SDK](sdk/python.md) or [TypeScript SDK](sdk/node.md).
 Both projects publish their examples and source on GitHub
 ([Python](https://github.com/RS-Key/python-rs-key-sdk),
@@ -165,7 +169,9 @@ approves the first presence prompt it sees. Run **one** example, then
 click **Sign in** on the local site within 30 seconds. If you have not
 registered yet, click **Register** instead.
 
-**Python** · Save as `touch.py` and run `python touch.py`.
+**Python** · Save as <a href="#touch-py" data-example="touch-py">touch.py</a> and run `python touch.py`.
+
+<div id="touch-py">
 
 ```python
 from rs_key import Emulator
@@ -174,7 +180,11 @@ with Emulator.attach(name="alice") as key:
     key.presence().touch(timeout=30)
 ```
 
-**TypeScript** · Save as `touch.mts` and run `node touch.mts` with Node.js 24.
+</div>
+
+**TypeScript** · Save as <a href="#touch-mts" data-example="touch-mts">touch.mts</a> and run `node touch.mts` with Node.js 24.
+
+<div id="touch-mts">
 
 ```ts
 import { Emulator } from "@rs-key/sdk"
@@ -190,6 +200,8 @@ try {
   await session.close()
 }
 ```
+
+</div>
 
 The timeout is in seconds in Python and milliseconds in TypeScript.
 Both examples leave the key running. Check the result on the site,

@@ -8,9 +8,15 @@ before registering it. In **New key**, enter `alice` and enable
 **State & build → Keep in library**. Choose **Create and start** to
 use the key now or **Create** to leave it stopped.
 
-In a terminal, `rsk-emu create alice` saves the key and `rsk-emu start alice`
-opens it. The similar-looking `rsk-emu start --name alice` gives a new
-session a name. With no store, its credentials disappear at stop.
+<div data-cases="What should survive the test?">
+
+| State | Command | When you stop | Use it for |
+| --- | --- | --- | --- |
+| Temporary | `rsk-emu start --name trial` | The key and its credentials disappear. | A [CI job](ci.md#a-reusable-shell-step) that registers its own credential on every run. |
+| Saved | `rsk-emu create alice` | Start it with `rsk-emu start alice`. The next session opens the same saved state. | A local test account you need again tomorrow. Select **Keep in library** before registering. |
+| Snapshot | `rsk-emu start --snapshot enrolled --name trial` | The disposable copy disappears. The [saved snapshot](snapshots.md) stays unchanged. | A sign-in test that starts with an existing registration. Keep the matching account on the server. |
+
+</div>
 
 [![Temporary keys lose changes at stop. Saved keys reopen by name or ID. Directory stores reopen by path.](../images/emulator/library.svg)](../images/emulator/library.svg)
 

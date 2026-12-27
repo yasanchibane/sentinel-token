@@ -3,21 +3,28 @@
 
 # Move control between a test and a person
 
-In **Workbench**, open **… → Actions**. **Input held by python**
-identifies the test that controls the key. **Paused** means the test
-is waiting for someone to resume it. You can see both at once.
+A test can stop at a breakpoint while still holding input. Open
+**Workbench → … → Actions** to check who can press the button and
+who is waiting to continue.
 
-You can inspect **Events** in either state. Pausing **Timeline** only
+<div data-cases="Follow the handoff">
+
+| Event | Controller | What changes | Your next action |
+| --- | --- | --- | --- |
+| Claim | `#2 · python` | The SDK entered `with key.control()`. Reads work. A CLI step without the lease returns `busy`. | Inspect **Events** without taking control. Have the test leave the block. |
+| Pause | `#3–4 · null` | Python yielded input and called `key.pause()`. The test waits while USB and firmware timers keep running. | Inspect the live prompt. Choose **Resume** once when you are ready. |
+| Resume | `#5–8 · python → null` | Python resumed, claimed input, wrote marker **#7** and released the lease. | Find `#7` in **Events**. The script borrowed the key, so stop it yourself when finished. |
+
+</div>
+
+Use this interactive pause locally. In [CI](../ci.md), let the fixture
+answer a specific prompt with a deadline. The SDK disables interactive
+pauses when `CI` has a nonempty value.
+
+You can inspect **Events** while the test holds input or waits. Pausing **Timeline** only
 stops playback. It leaves the SDK and the input lease alone. A change
 of controller cancels a touch in progress even if the request number
 stays the same.
-
-| Action | What changes | What stays live |
-| --- | --- | --- |
-| Enter `with key.control()` | The SDK reserves input and renews the lease | Other clients can read status and events |
-| Leave the block | The SDK releases input | The test continues to its next line |
-| Call `key.pause()` | The test waits for a matching resume | The current lease, USB traffic and firmware timers |
-| Choose **Actions → Resume** | The waiting test can continue | Whoever holds input still holds it |
 
 A pause **inside** `with key.control()` leaves the SDK in control.
 Even after you click **Resume**, a competing write still returns
@@ -37,9 +44,10 @@ rsk-emu start --name alice --export-only
 Open `rsk-emu`, choose **Workbench** and select `alice`. Expand the
 inspector to open **Events**. Leave the window open. With the
 [Python SDK](../sdk/python.md) installed,
-save this as `handoff.py` and run `python handoff.py` in terminal B.
-Use an interactive shell with `CI` unset. The SDK disables interactive
-pauses when `CI` has a nonempty value.
+save this as <a href="#handoff-py" data-example="handoff-py">handoff.py</a> and run `python handoff.py` in terminal B.
+Use an interactive shell with `CI` unset.
+
+<div id="handoff-py">
 
 ```python
 from rs_key import Emulator
@@ -53,6 +61,8 @@ with Emulator.attach(name="alice") as key:
         print(key.status().session, key.prompt())
         print("Step", key.step())
 ```
+
+</div>
 
 ### 1. Check who holds input
 

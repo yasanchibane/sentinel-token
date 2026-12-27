@@ -8,6 +8,10 @@ the Rust applets on your computer. Choose **Picoem** to test a specific
 firmware image, boot sequence or board behavior such as USB and input.
 Both expose a USB device to the same application and use the same SDKs.
 
+[Run a marker on both engines](ci.md#run-both-backends) to check a
+worker without USB. If only one engine fails, compare the [build IDs](#identify-the-code-you-tested)
+before changing your test. With USB attached, [send GetInfo to each key](#ask-both-keys-the-same-question).
+
 When you start a bundled Picoem key over USB/IP, the firmware runs
 through boot ROM and flash setup on the virtual clock. Live timing
 starts when the display turns on, input arrives or the USB export

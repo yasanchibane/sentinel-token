@@ -7,6 +7,16 @@ Select the key in **Focus** or the [Workbench sidebar](workspace.md#work-with-tw
 If the board ignores your input, check for **Return to live**.
 **Timeline** previews are read-only.
 
+<div data-cases="What does the key show?">
+
+| View | Prompt | Action | Check |
+| --- | --- | --- | --- |
+| Button | `MakeCredential` | Confirm the site in **Inspect request**, then use **Press BOOT** or [answer from the CLI](../control.md#answer-a-browser-request). | Check the site for **registered**. An idle key has no pending touch. |
+| Touch LCD | `Sign in?` | Check the site on the display. Keep your finger on **Hold to approve** until it responds, or tap **Deny**. | Follow any [PIN prompt](../verification.md#verify-on-the-display) on the live screen. A menu unlock alone does not verify a sign-in. |
+| Playback | **Reconstructed** | Choose **Return to live** and check the selected key. | Read the current prompt again. The request in the recording may have already ended. |
+
+</div>
+
 Button boards start face up. The display faces you. Both start locked
 in position so a click goes to the key. To inspect the hardware, choose
 **Rotate** or press **R**. Drag to turn the model. A flick keeps it

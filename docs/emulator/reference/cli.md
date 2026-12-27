@@ -3,9 +3,11 @@
 
 # Command reference
 
-Prefix each command in the tables with `rsk-emu`. To [start a key and
-answer a request](../control.md), follow the CLI walkthrough. For the
+Prefix each command in the tables with `rsk-emu`. [Try the terminal](../cli/first-key.md)
+or [answer a request](../control.md#answer-a-browser-request). For the
 options your installed binary accepts, run `--help` at the relevant level.
+
+<div data-command-search></div>
 
 ```sh
 rsk-emu --version
@@ -204,13 +206,25 @@ recording even after cancellation. Pass the returned `record` path to
 
 ## Use the CLI in a script
 
+<div data-cases="Read the exit status">
+
+| Example | Command | Exit | Next step |
+| --- | --- | --- | --- |
+| JSON | `rsk-emu status demo` | `0` for a running key | Parse stdout. On a local key, check `ready` before launching a USB client. |
+| Rejected | `rsk-emu connect demo` | `1` on an export-only key | Read stderr. Use the external importer or start a new local key without `--export-only`. |
+| Bad options | `rsk-emu start --auto --free-button` | `2` | Choose automatic presence or free button gestures. Retrying the same arguments will fail again. |
+
+</div>
+
+Use the [shell wrapper](../ci.md#a-reusable-shell-step) to keep
+your test’s exit code through cleanup. For parallel scripts, select
+the running key explicitly and [bind writes to a session](../control.md#bind-the-answer-to-the-prompt-you-inspected).
+
 - Check the exit code before reading stdout. Record commands print
   JSON, `codegen` prints source text and diagnostics go to stderr.
   A failed build can still print results for individual engines.
-- A successful command exits 0. Conflicting arguments such as `--auto`
-  with `--free-button` exit 2. A rejected operation such as `connect`
-  on an export-only key exits 1. Bare `doctor` can report missing
-  prerequisites in its JSON on a successful invocation.
+- Inspect the JSON even on exit 0. For example, `doctor` can still
+  report a missing prerequisite.
 - Some actions share an option parser. Use the flags in the rows
   above. For example, `--timeout` sets the wait on `events` and the
   total budget on `cycle`. It cannot impose a deadline on every command.

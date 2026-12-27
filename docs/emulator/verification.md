@@ -15,6 +15,11 @@ a prompt.
 | Did the website accept the sign-in? | The relying party's signature check, UV policy and signed-in state |
 | How many guesses remain? | [Read the retry counter](#check-a-wrong-pin-and-change-it) directly |
 
+To automate the website check, [run the display test](ci.md#collect-a-browser-run-in-ci).
+The test checks the signed-in account after a refusal and a retry.
+Use the [separate PIN test](#check-a-wrong-pin-and-change-it) to
+exercise the retry counter on a disposable key.
+
 ## Client PIN
 
 Use [pin.toml](profiles.md#give-alice-a-test-pin) from [Create a device profile](profiles.md).
@@ -81,7 +86,7 @@ before registering a different device. It keeps one account in memory.
 
 ## Check a wrong PIN and change it
 
-Save `check_pin.py` below and [pin.toml](profiles.md#give-alice-a-test-pin)
+Save <a href="#check-pin-py" data-example="check-pin-py">check_pin.py</a> below and [pin.toml](profiles.md#give-alice-a-test-pin)
 in the same directory. Use the Python environment from the site
 exercise. You need a working local USB connection. Close the site
 and disconnect other test clients before running the script.
@@ -219,8 +224,10 @@ check that the site remains signed out.
 
 ## Verify on the display
 
-Save the following as `screen.toml`. The device PIN unlocks the screen.
+Save the following as <a href="#screen-toml" data-example="screen-toml">screen.toml</a>. The device PIN unlocks the screen.
 The FIDO PIN verifies the user during a FIDO operation.
+
+<div id="screen-toml">
 
 ```toml
 version = 1
@@ -234,6 +241,8 @@ pin = "681902"
 [fido]
 pin = "481930"
 ```
+
+</div>
 
 In **Device profile → Board & USB**, select **Touch LCD 2.8″**. Set
 [**Screen PIN** and **FIDO Client PIN**](../images/emulator/screen-pins.png)

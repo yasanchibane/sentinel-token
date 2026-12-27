@@ -7,6 +7,11 @@ Reproduce a failure on a separate key. Each attempt makes a fresh
 request and saves a new recording. Repeat the refusal, then change
 only your answer and check whether the site signs you in.
 
+<div data-session="repeat"></div>
+
+For the local exercise, [record one marker](recordings.md#record-a-marker-without-usb)
+first. To automate both runs, [save the Python script](#run-the-whole-example-from-python).
+
 | Tool | Question it answers |
 | --- | --- |
 | `reproduce --check-only` | Can this machine prepare the recorded configuration? What observations should I expect? |
@@ -52,7 +57,7 @@ inside `build`.
 
 ### Run the whole example from Python
 
-Save the following as `check_replay.py` and run it with
+Save the following as <a href="#check-replay-py" data-example="check-replay-py">check_replay.py</a> and run it with
 `rsk-emu` on `PATH`. It uses only Python 3 and the CLI. On Windows,
 use `python` in place of `python3`. Each command needs a new directory.
 

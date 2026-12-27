@@ -11,6 +11,10 @@ If you already use [Python or TypeScript](sdk.md), the SDK handles
 discovery, deadlines and lease renewal. The two examples here use only
 the language runtimes and `rsk-emu` on `PATH`.
 
+If you need to run an existing client under CI, [wrap its command](ci.md#a-reusable-shell-step).
+Use the API below when you need the exact session, a stream of events
+or [structured errors](reference/events.md#error-codes) in your own process.
+
 ## Connect
 
 Start a temporary key under your own account. The
@@ -38,7 +42,7 @@ is restricted to the launching user. A process running as that user
 can control the key. `export_port` serves USB/IP. Control has no TCP
 listener.
 
-Save the following client as `control_v1.py`. Use the same file on
+Save the following client as <a href="#control-v1-py" data-example="control-v1-py">control_v1.py</a>. Use the same file on
 Unix and Windows.
 
 <details id="control-v1-py">
@@ -230,7 +234,7 @@ the application action you want to observe.
 
 ## Follow one key
 
-Save the observer as `watch.mjs`. It starts at the current sequence
+Save the observer as <a href="#watch-mjs" data-example="watch-mjs">watch.mjs</a>. It starts at the current sequence
 number and reports gaps instead of skipping missing events.
 
 <details id="watch-mjs">

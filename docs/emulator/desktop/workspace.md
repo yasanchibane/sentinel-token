@@ -3,9 +3,23 @@
 
 # Find the right key in the desktop
 
-Run `rsk-emu` and look for the key name in **Focus**. The desktop
-selects the last saved key you used if it is running, or the first
-running key otherwise. Reopening the window leaves stopped keys stopped.
+Find the key by name in [Focus](../desktop.md). Choose the view that
+fits your task. All three views follow the selected key.
+
+<div data-cases="Choose a desktop view">
+
+| View | Shortcut | What to do | Result |
+| --- | --- | --- | --- |
+| Focus | `1` | Ask the [test site](../first-key.md) to register a passkey. Check the key name and site, then choose **Press BOOT**. | The prompt clears. Check the registration on the site. |
+| Workbench | `2` | Open [Events](events.md) and select the request just above **Waiting for input**. | The inspector pairs that request with its reply. You can switch keys in the sidebar. |
+| Timeline | `3` | Select a marker or a USB event. Use **Previous** and **Next** to inspect the [recording](../recordings.md). | The view is read-only. Choose **Return to live** before answering a new request. |
+
+</div>
+
+When the desktop opens, it selects your last saved key if it is still
+running, otherwise the first running key. To open a specific key
+from a terminal, run `rsk-emu attach alice`. Reopening the window
+leaves stopped keys stopped.
 
 When the last key stops, **Focus** returns to the board picker.
 **Workbench**, **Timeline**, shortcuts **2** and **3** and the recording
@@ -32,12 +46,6 @@ also open the key list. In **Focus**, **+N** opens the keys that do not
 fit beside the active key. The count tracks USB connections. A running
 key with USB disconnected still gives you access to the full menu.
 **New key** opens a separate creation form.
-
-| View | Shortcut | What you can do |
-| --- | --- | --- |
-| [Focus](input.md) | 1 | Operate the board. Select a recent event to inspect it in Workbench |
-| [Workbench](events.md) | 2 | Switch keys in the sidebar, inspect traffic, check the build or run a reconnect test |
-| [Timeline](../recordings.md) | 3 | Review events from a running key or a saved session without taking control |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../images/emulator/focus-button-dark.webp">
@@ -112,7 +120,8 @@ Creating a second blank key would leave your credentials on the first.
 
 ## Work with two keys
 
-With `alice` running, start a temporary second key from a terminal.
+Keep the [local USB key](../first-key.md#open-a-key) named `alice`
+running. Start a temporary second key from a terminal.
 
 ```sh
 rsk-emu start --name observer --export-only

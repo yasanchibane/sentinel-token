@@ -7,6 +7,11 @@
 application runs in a Linux VM, follow these instructions inside that VM.
 For an emulator running elsewhere, see [external USB](../external-usb.md).
 
+**Testing without USB?** Install the emulator in step 1, then
+[try the CLI](../cli/first-key.md). The [event test](../sdk/pytest.md#start-with-an-event)
+also works without the local USB/IP controller. Continue with step 2 for a browser,
+a smart card reader or an existing USB client.
+
 1. Choose a [Linux archive](#install-a-linux-archive), [build from source](#build-from-source)
    or [use Nix](#use-nix).
 2. [Set up USB/IP](#set-up-usbip) once so Linux can import the virtual key.

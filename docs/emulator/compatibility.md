@@ -7,6 +7,10 @@ Find the OS that opens the USB device. For a VM, check the guest's
 interfaces. Even with a working [control connection](control.md), you
 still need to verify that the browser or smart card service sees the key.
 
+To check your own runner, [open the HID path and reader](integrations.md)
+as the job account. Repeat after a [disconnect and reconnect](connections.md#compare-a-local-detach-and-reconnect).
+Record the OS, USB client and backend with the result.
+
 ## Local USB on three systems
 
 On 23 December 2026 we ran the same disconnect and recovery test on

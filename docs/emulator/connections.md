@@ -7,11 +7,15 @@
 substituting the name of your running key. Start with **host** to find
 out which machine should see the USB device.
 
-- **`host: true`** means the owner manages the local USB/IP connection.
-  Wait for `ready` and read the path your application needs.
-- **`host: false`** means you manage the import. Wait for `usb` and
-  find the device in the [importing OS](external-usb.md). In this mode
-  `ready` stays false, even during a successful sign-in.
+<div data-cases="Where is the application running?">
+
+| Connection | Status | What it means | Next check |
+| --- | --- | --- | --- |
+| Local | `host: true · ready: true` | The owner has attached the key locally. | Check the [interface path](integrations.md) for your application under the same user account. |
+| Export | `host: false · usb: false` | A listening endpoint can already accept control commands. No USB client has imported it. | Run the [marker test](ci.md#run-both-backends) or attach a client on the receiving host. |
+| Imported | `host: false · usb: true` | The external client has attached the device. `ready` stays false here. | Enumerate the key in the [importing OS](external-usb.md). A local wait for `ready` would time out. |
+
+</div>
 
 [![Local attachment goes from disconnected to connected and sets ready. Manual import goes from exported to external and leaves ready false. Both increment attachment on each import.](../images/emulator/connection-states.svg)](../images/emulator/connection-states.svg)
 

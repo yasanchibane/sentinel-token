@@ -8,12 +8,15 @@ USB device and run your usual test command from your project directory.
 You can keep your runner and dependencies. You need the emulator but
 no RS-Key checkout or SDK.
 
-For a quick check, unplug physical keys and use a disposable account.
+For a first run, unplug physical keys and use a disposable account.
+If your runner has no USB driver, [test the event stream](ci.md) first.
+That test cannot establish whether your application can open a key.
 
 1. In Terminal A, run `rsk-emu start --name alice` with an unused name.
-2. In Terminal B, run the usual command in your project, such as `cargo test`.
-3. When the test requests a touch, run `rsk-emu touch alice` in A.
-4. Check the result in B, then run `rsk-emu stop alice` in A.
+2. Run `rsk-emu status alice`. Wait for `ready` and select the interface your client needs.
+3. In Terminal B, run your project’s command, such as `cargo test`.
+4. When it requests a touch, inspect `rsk-emu prompt alice` in A. If the request is yours and offers `touch`, run `rsk-emu touch alice`.
+5. Check the result in B, then run `rsk-emu stop alice` in A.
 
 If you already connected a key, skip the start command and use its name.
 For a smart card test, [start with PC/SC](#connect-the-key-in-terminal-a).
@@ -79,7 +82,7 @@ Your application may still reject the response.
 
 ## Try a complete test without a project
 
-Save the script below as `check_key.py`. It opens the specified HID path
+Save the script below as <a href="#check-key-py" data-example="check-key-py">check_key.py</a>. It opens the specified HID path
 with `python-fido2`. The script registers a disposable
 credential for `example.test`, requests an assertion and verifies the
 signature with the registered public key. It uses no browser or server.
@@ -177,6 +180,16 @@ that attempt. A fresh run creates a new credential.
 | The firmware running on the emulated RP2350 | Stop the temporary key and start `rsk-emu start --name alice --backend picoem`. Repeat the test, including registration. Check [button behavior](backends.md) before testing refusal. |
 
 ## Unattended runs
+
+<div data-cases="How does your test use the key?">
+
+| Task | Command | Setup | What decides the result |
+| --- | --- | --- | --- |
+| Existing test | `bash with_key.sh cargo test` | Save [with_key.sh](ci.md#a-reusable-shell-step) on a dedicated USB runner. Substitute your own command. | The wrapper preserves your command’s failure and stops the temporary key. |
+| Two backends | `bash run_keys.sh usb` | Use the [USB job files](ci.md) and install fido2. | Each backend must verify a signature and produce its own recording. |
+| Browser | `bash run_browser.sh` | Install the [display test](ci.md#collect-a-browser-run-in-ci) on a USB host with Chromium. | The site stays signed out after the refusal and verifies the retry. |
+
+</div>
 
 For a test that always expects approval, use a fresh button key on an
 isolated test host. Stop your manual key first. Only use automatic

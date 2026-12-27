@@ -9,7 +9,9 @@ test account on the page. Other tabs and applications cannot use this key.
 
 To try a passkey without building anything, open the
 [WebAuthn Playground](https://demo.rskey.dev/). To connect your own
-site to a USB key, use the [desktop emulator](overview.md).
+site to a USB key, use the [desktop emulator](desktop.md) or
+[control a key from the terminal](cli.md). For an automated browser
+test, [run Playwright with a USB key](sdk/playwright.md).
 
 **Use test accounts only.** The browser stores the virtual flash and
 fuses without protection. Reloading the page keeps the key.

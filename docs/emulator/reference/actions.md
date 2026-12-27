@@ -17,6 +17,10 @@ for the lease returned by `claim`. Add `"lease":"L"` to writes while
 you hold it. Omit unused fields. In particular, `request:null` can
 have a different meaning from an omitted `request`.
 
+For a shell script, [select the key and bind the answer](../control.md#bind-the-answer-to-the-prompt-you-inspected).
+For a long-running test, [let the SDK renew the lease](../desktop/handoff.md).
+When sending your own request, check these fields first.
+
 1. Read `status.actions` for the configuration. For example, a button
    key has no `panel` and an export has no local `connect`.
 2. Check the current state. An advertised operation can still fail if

@@ -7,6 +7,16 @@ A single sign-in can produce several `GetAssertion` calls. Find the
 one that asked for a touch and follow it to its reply. A successful
 response from an earlier check can look like a successful sign-in.
 
+<div data-cases="Inspect a sign-in on demo.example">
+
+| Event | USB exchange | Key state | Next check |
+| --- | --- | --- | --- |
+| Waiting | `#12 GetAssertion` | Prompt **2** is waiting for input. USB request **#12** has no response yet. | Check the site and choose **Deny** on the live key. [See the pending request](#while-the-key-waits). |
+| Denied | `#16 → #12 · 27` | Event **#15** cleared the prompt. Status `27` records the refusal. | Confirm the account is signed out. Start a new sign-in. [Inspect the refusal](#after-deny). |
+| Retry | `#21 → #17 · 00` | The retry got its own request. **User present** is true. **User verified** is false. | [Check the reply](#after-confirm) and the site’s signature check. A site that requires verification can reject this response. |
+
+</div>
+
 In **Timeline**, select a marker or a row for a read-only view.
 **Reconstructed** redraws the selected screen with the firmware renderer.
 It can show onboarding, recognized tabs and confirmation prompts. A

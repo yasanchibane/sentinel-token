@@ -7,11 +7,15 @@ Start with **Source** in [Events](events.md). The same status bytes
 can mean different things on different interfaces. FIDO can use HID or
 a card connection. OTP has a card applet and a separate HID interface.
 
-| Type | Where to look | Example |
-| --- | --- | --- |
-| CTAPHID | For CBOR, read the status after the command byte | `90 00` at the start means CBOR and CTAP success |
-| CCID | For an APDU, read the last two bytes, SW1 and SW2 | `90 00` at the end means the card command succeeded |
-| OTP HID | Check the report status and whether the client finished reading | `OTP 40` marks the completed configuration reply below |
+<div data-cases="Which source is selected?">
+
+| Source | Sample | Read it | Find it again |
+| --- | --- | --- | --- |
+| CTAPHID | `90 00 …` | At the **start** of a CBOR response, `90` identifies the command and `00` means CTAP success. | Search for [GetInfo](#ctaphid-and-fido) and open **CBOR diagnostic**. |
+| CCID | `… 90 00` | At the **end** of the APDU, `90 00` is the success status word. Read the preceding data separately. | Select [PIV](#ccid-and-card-applications) and match SELECT **#9** to its reply **#10**. |
+| OTP HID | `#42 · OTP 40` | The client finished reading the 29-byte configuration reply. There is no APDU status word on this interface. | Search for [Read configuration](#otp-hid) and pair it with request **#41**. |
+
+</div>
 
 Select a row to compare the decoded operation with **Raw · hex** and
 **Response · hex**. The inspector joins packets and drops transport

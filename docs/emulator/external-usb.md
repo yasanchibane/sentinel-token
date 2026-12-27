@@ -8,6 +8,12 @@ controls on your workstation. Connect the virtual USB device to the VM
 or test host where your application runs. If both run on the same
 machine, use [local attachment](connections.md).
 
+For an automated run, start the key on the host first. Wait for
+`listening`, attach the client, then wait for `usb` on the export.
+Look for the HID path or reader **inside the guest** before starting
+the test there. An external connection leaves `ready` false on the
+host. [Compare the three connection states](connections.md).
+
 | Where the application runs | How it gets USB | Who disconnects it |
 | --- | --- | --- |
 | On the emulator host | `rsk-emu start` manages a local USB/IP client. | `rsk-emu disconnect` |

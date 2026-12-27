@@ -8,6 +8,16 @@ follow one `session` through the log. A `confirmed` event records the
 user's input. The matching `usb-response` records the key's reply.
 Check the account in the application to see whether sign-in succeeded.
 
+<div data-cases="Which event belongs to this run?">
+
+| Boundary | Compare | Why it matters | Action |
+| --- | --- | --- | --- |
+| Restart | `session` | A name can be reused by a different owner. | Match [the test report](../ci/reports.md) to the session before following event numbers. |
+| Reconnect | `attachment` | The running key can survive a USB disconnect. Old device handles may no longer work. | Open the [current path](../integrations.md) again. |
+| New prompt | `request` | Two sign-ins on one connection need separate answers. | Read the new [prompt](../control.md#bind-the-answer-to-the-prompt-you-inspected). Discard the previous token. |
+
+</div>
+
 ## Read status
 
 | Question | Check |

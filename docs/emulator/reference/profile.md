@@ -89,10 +89,12 @@ independent of the SDK timeout and the automatic response delay.
 
 ### Expose only FIDO
 
-Save this as `usb.toml`. To set up the same key in **Board & USB**,
+Save this as <a href="#usb-toml" data-example="usb-toml">usb.toml</a>. To set up the same key in **Board & USB**,
 leave **FIDO HID** selected and turn off **CCID** and **OTP HID**.
 Enter `FIDO test key` in **Product**, enable **Custom presence timeout**
 and set it to 15 seconds.
+
+<div id="usb-toml">
 
 ```toml
 version = 1
@@ -104,6 +106,8 @@ interfaces = ["fido"]
 [presence]
 timeout = 15
 ```
+
+</div>
 
 <details>
 <summary>FIDO-only USB configuration</summary>
@@ -179,10 +183,12 @@ entries here. Both use the FIDO HID interface.
 
 ## Provision several applets together
 
-Save the following as `apps.toml` to prepare a test key with
+Save the following as <a href="#apps-toml" data-example="apps-toml">apps.toml</a> to prepare a test key with
 independent PIV, OpenPGP and OATH credentials and one programmed
 HOTP slot. The repeated byte is a public test seed. Never enroll it
 with a service.
+
+<div id="apps-toml">
 
 ```toml
 version = 1
@@ -211,6 +217,8 @@ brightness = 50
 [management]
 enabled = ["fido", "u2f", "piv", "openpgp", "oath", "otp"]
 ```
+
+</div>
 
 <details>
 <summary>Applications and LED settings</summary>

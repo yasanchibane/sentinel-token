@@ -3,44 +3,40 @@
 
 # Control a running key
 
-Install [rsk-emu](overview.md#start-here) and run `rsk-emu --version`
-in a terminal. To follow the registration on the
-[project site](https://rskey.dev/#emulator), [connect a local USB
-key](first-key.md#open-a-key). To explore commands first, use the
-driverless example below.
+Run `rsk-emu` in one terminal while an application uses the same key
+through USB. Read the pending prompt, decide whether to answer and
+check what the application did with the reply.
 
-Start a key in one terminal and answer its prompts from another
-terminal or the desktop. The key runs in its own process until you
-stop it. Use the same account and `RSK_EMU_HOME` in both terminals.
+<div data-cases="Who can write to demo?">
+
+| State | Command | Selected output | Meaning |
+| --- | --- | --- | --- |
+| Claimed | `rsk-emu status demo` | `{"controller":"client","control_epoch":1}` | A CLI client has claimed input. Reading status still works. |
+| Busy | `rsk-emu step demo` | `busy · input belongs to another controller` | A marker changes state. The command exits 1. Ask the holder to [release the lease](#reserve-input-for-a-short-operation). |
+| Released | `rsk-emu status demo` | `{"controller":null,"control_epoch":2}` | After the holder yields, a new controller can claim the key. Read the current prompt before answering. |
+
+</div>
+
+For a first run, [try the terminal without a driver](cli/first-key.md).
+To [answer a browser request](#answer-a-browser-request), connect
+a local USB key. Use the same user and `RSK_EMU_HOME` in both terminals.
 
 [![The application uses USB. An observer reads events while a controller sends input to the same owner.](../images/emulator/control-clients.svg)](../images/emulator/control-clients.svg)
 
 ## Try the CLI without a USB driver
 
-Start a temporary key. `--export-only` leaves USB/IP listening on loopback.
-You can try the controls even with no USB client connected.
+Start a separate key for this exercise. The [first terminal
+guide](cli/first-key.md) explains how to check the export and mark the
+event log. Here you will use two terminals to share control.
 
 ```sh
 rsk-emu start --name demo --export-only
-rsk-emu list
 rsk-emu status demo
-rsk-emu prompt demo
 ```
 
 Look for `state` set to `exported`, `listening` true and `host` false.
-`prompt` prints `null` because nothing needs your input. Add a marker,
-then read the timeline twice.
-
-```sh
-rsk-emu step demo
-rsk-emu events demo --after 0
-rsk-emu events demo --after 2 --timeout 1
-```
-
-On an idle, fresh Native key, the first page contains **#1 listening**
-and **#2 step**. The second call waits one second and returns `[]`.
-`--after` excludes the marker itself. If your step has a different
-number, use that number instead of `2`.
+Leave `demo` running. A local `connect` will fail because this key
+expects an [external USB consumer](external-usb.md).
 
 <details>
 <summary>Driverless CLI output</summary>
@@ -49,14 +45,9 @@ number, use that number instead of `2`.
 
 </details>
 
-The last line shows what happens if you try `rsk-emu connect demo`.
-This key expects an [external USB consumer](external-usb.md).
-To use the browser on this computer, stop the demo and start a locally
-attached key below.
-
 ## Inspect without taking over
 
-Keep `demo` running. In another terminal, try these reads while someone
+In another terminal, try these reads while someone
 else controls the key.
 
 ```sh

@@ -3,10 +3,9 @@
 
 # What runs where
 
-Close the desktop window while your browser waits for a touch.
-You can still answer from a terminal. On [one workstation](overview.md#how-it-works),
-the application and the client that controls input each have their own
-connection to the running key.
+A [running key](control.md) has two connections. A test can control
+the key from one process while your application talks to it through
+USB. Closing the desktop window leaves both connections running.
 
 - **From the top**, follow a button press. The desktop, CLI or SDK
   asks the owner of the running key to deliver input to its worker.

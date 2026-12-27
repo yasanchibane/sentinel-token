@@ -14,6 +14,12 @@ state, including credentials, PIN retries and applet settings.
 The relying party (RP) keeps its own account record. Browser cookies,
 open USB handles and pending prompts stay outside the snapshot.
 
+For a [pytest fixture](sdk/pytest.md#fixture-options), pass
+`--rskey-snapshot enrolled` to start a new copy for each test.
+Keep the same private library available to that worker. A fresh
+`RSK_EMU_HOME` has no named snapshots. Use one backend matching the
+snapshot and isolate the test account from parallel runs.
+
 Without a USB driver you can [test restore and undo](#check-restore-without-usb)
 using only the emulator and Python.
 
@@ -190,7 +196,7 @@ Undo also makes a backup. Verify a fresh sign-in before deleting either.
 
 ### Check restore without USB
 
-Save `check_restore.py` below and
+Save <a href="#check-restore-py" data-example="check-restore-py">check_restore.py</a> below and
 [pin.toml](profiles.md#give-alice-a-test-pin) together. With Python 3 and `rsk-emu` on
 your path, run either command.
 

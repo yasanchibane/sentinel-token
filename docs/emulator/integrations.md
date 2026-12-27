@@ -15,9 +15,9 @@ and works independently of the browser demo.
 | [PIV](#select-piv-with-pcsc) | [select_piv.py](#select-piv-py) | `pyscard` |
 | [OTP on Linux](#read-otp-status-on-linux) | [otp_status.py](#otp-status-py) | None |
 
-Choose a file above and copy its code into a file with that name.
-Run the client on the same host and under the same account as the
-emulator.
+Each section includes a downloadable client. Run it on the same
+host and under the same account as the emulator. To reuse a client
+in a job, [wrap the command](ci.md#a-reusable-shell-step).
 
 ## Connect one key
 
@@ -88,9 +88,9 @@ place of `python` below. You can also reuse the environment from
 Save this client as `get_info.py`. The request needs no PIN, touch
 or registration.
 
-<a id="get-info-py"></a>
+<a href="#get-info-py" data-example="get-info-py">get_info.py</a>
 
-**`get_info.py`**
+<div id="get-info-py">
 
 ```python
 """Read GetInfo from one locally attached RS-Key instance."""
@@ -114,6 +114,8 @@ with open_device(path.encode() if os.name == "nt" else path) as key:
     print("Versions:", ", ".join(info.versions))
     print("Client PIN:", info.options.get("clientPin", "unsupported"))
 ```
+
+</div>
 
 ```sh
 python -m pip install "fido2>=2,<3"
@@ -163,9 +165,9 @@ Check smart card support on [Linux](install/linux.md#use-smart-cards),
 [Windows](install/windows.md#use-smart-cards). Save this client as
 `select_piv.py`.
 
-<a id="select-piv-py"></a>
+<a href="#select-piv-py" data-example="select-piv-py">select_piv.py</a>
 
-**`select_piv.py`**
+<div id="select-piv-py">
 
 ```python
 """Select PIV on the PC/SC reader of one locally attached RS-Key instance."""
@@ -197,6 +199,8 @@ finally:
     card.disconnect()
 ```
 
+</div>
+
 ```sh
 python -m pip install pyscard
 python select_piv.py alice
@@ -219,9 +223,9 @@ service first.
 Save the following as `otp_status.py`. It reads a feature report through
 Linux hidraw without generating or typing a one-time password.
 
-<a id="otp-status-py"></a>
+<a href="#otp-status-py" data-example="otp-status-py">otp_status.py</a>
 
-**`otp_status.py`**
+<div id="otp-status-py">
 
 ```python
 """Read the OTP firmware version through Linux hidraw."""
@@ -246,6 +250,8 @@ if count != len(report) or not any(version):
     sys.exit("Missing OTP firmware version")
 print("Firmware:", ".".join(map(str, version)))
 ```
+
+</div>
 
 ```sh
 python otp_status.py alice

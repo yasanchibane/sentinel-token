@@ -8,10 +8,10 @@ control a virtual key from a test. When the test clicks **Sign in**, wait
 for the button prompt, press it and check which user the application
 signed in. The application uses USB as usual.
 
-If you only need a key for the duration of a test, start one with
-[the CLI](existing-tests.md). For a test that decides when to touch,
-disconnect or take a snapshot, use the SDK. Other languages can talk to
-the same process through the [local Control API](api.md).
+For an existing test command, [wrap it with a temporary key](ci.md#a-reusable-shell-step).
+To start with a complete job, [choose a runner](ci.md) or
+[download the browser test](ci.md#collect-a-browser-run-in-ci).
+For other languages, send requests over the [local Control API](api.md).
 
 The SDKs talk to [rsk-emu](https://github.com/RS-Key/rsk-emu)
 on the host. A [browser-only key](web.md) stays inside its page.

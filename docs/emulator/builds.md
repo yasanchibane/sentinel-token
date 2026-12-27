@@ -22,8 +22,10 @@ the client asked to skip it. A browser's preliminary credential check
 can now prompt for a touch. Keep manual confirmation on when comparing
 the two builds.
 
-Save this as `strict.toml`. The same profile works for
+Save this as <a href="#strict-toml" data-example="strict-toml">strict.toml</a>. The same profile works for
 both engines.
+
+<div id="strict-toml">
 
 ```toml
 version = 1
@@ -31,6 +33,8 @@ version = 1
 [build]
 features = ["strict-up"]
 ```
+
+</div>
 
 ### In the desktop
 
@@ -158,6 +162,12 @@ Click a value to copy its full text. The missing local reader and HID
 paths in this screenshot are expected for an unattached export.
 
 ## Pin the result
+
+On a CI worker, resolve the build before the test starts. Save the
+full build ID beside the report. On a worker with that build cached,
+pass `--build-id BUILD_ID` to the CLI or `--rskey-build-id BUILD_ID` to
+[pytest](sdk/pytest.md#fixture-options). For two different builds, run
+one backend per job and keep the IDs separate.
 
 Choose the input that matches what you want to repeat. Replace
 `REF` and `BUILD_ID` with your revision or the full 64-digit hex ID.

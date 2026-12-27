@@ -24,6 +24,19 @@ restarting anything.
 | **Stopped** | The saved key has no live endpoint. Use `rsk-emu start alice` when ready |
 | Missing row or `unavailable: true` on a saved entry | [Check the library and permissions](#when-to-stop) |
 
+## After a CI job was interrupted
+
+Find the original [run directory](ci.md#a-reusable-shell-step) in the
+job log. On that same worker, set `RSK_EMU_HOME` to its `keys`
+subdirectory under the job account. Run `rsk-emu list` and compare
+the live session with `start.json` for a wrapped command or the
+[fixture report](ci/reports.md) for a test. Keep other USB jobs off
+this worker until you know which process owns the device.
+
+If the job used a borrowed key, contact its owner before stopping
+it. A [completed trace](ci/reports.md#did-the-recorder-see-the-end)
+alone cannot tell you whether the process is still running.
+
 ## The window or USB connection disappeared
 
 Closing the desktop leaves the owner running. For a live `alice`,
