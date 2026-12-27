@@ -194,7 +194,7 @@ CLAIM_ROWS=(
   "^nix develop \\.#tui -c env RUSTDOCFLAGS=.* cargo doc --manifest-path \"[$]RSK_TUI_SOURCE/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
   "^python3? scripts/|gate|"
   "^python3? -m pytest scripts([^[:alnum:]_].*)?$|gate|"
-  "^python3? -m pytest \"[$]RSK_CLI_SOURCE/rsk\"/test_{fido,flash,docs_commands}[.]py|gate|"
+  "^python3? -m pytest \"[$]RSK_CLI_SOURCE/rsk\"/test_[{]fido,flash,docs_commands[}][.]py|gate|"
   "^python3? -m pytest tests/compat/guest/tests([^[:alnum:]_].*)?$|gate|guest harness tests use neither a VM nor a board"
   "^python3? -m pytest tests/interop([^[:alnum:]_].*)?$|gate|"
   "^\\./scripts/([a-z_0-9-]+/)*[a-z_0-9-]+\\.sh|gate|"
