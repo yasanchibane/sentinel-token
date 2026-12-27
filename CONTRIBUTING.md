@@ -33,7 +33,8 @@ target, picotool, Betterleaks, cargo-audit/deny, the Python stack for `rsk` and
 the device tests. Entering the shell also symlinks the repo's pre-commit hook
 into `.git/hooks`. Commit inside the shell. The hook runs Betterleaks on every
 staged diff. For [docs-only commits](#the-gate) it stops there. Otherwise it
-also checks formatting, builds the firmware and runs Clippy. Both `check.sh`
+also checks formatting, builds the firmware, runs Clippy and tests the USB,
+secret and LED libraries on the host. Both `check.sh`
 and the CI docs job scan Git history with the same [.betterleaks.toml](.betterleaks.toml).
 [.betterleaksignore](.betterleaksignore) lists individual false positives
 from past commits. New changes to those files still get scanned.

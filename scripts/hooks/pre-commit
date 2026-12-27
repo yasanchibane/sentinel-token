@@ -38,6 +38,9 @@ export RSK_TZ_STAGE=import
 BOARD=waveshare-one cargo clippy -p firmware -p rsk-wipe -- -D warnings # roster: scoped
 cargo clippy -p firmware-ns -- -D warnings # roster: scoped
 
+host="${HOST_TARGET:-$(rustc --print host-tuple)}"
+cargo test --locked --lib -p rsk-usb -p rsk-secret -p rsk-led --target "$host"
+
 # Advisory, never fatal: which users of a redefined constant this commit leaves
 # unread. Nothing above can catch that class — the value still type-checks and a
 # test written for the old one still passes — so it is reported, not judged, at
