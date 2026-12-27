@@ -49,6 +49,10 @@ Use the tabs along the bottom to switch between **Home**, **Passkeys**,
 button in the upper left returns to the previous screen or cancels
 a prompt. When you hold a button, wait for the bar to fill.
 
+**Home** shows how many resident passkeys the key holds and whether a
+device PIN is set. Both values refresh when the host finishes a change.
+You can leave the Home tab open while registering a passkey.
+
 <span id="approve--deny--the-anti-phishing-core"></span>
 
 ## Save a passkey and sign in

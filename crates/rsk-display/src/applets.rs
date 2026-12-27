@@ -1315,7 +1315,7 @@ mod keygen_tests;
 
 #[cfg(test)]
 #[path = "applets_passkeys_tests.rs"]
-mod passkeys_tests;
+pub(crate) mod passkeys_tests;
 
 #[cfg(test)]
 #[path = "applets_audit_tests.rs"]

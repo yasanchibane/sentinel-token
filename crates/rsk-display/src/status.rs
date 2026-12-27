@@ -143,9 +143,9 @@ where
     /// The Home card from the *cached* stats — never a per-frame flash scan. The
     /// callers that need fresh numbers refresh first; that is a decision about
     /// what just happened, not about how Home is built.
-    fn home_screen(&self) -> Screen {
+    fn home_screen(&self, status: StatusKind) -> Screen {
         Screen::Home(HomeView {
-            status: status_to_kind(&self.hooks),
+            status,
             pin_set: self.home_pin_set,
             passkeys: self.home_passkeys,
         })
@@ -163,7 +163,8 @@ where
     /// What the panel stands on when nothing else is happening: the Locked screen
     /// while the on-device UI is locked, the onboarding offer on a fresh PIN-less
     /// device, Home otherwise. `refresh` re-reads the Home card's facts, for the
-    /// callers that just left a flow which could have changed them.
+    /// callers that just left a flow which could have changed them; a store write
+    /// since the last read does so for every caller.
     ///
     /// `locked` implies a PIN and `onboarding` implies none, so the two can never
     /// both hold — which is why the post-unlock caller can share this even though
@@ -174,10 +175,15 @@ where
         } else if self.onboarding {
             Screen::Onboard
         } else {
-            if refresh {
+            // Sample once so the input handler and the painter see the same host state.
+            let status = status_to_kind(&self.hooks);
+            if status == StatusKind::Idle
+                && !self.hooks.host_request_pending()
+                && (refresh || self.home_write_gen != Some(self.cells.fs.borrow().write_gen()))
+            {
                 self.refresh_home_stats();
             }
-            self.home_screen()
+            self.home_screen(status)
         }
     }
 

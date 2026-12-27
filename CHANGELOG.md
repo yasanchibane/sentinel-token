@@ -46,6 +46,9 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ### Firmware
 
+- Refresh the Home passkey count and device PIN status after a host
+  command changes them. The card updates as soon as the key is idle
+  (#186, bcdDevice 0x0C0F).
 - Avoid an extra touch during KeePassXC discovery when switching to the
   YubiKey NEO or 5 USB identity left the stock RS-Key name in the profile.
   Unlocking still requires a touch on protected slots (#175, bcdDevice 0x0C0E).
