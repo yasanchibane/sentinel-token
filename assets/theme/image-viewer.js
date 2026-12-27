@@ -34,7 +34,7 @@
   function show(index) {
     current = (index + gallery.length) % gallery.length
     const { image, link, heading } = gallery[current]
-    const source = image?.closest('picture')?.querySelector('source[media="all"]')
+    const source = image?.closest('picture')?.querySelector('source[media="screen"]')
     const src = source?.srcset || image?.src || link.href
     const caption = image?.closest('details')?.querySelector('summary')?.textContent.trim()
     photo.alt = image?.alt || link.textContent.trim()
@@ -81,7 +81,8 @@
     if (element.closest('.img-wrapper, button')) continue
     const media = element.closest('picture') || element
     let link = media.closest('a')
-    if (link && link.href !== element.src) continue
+    // Linked diagrams keep the standalone, system-themed SVG as their href.
+    if (link && link.href !== element.src && link.href !== element.src.replace(/\.light\.svg$/, '.svg')) continue
     if (!link) {
       link = document.createElement('button')
       link.type = 'button'

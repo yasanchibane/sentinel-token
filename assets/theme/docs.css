@@ -526,7 +526,7 @@ pre code, pre code.hljs {
 .mermaid .flowchart-link { stroke-linejoin: round }
 .mermaid .actor-line { stroke-dasharray: 5 5 }
 .diagram-link { display: block; max-width: 100%; cursor: zoom-in; margin-inline: auto }
-.diagram-link:has(> img[src$=".svg"], > img[src^="data:image/svg+xml"]) { width: 100% }
+.diagram-link:has(img[src$=".svg"], img[src^="data:image/svg+xml"]) { width: 100% }
 .diagram-link img { display: block }
 html:has(.diagram-view[open]) { overflow: hidden }
 .diagram-view:not([open]) { display: none }

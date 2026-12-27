@@ -32,9 +32,9 @@
   function reflectTheme() {
     const dark = root.classList.contains('ayu')
     appearance.setAttribute('aria-pressed', dark)
-    // GitHub follows the system. The book can override it with a saved theme.
+    // The book can override the system palette. Printed pages are always light.
     for (const source of darkSources) {
-      source.media = dark ? 'all' : 'not all'
+      source.media = dark ? 'screen' : 'not all'
     }
   }
   appearance.addEventListener('click', () => {
