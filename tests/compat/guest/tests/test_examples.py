@@ -44,15 +44,16 @@ def test_sdk_example_waits_for_a_new_hid_node(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("failure", ["", "pcsc.tar", "pytest"])
 def test_linux_ci_runs_standalone_examples_with_installed_sdk(tmp_path, failure):
-    workflow = (ROOT / ".github/workflows/emulator-clients.yml").read_text()
-    linux = workflow.partition("\n  linux:\n")[2]
+    workflow = (ROOT / ".github/workflows/integration.yml").read_text()
+    linux = workflow.partition("\n  clients:\n")[2]
     program = ROOT / "tests/compat/guest-examples.sh"
     assert "runner: [ubuntu-24.04, ubuntu-24.04-arm]" in linux
     launcher = "$RUNNER_TEMP/launcher"
     assert f'nix build .#rsk-emu -o "{launcher}"' in linux and "rs-key-sdk^dist" in linux
     assert f'{launcher}/bin:' in linux.partition('cd "$work"')[2]
     assert "git archive HEAD:tests/compat/guest/examples" in linux
-    assert "tests/compat/library_check.py" in linux and "tests/compat/smoke.sh" in linux
+    assert "tests/compat/boards.mjs" in linux and "tests/compat/smoke.sh" in linux
+    assert "host-clients" in linux and ".#typescript-rs-key-sdk" in linux
     assert "docker build " in linux and "*/Dockerfile" in linux
     examples = str(program.relative_to(ROOT))
     assert linux.index("[pytest]") < linux.index("docker save") < linux.index(examples)

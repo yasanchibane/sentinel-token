@@ -88,7 +88,7 @@ TIERS=(
 # script that omits its own gaps is worth less than the list it replaced.
 REFUSED=(
   "on-device suites|the numbered tests/*.py drive real USB and real flash on an RP2350 board; the emu phase runs the subset supported by rsk-emu"
-  "USB-stack suites|tests that need a host USB stack run rsk-emu --usbip inside a Linux guest with vhci_hcd and KVM (scripts/testing/usbip-suites.sh); a macOS or hosted-runner checkout has neither"
+  "USB-stack suites|integration runs the USB stack in a QEMU guest on Linux (scripts/testing/usbip-suites.sh) and the client examples with Docker on x86-64 and ARM64 (tests/compat/guest-examples.sh)"
   "two-key interop|the RS-Key/YubiKey differential cells under tests/interop need both keys attached; the emu phase runs three of them (getInfo, ATR, DeviceInfo) against a frozen YubiKey 5.8.0, the rest are not run"
   "fuzz corpus coverage|scripts/fuzz/fuzz-coverage.sh measures the corpus the weekly job has accumulated across runs, which is a CI cache artefact and not a property of this checkout"
   "CodeQL|the buildless CodeQL pass runs on GitHub's own infrastructure, is advisory, and has no local entry point"
@@ -132,7 +132,7 @@ CLAIM_RUNNERS=(
   "scripts/formal/token_refinement.sh|assurance|"
   "formal/gen-configs.sh|assurance|"
   "scripts/fuzz/fuzz-coverage.sh|-|measures the weekly job's accumulated corpus cache, which no checkout carries"
-  "scripts/testing/usbip-suites.sh|-|needs a Linux host with vhci_hcd and KVM to boot the guest that owns the USB stack"
+  "scripts/testing/usbip-suites.sh|-|needs a Linux host to boot the QEMU guest that owns the USB stack"
   "scripts/testing/usbip-guest.sh|-|the in-guest half of the same suite, invoked by it and never directly"
   "scripts/metrics/metrics.sh|-|advisory refactor reconnaissance, explicitly not a gate and nothing depends on its numbers"
   "scripts/testing/mcdc.sh|coverage|"
@@ -169,10 +169,11 @@ CLAIM_JOBS=(
   "deep-checks:comutants|comutants|"
   "deep-checks:formal|model-safety|"
   "deep-checks:assurance|assurance|"
-  "emulator:changes|-|path classification, as above"
-  "emulator:sockets|emu|"
-  "emulator:image|image|"
-  "emulator:usb|-|the USB-stack half, in a QEMU guest; see REFUSED"
+  "integration:changes|-|path classification, as above"
+  "integration:sockets|emu|"
+  "integration:image|image|"
+  "integration:usb|-|the USB-stack half, in a QEMU guest; see REFUSED"
+  "integration:clients|-|the guest examples need Docker and a Linux QEMU host on both runner architectures; see REFUSED"
   "fuzz:fuzz|fuzz|"
 )
 
@@ -513,7 +514,7 @@ self_test() {
 #: -- read with awk rather than a YAML parser so this stays a shell script.
 workflow_jobs() {
   local w
-  for w in ci deep-checks emulator fuzz mutants; do
+  for w in ci deep-checks integration fuzz mutants; do
     awk -v w="$w" '
       /^jobs:/ { j = 1; next }
       j && /^[a-z]/ { j = 0 }

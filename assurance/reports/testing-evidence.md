@@ -1225,7 +1225,7 @@ vendored OpenPGP conformance suite, each against a fresh flash image:
 nix develop -c ./scripts/testing/emu-suites.sh
 ```
 
-That is what CI runs (`.github/workflows/emulator.yml`), on pull requests and
+That is what CI runs (`.github/workflows/integration.yml`), on pull requests and
 nightly. It is the answer to the oldest gap in this table: `tests/*.py` were
 hand-run against a flashed key, so nothing caught a *test* that had rotted — and
 several had.
@@ -1374,7 +1374,7 @@ The [image laboratory instructions](../../docs/emulator/protocol-tests.md#image-
 describe the commands and limits, including why stack paint alone lies when
 the firmware sweeps its dead stack. `scripts/testing/image-suites.sh` builds a partitioned
 no-touch image and runs the basic, stack, operations and power-cut scenarios;
-the emulator workflow's `image` job runs it on pull requests and nightly.
+the integration workflow's `image` job runs it on pull requests and nightly.
 It also runs the hostile NS resource matrix, RSA session barriers and authorized
 fatal-fault recovery. `tests/106_trustzone_rsa_events.py` builds its disposable
 source copy outside the checkout, so Cargo does not merge two `.cargo/config.toml`
@@ -1394,7 +1394,7 @@ that device's mass-storage driver during the session. Host regressions hold
 control and data completions until the final ACK, preserve BOOTSEL during
 transport handover, and exercise metadata refresh after each boot mode.
 See [the PICOBOOT runner](../../docs/emulator/protocol-tests.md#picoboot-through-usbip) for
-setup and retained evidence. The emulator workflow's `usb` job runs PICOBOOT
+setup and retained evidence. The integration workflow's `usb` job runs PICOBOOT
 and MSC in its isolated NixOS guest, with a host-built partitioned no-touch
 image and picoem's hash-checked A4 ROM. `scripts/testing/usbip-suites.sh` runs the same
 path locally on Linux and keeps

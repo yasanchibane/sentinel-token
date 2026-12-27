@@ -20,7 +20,7 @@ Five clauses, each with a removal arm and a defect arm:
   extractor that reads them is held to finding any at all;
 * **runners** — every shell runner under `scripts/` and `formal/` is claimed,
   and every claim names a file that is still there;
-* **jobs** — every job of the three evidence workflows is claimed, and every
+* **jobs** — every job of the evidence workflows is claimed, and every
   claim names a job that still exists;
 * **phases** — the tier table and the phase table agree in both directions, and
   a phase carries what it reproduces and the command that does it;
@@ -41,7 +41,7 @@ SCRIPT = "scripts/reproduce.sh"
 
 #: The workflows the self-test reads. Named here so a fixture that forgets one
 #: fails as a fixture rather than as a green case over a tree with no jobs in it.
-WORKFLOWS = ("ci", "deep-checks", "emulator", "fuzz", "mutants")
+WORKFLOWS = ("ci", "deep-checks", "integration", "fuzz", "mutants")
 
 
 @pytest.fixture

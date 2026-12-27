@@ -171,7 +171,7 @@ def test_operation_groups_partition_generated_rsa(laboratory, monkeypatch, group
 
 def test_ci_schedules_every_rsa_partition(laboratory):
     module, _ = laboratory
-    workflow = (ROOT / ".github/workflows/emulator.yml").read_text()
+    workflow = (ROOT / ".github/workflows/integration.yml").read_text()
     image = workflow.split("\n  image:\n", 1)[1].split("\n  usb:\n", 1)[0]
     suites = re.search(r"^        suite: \[([^\n]+)\]$", image, re.MULTILINE)
     assert suites, "image suite matrix is missing"

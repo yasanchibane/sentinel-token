@@ -7,16 +7,16 @@ For a host USB check, `standalone.py` takes a public SDK device and
 uses its exact HID path with python-fido2. The helper verifies the
 registration, assertion, flags, RP binding and signature.
 
-With an installed SDK and launcher, run `python tests/compat/library_check.py`
-to exercise saved devices and independent snapshots without a kernel USB
-import. For a live host USB test, run `python tests/compat/snapshot_usb.py`.
+With an installed SDK and launcher, run `python tests/compat/snapshot_usb.py`
+for a live host USB test.
 It registers a credential, deletes the disposable original and verifies
 a fresh signed assertion on each of two independent copies.
 
 The Python sync, asyncio and Node checks share the variants and expected
 errors in `tests/compat/contracts/library.json`. To test the installed
-packages outside this checkout, copy that file, `library_check.py` and
-`library_check.mjs` to a directory with the npm package installed.
+packages outside this checkout, copy that file and the two
+[client checks](https://github.com/RS-Key/rsk-emu/tree/main/tests/clients)
+to a directory with the npm package installed.
 Run `python -I library_check.py` and `node library_check.mjs` there.
 Each creates temporary libraries, reads real display frames, checks input
 ownership, creates a backup during restore and imports an independent snapshot.
@@ -47,7 +47,7 @@ For `stack`, pass the matching combined ELF with `--image`. Board
 instrumentation and firmware upgrades use `rsk-emu raw` so they can
 inspect the CPU or reuse the same test flash with two different builds.
 
-The Linux jobs in **Emulator and SDK** run `bash tests/compat/smoke.sh tests.tar`
+The `clients` jobs in [integration](../../.github/workflows/integration.yml) run `bash tests/compat/smoke.sh tests.tar`
 on x86-64 and ARM64 with the installed `rsk-emu` executable.
 Each transport must pass registration, assertion verification and PIV
 SELECT on both backends. The jobs run the client PIN matrix separately.

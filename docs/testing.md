@@ -682,9 +682,16 @@ Static checks include Clippy, dependency and supply-chain checks, an
 audit of executable sections, image composition and storage boundaries,
 and constant-time and owner-binding checks on the built code. Read
 [`ci.yml`](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/ci.yml),
-[`emulator.yml`](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/emulator.yml)
+[`integration.yml`](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/integration.yml)
 and [`deep-checks.yml`](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/deep-checks.yml)
 for the current triggers and profiles.
+
+The `clients` job builds this firmware with the pinned emulator on Linux
+x86-64 and ARM64. It checks SDK board startup, USB/IP, usbredir and the
+guest examples on relevant PRs, pushes to `main` and `develop`, and `v*` tags.
+The CLI, TUI and SDK repositories test their own packages. The
+[emulator checks](https://github.com/RS-Key/rsk-emu/blob/main/.github/workflows/check.yml)
+exercise the Control API and snapshot lifecycle with both SDKs.
 
 ## Reproducing a result
 

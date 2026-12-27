@@ -1,35 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
 
-# The suites that used to need a board, run against `rsk-emu`.
-#
-# `tests/*.py` were hand-run against a flashed key, so nothing caught a *test*
-# that had rotted — and several had: seven stale expectations, including a wrong
-# value in the published metadata statement, were found the day the emulator
-# could run them. This is the job that stops that happening again.
-#
-# On pull requests as well as nightly, because a stale test is cheapest to find
-# in the change that staled it. Gated on `scripts/ci/ci-scope.sh` so an edit that
-# cannot reach the emulator does not boot one.
-#
-# The jobs follow the backend and transport split:
-#   sockets — everything the emulator can serve over TCP, on the runner directly.
-#   image   — command operations and platform checks on the ELF, in parallel.
-#   usb     — `02`, `61`, `65`, `73`, `77`, the pico-fido conformance suite and
-#             OpenSC's p11test, which read USB descriptors or go through
-#             python-fido2's, pyscard's and pcsc-lite's own transports. Those need
-#             a kernel that enumerated the device, i.e. `vhci_hcd` — which a
-#             GitHub-hosted runner has no way to
-#             provide (no module loading, and no reliable /dev/kvm either). So
-#             they run inside a QEMU guest under software emulation; see
-#             `scripts/testing/usbip-suites.sh`. The guest also runs image PICOBOOT and
-#             MSC with its own emulator and fresh virtual flash/OTP.
+# Exercise this checkout's firmware on the pinned emulator. Keep the required
+# sockets and usb checks on every PR, even when their suites can be skipped.
+# The image matrix runs the ARM firmware in Picoem. The USB suites use a QEMU
+# guest for kernel drivers. Clients also exercise usbredir and guest examples.
 
-name: emulator
+name: integration
 
 on:
   push:
     branches: [main, develop]
+    tags: ["v*"]
   pull_request:
   schedule:
     - cron: "20 4 * * *" # 04:20 UTC daily, clear of deep-checks at 05:17
@@ -38,20 +20,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: emulator-${{ github.ref }}
-  cancel-in-progress: true
+  group: integration-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   changes:
+    if: github.event.deleted != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       emulator: ${{ steps.scope.outputs.emulator }}
       image: ${{ steps.scope.outputs.image }}
+      clients: ${{ steps.scope.outputs.clients }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # The refs go through `env`, never through `${{ }}` inside the script: a
       # branch name is attacker-supplied on a fork PR, and the difference is a
@@ -65,7 +50,7 @@ jobs:
 
   sockets:
     needs: changes
-    if: needs.changes.outputs.emulator == 'true'
+    if: github.ref_type != 'tag' && needs.changes.outputs.emulator == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -116,7 +101,7 @@ jobs:
 
   image:
     needs: changes
-    if: needs.changes.outputs.image == 'true'
+    if: github.ref_type != 'tag' && needs.changes.outputs.image == 'true'
     runs-on: ubuntu-latest
     # RSA key generation and the TrustZone/OTP checks need independent budgets.
     timeout-minutes: 180
@@ -160,7 +145,7 @@ jobs:
 
   usb:
     needs: changes
-    if: needs.changes.outputs.emulator == 'true'
+    if: github.ref_type != 'tag' && needs.changes.outputs.emulator == 'true'
     runs-on: ubuntu-latest
     # The guest runs on TCG, so everything inside it is several times slower than
     # the same suites on metal. The budget is generous on purpose: a timeout here
@@ -195,3 +180,61 @@ jobs:
             target/usbip-assurance/**/report.json
           if-no-files-found: warn
           retention-days: 14
+
+  clients:
+    needs: changes
+    # Match the upstream repository across owner changes and skip fork pushes.
+    if: >-
+      (github.event_name == 'pull_request' && needs.changes.outputs.clients == 'true') ||
+      (github.event_name == 'push' && github.repository_id == '1266469959')
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Build the firmware under test with the pinned emulator
+        run: nix build .#rsk-emu -o "$RUNNER_TEMP/launcher"
+
+      - name: Check USB fixtures and pinned client compatibility
+        run: |
+          nix build .#rs-key-tests-smoke -o tests.tar
+          system=$(nix eval --impure --raw --expr builtins.currentSystem)
+          nix build ".#checks.$system.host-clients" --no-link
+
+      - name: Check board startup with the pinned TypeScript SDK
+        run: |
+          work=$(mktemp -d)
+          nix build .#typescript-rs-key-sdk -o "$work/sdk"
+          ln -s "$work/sdk/lib/node_modules" "$work/node_modules"
+          cp tests/compat/boards.mjs tests/compat/contracts/library.json "$work/"
+          nix develop -c node "$work/boards.mjs" "$RUNNER_TEMP/launcher/bin/rsk-emu"
+
+      - name: Run standalone clients with the installed wheel
+        run: |
+          work=$(mktemp -d)
+          git archive HEAD:tests/compat/guest/examples | tar -x -C "$work"
+          nix build .#rs-key-tests-vm -o "$work/resources.json"
+          nix build '.#rs-key-sdk^dist' -o "$work/sdk-wheel"
+          cd "$work"
+          python3 -m venv venv
+          export PATH="$PWD/venv/bin:$RUNNER_TEMP/launcher/bin:$PATH"
+          export RSK_TEST_VM="$PWD/resources.json"
+          wheel=(sdk-wheel-dist/*.whl)
+          python -I -m pip install --no-index "${wheel[0]}"
+          python -I -m pip install "${wheel[0]}[pytest]"
+          bash "$GITHUB_WORKSPACE/tests/compat/smoke.sh" "$GITHUB_WORKSPACE/tests.tar"
+          python -I "$GITHUB_WORKSPACE/tests/compat/uv_check.py" "$GITHUB_WORKSPACE/tests.tar"
+          for file in */Dockerfile; do
+            name=${file%/Dockerfile}
+            docker build -t "rsk-example:$name" "$name"
+            docker save -o "$name.tar" "rsk-example:$name"
+          done
+          bash "$GITHUB_WORKSPACE/tests/compat/guest-examples.sh"

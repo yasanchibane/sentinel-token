@@ -29,7 +29,10 @@ FIRMWARE='^(firmware/|crates/|Cargo\.(toml|lock)$|rust-toolchain|nix/(firmware|d
 
 # What the emulator runs, and what it runs against. `crates/` is in because the
 # emulator IS those crates; `tests/` and `third_party/` are the suites themselves.
-EMULATOR='^(scripts/emu[^/]*|scripts/checks/emu_source\.py$|tests/|third_party/|crates/|firmware/|formal/|scripts/(testing/(emu-suites|image-suites|usbip-suites|usbip-guest)|formal/security_trace|check)\.(sh|py)$|nix/|flake\.(nix|lock)$|Cargo\.(toml|lock)$|\.github/workflows/emulator\.yml$)'
+EMULATOR='^(scripts/emu[^/]*|scripts/checks/emu_source\.py$|tests/|third_party/|crates/|firmware/|formal/|scripts/(testing/(emu-suites|image-suites|usbip-suites|usbip-guest)|formal/security_trace|check)\.(sh|py)$|nix/|flake\.(nix|lock)$|Cargo\.(toml|lock)$|\.github/workflows/integration\.yml$)'
+
+# Guest images and public clients are rebuilt for changes to their inputs.
+CLIENTS='^(\.github/workflows/integration\.yml$|scripts/(emu-cargo|checks/emu_source)\.py$|tests/compat/|nix/(checks|host-tools|apps|compat[^/]*|emulator)\.nix$|flake\.(nix|lock)$)'
 
 # What the Kani proofs are about: the crate libraries they run over, the manifests
 # that decide what is compiled into them, and the tier script itself. Not
@@ -49,7 +52,7 @@ HOST_ONLY='^(assurance/|scripts/(checks/|tests/|(check-assurance|reproduce)\.sh$
 GUIDE='^docs/guides/[[:alnum:]_-]+\.md$'
 
 classify() {
-  local files firmware=false emulator=false proofs=false proofs_state=false mutants=false
+  local files firmware=false emulator=false clients=false proofs=false proofs_state=false mutants=false
   local docs_only=true n=0 known
   files="$(cat)"
   while IFS= read -r f; do
@@ -60,6 +63,7 @@ classify() {
     known=false
     if [[ "$f" =~ $FIRMWARE ]]; then firmware=true; known=true; fi
     if [[ "$f" =~ $EMULATOR ]]; then emulator=true; known=true; fi
+    if [[ "$f" =~ $CLIENTS ]]; then clients=true; known=true; fi
     if [[ "$f" =~ $PROOFS ]]; then proofs=true; known=true; fi
     if [[ "$f" =~ $PROOFS_STATE ]]; then proofs_state=true; known=true; fi
     if [[ "$f" =~ $MUTANTS ]]; then mutants=true; known=true; fi
@@ -73,6 +77,7 @@ classify() {
   if [ "$n" -eq 0 ]; then
     firmware=true
     emulator=true
+    clients=true
     docs_only=false
     proofs=true
     proofs_state=true
@@ -86,6 +91,7 @@ classify() {
 
   echo "firmware=$firmware"
   echo "emulator=$emulator"
+  echo "clients=$clients"
   echo "docs_only=$docs_only"
   echo "proofs=$proofs"
   echo "proofs_state=$proofs_state"
@@ -134,7 +140,7 @@ github_scope() {
     fi
     baseline="${baseline:-$merge_base}"
   fi
-  printf '%s\n' "$scope" | sed -n '/^firmware=/p; /^emulator=/p; /^docs_only=/p; /^mutants=/p'
+  printf '%s\n' "$scope" | sed -n '/^firmware=/p; /^emulator=/p; /^clients=/p; /^docs_only=/p; /^mutants=/p'
   printf '%s\n' "$integration_scope" | sed -n '/^proofs=/p; /^proofs_state=/p; s/^emulator=/image=/p'
   printf 'mutants_base=%s\n' "$baseline"
   mutant_shards "$baseline"
@@ -181,7 +187,12 @@ crates/rsk-fido/src/getinfo.rs"                              "firmware=true emul
   check "an on-device test"    "tests/10_fido_getinfo.py"    "firmware=false emulator=true docs_only=false"
   check "emulator source"      "scripts/checks/emu_source.py"   "firmware=false emulator=true docs_only=false"
   check "the image runner"     "scripts/testing/image-suites.sh"    "firmware=false emulator=true docs_only=false"
-  check "the client contracts" "tests/compat/contracts/library.json" "firmware=false emulator=true docs_only=false"
+  check "integration workflow" ".github/workflows/integration.yml" "emulator=true clients=true"
+  check "guest image"          "nix/compat-guest.nix"            "emulator=true clients=true"
+  check "launcher"             "scripts/emu-cargo.py"           "emulator=true clients=true"
+  check "SDK pins"             "flake.lock"                     "clients=true"
+  check "skip guest examples"  "docs/testing.md"                "clients=false"
+  check "the client contracts" "tests/compat/contracts/library.json" "firmware=false emulator=true clients=true docs_only=false"
   check "the toolchain pin"    "flake.lock"                  "firmware=true emulator=true docs_only=false"
   # The nix tree is split: what pins the toolchain reaches every image, what
   # packages a host tool reaches none of them.

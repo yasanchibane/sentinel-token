@@ -150,8 +150,25 @@ def test_empty_or_unknown_paths_run_all_jobs(paths):
     out = subprocess.check_output([str(HERE / "ci/ci-scope.sh")], input=paths, text=True)
     jobs = dict(line.split("=", 1) for line in out.splitlines())
     assert jobs["docs_only"] == "false"
-    for job in ("firmware", "emulator", "proofs", "proofs_state", "mutants"):
+    for job in ("firmware", "emulator", "clients", "proofs", "proofs_state", "mutants"):
         assert jobs[job] == "true", paths
+
+
+def test_client_scope_reaches_the_integration_job(scope_history):
+    git, commit, scope = scope_history
+    git("init", "-q")
+    git("update-ref", "refs/remotes/origin/main", commit("README.md"))
+    commit("docs/testing.md")
+    assert scope("pull_request", "refs/pull/1/merge", "")["clients"] == "false"
+    commit("tests/compat/guest/examples/sdk/check.py")
+    assert scope("pull_request", "refs/pull/1/merge", "")["clients"] == "true"
+
+    workflow = (ROOT / ".github/workflows/integration.yml").read_text()
+    assert "clients: ${{ steps.scope.outputs.clients }}" in workflow
+    job = workflow.split("\n  clients:\n")[1]
+    assert "github.event_name == 'pull_request' && needs.changes.outputs.clients == 'true'" in job
+    assert "github.event_name == 'push'" in job
+    assert 'tags: ["v*"]' in workflow
 
 
 def test_mutants_scope_checks_the_old_name_of_a_moved_baseline(tmp_path):

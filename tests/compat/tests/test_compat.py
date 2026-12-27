@@ -23,8 +23,8 @@ from scenarios import cards, ccid_direct, signatures
 
 
 def test_linux_ci_requires_verified_uv_from_each_backend():
-    workflow = (Path(__file__).resolve().parents[3] / ".github/workflows/emulator-clients.yml").read_text()
-    linux = workflow.partition("\n  linux:\n")[2]
+    workflow = (Path(__file__).resolve().parents[3] / ".github/workflows/integration.yml").read_text()
+    linux = workflow.partition("\n  clients:\n")[2]
     assert 'tests/compat/uv_check.py" "$GITHUB_WORKSPACE/tests.tar"' in linux
 
     def row(backend, **change):

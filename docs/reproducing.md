@@ -70,8 +70,9 @@ shortcoming of the script — each is evidence about something a checkout is not
 - **On-device suites.** The numbered scripts under `tests/` drive real USB and
   real flash. Most of them run against the software emulator instead, and the
   `emu` phase is exactly that; the rest need a board.
-- **The USB-stack suites.** They run the emulator's USB/IP mode inside a Linux
-  guest with `vhci_hcd` and KVM. A macOS checkout has neither.
+- **The USB-stack suites.** The `integration` workflow runs the USB stack
+  in a QEMU guest on Linux. Its `clients` job also builds the guest examples
+  with Docker and runs them on x86-64 and ARM64.
 - **Two-key interop.** The RS-Key/YubiKey differential cells need both keys
   attached. The allow-list that separates an expected divergence from a fidelity
   gap is held by the gate; the cells themselves are not run.
@@ -100,7 +101,7 @@ the dates of the evidence.
 
 `scripts/reproduce.sh --self-test` holds the phase table against the tree: every
 gate row, every shell runner under `scripts/` and `formal/`, and every job of
-the three workflows that produce evidence must be claimed by a phase or excluded
+the workflows that produce evidence must be claimed by a phase or excluded
 with a reason, in both directions. A new evidence runner, a new weekly job, or a
 gate row that starts needing something a checkout has not got lands unclaimed
 and fails the self-test, which is the only thing that stops this page and that
