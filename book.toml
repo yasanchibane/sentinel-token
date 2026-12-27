@@ -23,7 +23,7 @@ site-url = "/"
 git-repository-url = "https://github.com/RS-Key/RS-Key"
 edit-url-template = "https://github.com/RS-Key/RS-Key/edit/main/{path}"
 additional-css = ["assets/theme/docs.css", "assets/theme/emu-session.css", "assets/theme/emu-guides.css"]
-additional-js = ["assets/theme/docs.js", "assets/theme/image-viewer.js", "assets/theme/emu-session.js", "assets/theme/emu-guides.js", "mermaid.min.js", "docs/mermaid-init.js"]
+additional-js = ["assets/theme/docs.js", "assets/theme/image-viewer.js", "assets/theme/emu-session.js", "assets/theme/emu-guides.js", "assets/theme/emu-ci.js", "mermaid.min.js", "docs/mermaid-init.js"]
 
 # The Rust examples use firmware symbols unavailable in the Playground.
 [output.html.playground]

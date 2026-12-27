@@ -7,6 +7,16 @@ Request the `rskey` fixture for a temporary [Device](python-api.md#device).
 pytest starts one key per test and closes it afterwards. A project
 fixture can pass just the HID path to an existing client in any language.
 
+<div data-cases="Choose a pytest check">
+
+| Test | Command | Needs | Success |
+| --- | --- | --- | --- |
+| Marker | `python -m pytest -q key_checks.py::test_marker --rskey-export-only --rskey-backend both` | [key_checks.py](#key-checks-py) and both emulator backends. No USB driver. | Two cases each observe their own marker. |
+| Sign-in | `python -m pytest -q key_checks.py::test_login --rskey-auto --rskey-backend both` | Add [check_key.py](../existing-tests.md#check-key-py) and fido2 on a dedicated USB runner. | Each client verifies a signature. The fixture closes each key. |
+| CI | `bash run_keys.sh export` | Get the [job files](../ci.md) and install the plugin below. | The wrapper checks both test results and both recordings. Change `export` to `usb` for the sign-in job. |
+
+</div>
+
 ## Install the plugin
 
 Activate your project's [virtual environment](python.md#install-in-your-project).
@@ -35,9 +45,9 @@ or the separate client needed for the second test. The `with` block
 subscribes before the marker is sent. Comparing sequence numbers
 rules out a different step on the same connection.
 
-<a id="key-checks-py"></a>
+<a href="#key-checks-py" data-example="key-checks-py">key_checks.py</a>
 
-**`key_checks.py`**
+<div id="key-checks-py">
 
 ```python
 """Select one test by node ID. Only test_login needs local USB."""
@@ -65,6 +75,8 @@ def test_login(hid_path):
     client = Path(__file__).with_name("check_key.py")
     subprocess.run([sys.executable, client, hid_path], check=True, timeout=90)
 ```
+
+</div>
 
 Select just the first test by its node ID.
 
@@ -128,7 +140,9 @@ before repeating the operation.
 | `--rskey-trace MODE`, `--rskey-artifacts DIR` | [Choose which attempts to record](../ci/reports.md) and a root. Defaults are `off` and pytest's temporary directory |
 
 For a capability that is optional for your suite, let the marker explain a
-skip. Save as `optional.py` and run `python -m pytest -q -rs optional.py --rskey-export-only --rskey-backend both`.
+skip. Save as <a href="#optional-py" data-example="optional-py">optional.py</a> and run `python -m pytest -q -rs optional.py --rskey-export-only --rskey-backend both`.
+
+<div id="optional-py">
 
 ```python
 import pytest
@@ -137,6 +151,8 @@ import pytest
 def test_capability(rskey):
     assert "deny" in rskey.status().capabilities.actions
 ```
+
+</div>
 
 With the default button builds, Native passes and Picoem skips. If an
 explicit refusal is a release requirement, use `--rskey-require deny`.
@@ -147,9 +163,9 @@ A missing action then fails setup before the test body runs.
 Save the next example separately as `phases.py`. It deliberately
 fails in three different places. Select just the test body first.
 
-<a id="phases-py"></a>
+<a href="#phases-py" data-example="phases-py">phases.py</a>
 
-**`phases.py`**
+<div id="phases-py">
 
 ```python
 import pytest
@@ -171,6 +187,8 @@ def test_phases(client):
     if phase == "call":
         pytest.fail("test body")
 ```
+
+</div>
 
 ```sh
 python -m pytest -q phases.py -k call --rskey-export-only \

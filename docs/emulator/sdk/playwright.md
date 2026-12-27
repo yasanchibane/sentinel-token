@@ -13,6 +13,20 @@ the local server and the attached key in the same OS. Leave other
 authenticators disconnected. For a worker without USB access, try the
 [reporting exercise](../ci/reports.md#compare-a-failure-and-retry) first.
 
+<div data-cases="Follow the browser test">
+
+| Step | What the test does | Evidence |
+| --- | --- | --- |
+| `register` | Clicks Register and confirms presence | The server stores a credential. Alice is signed out and the page shows `UP true` |
+| `decline` | Refuses the request on the key, then cancels any remaining browser wait | No POST to `/asserted`, registration still present and `signedIn` false on the server |
+| `login` | Starts a new sign-in and confirms it | Exactly one POST to `/asserted`. The server verifies the signature and sets `signedIn` true |
+
+</div>
+
+[Download the seven CI files](../ci.md#collect-a-browser-run-in-ci)
+to run the display test as a job. For a first local run, use the
+button key below.
+
 ## Set up the project
 
 Start with [the SDK tarball installed](node.md#install-in-another-project)
@@ -29,8 +43,10 @@ If you already have a compatible Chrome installation you can skip the
 browser download and set `RSK_CHROME` to its absolute executable path.
 The local macOS runs here used Chrome with MacUSBIP.
 
-Save the two files from the [sample site](../first-key.md#start-the-sample-site)
-and the two blocks below in your project root. Add the
+Save the two files from the [sample site](../first-key.md#start-the-sample-site),
+<a href="#key-config-mjs" data-example="key-config-mjs">key.config.mjs</a>
+and <a href="#login-spec-mjs" data-example="login-spec-mjs">login.spec.mjs</a>
+in the project root. Add the
 [display profile](../verification.md#verify-on-the-display) for the second run.
 
 ```text
@@ -192,12 +208,6 @@ Expect `1 passed`. Open **Alice can decline and retry** and expand the
 three test steps. Each starts with `key.step()` so you can also find the
 boundary in the [device recording](../recordings.md).
 
-| Step | What the test does | Evidence |
-| --- | --- | --- |
-| `register` | Clicks Register and confirms presence | The server stores a credential. Alice is signed out and the page shows `UP true` |
-| `decline` | Refuses the request on the key, then cancels any remaining browser wait | No POST to `/asserted`, registration still present and `signedIn` false on the server |
-| `login` | Starts a new sign-in and confirms it | Exactly one POST to `/asserted`. The server verifies the signature and sets `signedIn` true |
-
 The test imports both fixtures and assertions from the SDK integration.
 Use that `test` object in your own spec. Request `securityKey` in the
 test arguments to activate the fixture. The default here is a manual
@@ -272,8 +282,10 @@ Playwright can replace the output on its next invocation.
 ## Borrow a running key
 
 Set `KEY_SOCKET` to the absolute `control` path from `rsk-emu status NAME`.
-Save this as `borrow.spec.mjs` in the example project. It uses no browser
+Save this as <a href="#borrow-spec-mjs" data-example="borrow-spec-mjs">borrow.spec.mjs</a> in the example project. It uses no browser
 or server and works with an export-only owner.
+
+<div id="borrow-spec-mjs">
 
 ```js
 import { test, expect } from "@rs-key/sdk/playwright"
@@ -290,6 +302,8 @@ test("mark the borrowed session", async ({ securityKey }) => {
   expect(after.seq).toBeGreaterThan(before.seq)
 })
 ```
+
+</div>
 
 Run `npx playwright test borrow.spec.mjs --workers=1` without the login
 config. The owner remains available after the fixture disconnects.

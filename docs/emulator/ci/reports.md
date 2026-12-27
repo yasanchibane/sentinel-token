@@ -8,7 +8,20 @@ fixture error, then open the recording for the matching **session**.
 Sequence numbers can repeat across attempts. A clean key shutdown
 can follow a failed test.
 
-Save the following reader as `key_report.py` in your project. It uses
+<div data-cases="Inspect a Playwright retry">
+
+| Attempt | Report | Event range | Which trace to open |
+| --- | --- | --- | --- |
+| First run | `failed · worker=0` | `attempt=1 · events=1-3` | Open **Run** and check the deliberate failure. Follow this attempt’s `rs-key-trace` attachment. |
+| Retry #1 | `passed · worker=1` | `attempt=2 · events=1-3` | The event numbers repeat in a new session. Check the retry’s attachment and compare the markers with the first trace. |
+
+</div>
+
+[Run this example without USB](#compare-a-failure-and-retry) or
+[check a two-backend job](#from-pytest-junit). If the CI artifact
+contains only `counts.json`, open the original files on the runner.
+
+Save the following reader as <a href="#key-report-py" data-example="key-report-py">key_report.py</a> in your project. It uses
 the Python standard library. Run it on trusted local results before
 moving the files. Both runners can write absolute paths in their reports.
 
@@ -148,9 +161,9 @@ Save the following as `retry.spec.mjs` in the
 exporter, with no browser, USB driver or test server. Use a fresh project
 without an automatic Playwright config for these commands.
 
-<a id="retry-spec-mjs"></a>
+<a href="#retry-spec-mjs" data-example="retry-spec-mjs">retry.spec.mjs</a>
 
-**`retry.spec.mjs`**
+<div id="retry-spec-mjs">
 
 ```js
 import { test } from "@rs-key/sdk/playwright"
@@ -162,6 +175,8 @@ test("two attempts", async ({ securityKey }, info) => {
   if (info.retry === 0) throw new Error("Deliberate retry fixture")
 })
 ```
+
+</div>
 
 Run from Bash. Leave `key.config.mjs` out of this invocation because
 that config selects only the browser login spec.
@@ -205,14 +220,18 @@ original exit status when running report helpers afterwards.
 ### pytest
 
 Install `pytest-rerunfailures` alongside [the pytest plugin](../sdk/pytest.md).
-Save the following as `retry_check.py`. The rerun plugin supplies
+Save the following as <a href="#retry-check-py" data-example="retry-check-py">retry_check.py</a>. The rerun plugin supplies
 `execution_count` and counts from 1.
+
+<div id="retry-check-py">
 
 ```python
 def test_retry(rskey, request):
     rskey.step()
     assert request.node.execution_count > 1
 ```
+
+</div>
 
 ```sh
 python -m pip install pytest-rerunfailures
