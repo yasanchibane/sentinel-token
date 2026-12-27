@@ -133,11 +133,11 @@
     "rsk-emu": {
       "flake": false,
       "locked": {
-        "lastModified": 1798405481,
-        "narHash": "sha256-VGi5PxKdvaq4ZpXgux4ly7hlLsLAUWBj5lV/lqurpL4=",
+        "lastModified": 1798407225,
+        "narHash": "sha256-LwDj4ljuqzCGC5aB95B6ddQEyq025fxjoJJVmSx2yz0=",
         "owner": "RS-Key",
         "repo": "rsk-emu",
-        "rev": "1c2c82839367e7b6cfd863b38f31640ddcdd6c26",
+        "rev": "706b1b2d084cbdd64c15a4ee1732b4029bc8a90c",
         "type": "github"
       },
       "original": {
@@ -159,11 +159,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798403495,
-        "narHash": "sha256-deNcdmRslQv+y4qgwGYhMn4DxVog2Ja+c0D0AAX/pdM=",
+        "lastModified": 1798408260,
+        "narHash": "sha256-oM2/yVO0Fsu31NGto4PmKVQgN1NDU+wC0qY0WsQ6kAk=",
         "owner": "RS-Key",
         "repo": "rsk-tui",
-        "rev": "1682f5c5c9fa8539df1fa6e17538ace782e1cf5c",
+        "rev": "13fbfa94bdfe8189229df89764a3cfd1c11800dd",
         "type": "github"
       },
       "original": {
