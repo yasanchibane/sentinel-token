@@ -4,6 +4,7 @@
 """Optional PC/SC readiness with the host's SCard ABI."""
 
 from ctypes import byref, c_char_p, c_long, c_ubyte, c_ulong, c_void_p, CDLL, create_string_buffer, Structure
+import errno
 from pathlib import Path
 import sys
 import time
@@ -146,3 +147,7 @@ def discover(controller, *, keyboard=False):
                 yield "/dev/" + node.name
         except FileNotFoundError:
             continue
+        except OSError as error:
+            # Unplug between open and read leaves a sysfs file that returns ENODEV.
+            if error.errno != errno.ENODEV:
+                raise

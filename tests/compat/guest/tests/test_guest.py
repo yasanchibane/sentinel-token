@@ -4,6 +4,7 @@
 """Drive the installed-emulator harness at the guest process boundary."""
 
 from contextlib import contextmanager, nullcontext
+import errno
 import json
 from pathlib import Path
 import subprocess
@@ -284,6 +285,21 @@ def test_reader_must_disappear_even_if_its_name_will_be_reused(monkeypatch):
     monkeypatch.setattr(reader, "card_status", lambda *_: (True, "ready"))
     reader.wait_removed("unused", "RS-Key (old)")
     assert reader.wait_for_reader("unused") == "RS-Key (old)"
+
+
+def test_discovery_skips_a_hid_removed_during_descriptor_read(monkeypatch):
+    import reader
+    nodes = [Path("/sys/class/hidraw/hidraw0"), Path("/sys/class/hidraw/hidraw1")]
+    monkeypatch.setattr(Path, "glob", lambda *_: nodes)
+    monkeypatch.setattr(reader, "usb_parent", lambda node: node.parent)
+    monkeypatch.setattr(reader, "matches_bus", lambda *_: True)
+    read = Mock(side_effect=[OSError(errno.ENODEV, "No such device"), b"\x06\xd0\xf1"])
+    monkeypatch.setattr(Path, "read_bytes", read)
+    assert list(reader.discover("xhci_hcd")) == ["/dev/hidraw1"]
+    read.side_effect = OSError(errno.EIO, "I/O error")
+    with pytest.raises(OSError) as exc:
+        list(reader.discover("xhci_hcd"))
+    assert exc.value.errno == errno.EIO
 
 
 def test_reader_matches_the_exact_serial_and_bus(tmp_path, monkeypatch):
