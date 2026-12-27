@@ -1,8 +1,31 @@
-# Enterprise attestation (org provisioning)
+# Enterprise attestation
 
-This guide covers FIDO. For a corporate PIV issuer, follow
-[PIV attestation](piv.md#attestation). F9 has its own management key,
-certificate and reset rules.
+<span id="enterprise-attestation-org-provisioning"></span>Use enterprise attestation when a company sign-in service must check
+that an organization issued the key. At registration, the service checks
+a certificate chain against an issuer it trusts. For a personal account,
+[register a passkey](fido2.md#try-a-sign-in) without provisioning an issuer.
+
+## Check a key before enrollment
+
+Connect only the key you want to inspect. These [CLI](cli.md#running-it)
+commands read the two identities separately.
+
+```sh
+rsk fido attestation status
+rsk fido attestation pq status
+```
+
+- **No organization certificate.** Expect [ordinary registration](#ordinary-registration).
+  If your service requires a managed key, review [privacy](#privacy-note)
+  with the issuer before [provisioning](#provisioning).
+- **Certificate installed.** For P-256, compare the chain hash with your
+  enrollment record. A post-quantum identity takes priority for FIDO2
+  enterprise attestation. [Check the policy](#what-changes-once-a-chain-is-installed)
+  and test a new registration on the managed site. The service must verify
+  the returned chain. Installation alone cannot confirm that it trusts the issuer.
+
+For PIV, use [slot F9](piv.md#attestation). It has separate certificate,
+management and reset rules.
 
 ## Ordinary registration
 
@@ -39,7 +62,7 @@ device does not perform enterprise attestation, the response has `fmt: "none"`
 and an empty statement. OpenSSH before 10.0 tries to verify a certificate-free
 statement with `fido_cred_verify_self()`, which fails for an empty statement.
 Ed25519 self attestation also broke `ed25519-sk` enrollment through Windows
-Hello ([issue #26](https://github.com/TheMaxMur/RS-Key/issues/26)).
+Hello ([issue #26](https://github.com/RS-Key/RS-Key/issues/26)).
 
 The per-device certificate is a stable identifier. Two relying parties
 that receive the same leaf can link registrations. The self-signed leaf

@@ -1,18 +1,15 @@
 # RS-Key host protocol reference
 
-This document specifies the **host-facing protocol** of the RS-Key firmware: how a
-configuration/management tool talks to the device, what commands exist, the exact
-byte layout of each request and response, and what authenticates each one.
+Use this reference to implement a host client such as PicoForge.
+Start with [device discovery](#3-device-identity--discovery), choose
+a [transport](#1-transports) and look up the [status codes](#2-status-words--error-codes)
+for that interface. Each command specifies the request and response
+bytes and the authorization it requires.
 
-It exists so that third-party tooling (e.g. **PicoForge**) can configure and
-manage RS-Key devices. The `rsk` Python CLI is a runnable reference for the
-management operations it exposes. Firmware source paths accompany the wire
-formats.
-
-> **Audience & scope.** This is a wire spec, not a tutorial. It documents the
-> commands a host sends and the bytes it gets back. It does **not** cover the
-> on-device storage format, the crypto internals, or the build system. Those live
-> in [architecture.md](architecture.md) and the crate sources.
+The [Python CLI](https://github.com/RS-Key/rsk-cli) provides runnable
+examples for the management operations it exposes. See
+[architecture](architecture.md) and the cited firmware sources for
+storage, cryptography and build internals.
 
 > **Licensing.** RS-Key firmware is AGPL-3.0-only. This protocol description is
 > published as part of the same repository; you are free to implement a client

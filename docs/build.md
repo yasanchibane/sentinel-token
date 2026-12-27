@@ -1,9 +1,9 @@
 # Build options
 
-Every authenticator build combines Secure and Non-secure firmware for the
-RP2350. The default output is an unsigned ELF and UF2 with the storage
-partition table. For a Secure Boot device, follow the
-[production signing procedure](production.md#2b-sign-and-prove-a-signed-image-boots-before-any-fuse).
+Choose the [board and flash size](hardware.md#tested-boards) before building.
+The default build creates an unsigned ELF and UF2 with both TrustZone halves
+and the partition table. For a board with Secure Boot enabled, follow the
+[signing procedure](production.md#2b-sign-and-prove-a-signed-image-boots-before-any-fuse).
 
 ## Local build
 
@@ -19,14 +19,7 @@ in the final Secure link. It checks that the gateways stayed at the same
 addresses, embeds the partition table and converts the resulting ELF to UF2.
 Bare Cargo builds require the builder's link-stage inputs.
 
-```mermaid
-flowchart TD
-    options["Board settings and firmware features"] --> builder["TrustZone builder<br/>Link Secure and Non-secure<br/>Embed partition table by default<br/>Convert ELF to UF2"]
-    builder --> elf["Combined UF2"]
-    builder --> uf2["Combined UF2"]
-    elf --> sign["Secure Boot signing"]
-    sign --> signed["Signed UF2"]
-```
+![The builder links a combined ELF. Convert it directly to UF2 for an unsigned board or sign the ELF first for Secure Boot.](images/firmware-build.svg)
 
 ### Environment and Cargo arguments
 
@@ -310,12 +303,12 @@ USB strings override the build defaults, and its interface mask selects
 which USB classes to expose. It can also set the presence timeout and
 supported LED settings. Use [the CLI](guides/cli.md) for runtime settings.
 
-```mermaid
-flowchart TD
-    preset["VIDPID preset"] --> env["Explicit build VID/PID and strings"]
-    env --> phy["EF_PHY overrides at boot"]
-    phy --> usb["Effective USB identity and interfaces"]
-```
+To find the USB identity a host will see, check these settings in order.
+
+1. `VIDPID` supplies the preset.
+2. Explicit VID, PID and string values override the preset at build time.
+3. At boot, stored `EF_PHY` settings take precedence for the fields they set,
+   including which interfaces the host sees.
 
 An ordinary firmware update preserves `EF_PHY` with the rest of the
 store. To change a stored override, update the record through a

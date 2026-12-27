@@ -12,26 +12,7 @@ The three interfaces are FIDO HID (usage page `0xF1D0`), CCID (USB class
 carries OTP HID feature reports. The interface mask in `EF_PHY` can disable
 interfaces at boot.
 
-```mermaid
-flowchart TD
-    host["USB host"] <--> controller
-    subgraph ns["Non-secure on core0"]
-      direction LR
-      fido["FIDO HID<br/>CTAPHID"]
-      ccid["CCID<br/>APDU and Secure PIN"]
-      kbd["Keyboard HID<br/>OTP reports and typing"]
-    end
-    subgraph s["Secure on core0"]
-      controller["USB controller and lifecycle"]
-      gateways["CMSE gateways"]
-      gateways <--> worker["Worker and applets"]
-      worker <--> storage["Flash store"]
-      presence["Button or trusted display"] --> worker
-    end
-    controller <-->|"Bounded endpoint operations"| ns
-    ns <-->|"Copied commands and replies"| gateways
-    worker <-->|"RSA prime search"| rsa["Secure core1"]
-```
+![The USB controller passes work to the Non-secure interfaces. The Secure worker receives copied requests and checks them before it accesses flash.](images/usb-request.svg)
 
 `rsk-usb` reassembles CTAPHID messages and handles CCID framing. The
 Secure worker dispatches the copied request through `rsk-device`, which
@@ -380,18 +361,19 @@ for the available flows.
 
 ## Without a board
 
-`tools/emu` offers two backends. The applet backend runs the shared
-applets, dispatch and store on the host, with its own transport and
-board hooks. The `--image` backend boots the combined firmware ELF
-through the RP2350 boot ROM on picoem. It executes the Secure and
-Non-secure firmware against modeled USB, flash, OTP and other
-peripherals. A display build can also use the modeled panel and touch
-controller in the image backend.
+The [RS-Key Emulator](emulator/overview.md) runs a virtual key on
+Linux, macOS or Windows. [Native](emulator/backends.md) runs the shared
+applets, dispatch and store on the host with its own transport and
+board hooks. **Picoem** boots the combined firmware ELF through the
+RP2350 boot ROM. It runs both halves of the firmware against modeled
+USB, flash, OTP and other peripherals, including the touchscreen.
 
-Both backends can serve CTAPHID and CCID over TCP or expose a USB
-device through USB/IP on Linux or a usbredir Unix socket for QEMU.
-See [Testing](testing.md#without-a-board--the-emulator)
-for which cases each backend can exercise.
+[rsk-emu](https://github.com/RS-Key/rsk-emu) also runs
+[display firmware in a browser](emulator/web.md). The desktop connects
+to local applications through USB/IP and to QEMU guests via
+[usbredir](emulator/external-usb.md) on Unix. The firmware suites use
+[`rsk-emu raw`](emulator/protocol-tests.md) to serve CTAPHID and CCID over TCP.
+See [Testing](testing.md#without-a-board--the-emulator) for coverage.
 
 ## Provenance
 
@@ -400,5 +382,5 @@ RS-Key reimplements applet behavior and protocol surfaces from
 for the runtime and USB stack, RustCrypto and in-tree crypto crates,
 and `minicbor` for CBOR. Embedded RSA arithmetic and CMSE entry code
 also use C and ARM assembly. See
-[NOTICE](https://github.com/TheMaxMur/RS-Key/blob/main/NOTICE) for
+[NOTICE](https://github.com/RS-Key/RS-Key/blob/main/NOTICE) for
 upstream components and licenses.

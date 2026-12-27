@@ -1,24 +1,45 @@
-# FIDO2 / WebAuthn / U2F
+# Sign in with FIDO2
 
-Use RS-Key for passkeys, two-factor security-key logins and legacy U2F.
-Browsers and operating systems with WebAuthn support use CTAP2
-(`FIDO_2_0`) and CTAP1 (`U2F_V2`) over HID without extra software.
+<span id="fido2--webauthn--u2f"></span>A **passkey** lets you choose an account and sign in with the key. As a
+**second factor**, the key adds a step after your password. The site
+decides which options to offer.
 
-Start by [setting a PIN](#set-a-pin-first). Then register a
-[passkey](#passkeys-resident--discoverable-credentials) or use the key as a
-[second factor](#second-factor-registrations-non-resident).
+## Try a sign-in
 
-**Client support.** Browsers, `python-fido2` and libfido2 use the FIDO HID
-usage page. They work with the [default USB identity](../build.md)
-"RS-Key" (`0x1209:0xF1D2`, the pid.codes FOSS VID) and the compatibility
-build. Only `ykman` requires a "Yubico YubiKey" reader name and the
-[`VIDPID=Yubikey5` build](../build.md). FIDO tools report the build
-constant `5.8.0` regardless of the RS-Key release.
+1. Open the [WebAuthn Playground](https://demo.rskey.dev/) with a test
+   name. Open the virtual touchscreen to try it without a board. For USB,
+   leave it closed and [set a FIDO PIN](#set-a-pin-first) first.
+2. Select **Create passkey**. If the browser asks for a device, choose
+   **Security key**. Enter the FIDO PIN if asked. Press **BOOT** or
+   check the account and site on the display and tap **Save**.
+3. Select **Authenticate**. Approve with the same key. Look for
+   **Signature verified**. If the browser only offers a phone or password
+   manager, [check the USB connection](../quickstart.md#if-the-key-doesnt-appear).
 
-The self-run FIDO Alliance Conformance Tools results were CTAP2.3
-235/0 and U2F 55/0. These results carry no paid certification. See
-[testing](../testing.md#fido-conformance) and the
-[FIDO2 interop results](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#fido2--webauthn--u2f).
+For a real account, open the site’s security settings and add a
+[passkey](#passkeys-resident--discoverable-credentials) or a
+[security key for two-step login](#second-factor-registrations-non-resident).
+Test it in a second window before closing your current session.
+Keep a [second way in](backup-key.md).
+
+Browsers use WebAuthn. The operating system talks to the key over HID
+using CTAP2 (`FIDO_2_0`) or CTAP1 for legacy U2F (`U2F_V2`).
+No browser extension is needed.
+
+WebAuthn, `python-fido2` and libfido2 work with both USB identities.
+The [default build](../build.md) uses `0x1209:0xF1D2` (pid.codes).
+For `ykman` commands, use `VIDPID=Yubikey5` so it recognizes the
+`Yubico YubiKey` reader name.
+
+<details>
+<summary>Reported version and conformance results</summary>
+
+FIDO tools report `5.8.0` regardless of the RS-Key release. Self-run FIDO
+Alliance Conformance Tools results were CTAP2.3 235/0 and U2F 55/0.
+These results carry no certification. See [testing](../testing.md#fido-conformance)
+and the [FIDO2 interop results](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md#fido2--webauthn--u2f).
+
+</details>
 
 <a id="touch-is-always-required"></a>
 
@@ -36,13 +57,16 @@ presence wait; an absent presence button on a custom board confirms immediately.
 
 ## Set a PIN first
 
+Use your browser’s security key settings, the [touchscreen](display.md#first-use)
+or the [RS-Key CLI](cli.md#running-it). For the CLI, connect one key and run
+
 ```sh
-rsk fido set-pin            # set, or change once one exists
-ykman fido access change-pin   # the same operation via ykman (needs the VIDPID=Yubikey5 build)
+rsk fido set-pin
 ```
 
-The clientPIN gates credential creation once it exists. It unlocks anything a
-site requests user verification (UV) for. Rules from the firmware:
+If a PIN exists, the command asks for it before the new PIN. Enter
+the new PIN twice and check for `clientPin now: True`. On the
+`VIDPID=Yubikey5` build you can also use `ykman fido access change-pin`.
 
 | | Value |
 |---|---|
@@ -51,51 +75,38 @@ site requests user verification (UV) for. Rules from the firmware:
 | Retry budget | 8 wrong attempts (across power cycles) |
 | On exhaustion | PIN locks **until a factory reset**, no separate unblock |
 
-After 3 wrong attempts in a single power cycle the device returns
-`PIN_AUTH_BLOCKED` (`0x34`) and refuses more PIN entry until you unplug and
-re-insert it. The 8-attempt budget is the across-power-cycle hard limit.
+**After three mistakes, unplug the key.** A warm reboot preserves the
+block and the count in a register. Only a power-on reset clears them.
+The overall budget of eight attempts survives power loss. A correct PIN
+restores the budget.
 
-"Power cycle" means a real one. Both the block and the count of wrong attempts
-that arms it are held in a register a warm reset preserves and only a power-on
-reset clears, so a host that reboots the device — which it can do without any
-credential — cannot restart the batch and walk through the 8-attempt budget
-unattended.
-
-The retry counter resets on a correct PIN. There is no PUK or admin override:
-once it is locked, the only way back is `ykman fido reset`, which wipes everything
-and has to run within ten seconds of a replug (see [Factory
-reset](#factory-reset)). `rsk fido set-pin` asks for the current PIN when changing,
-the new one twice, and prints the resulting `clientPin` state.
+**After eight mistakes, you lose the FIDO credentials on the key.**
+There is no PUK or administrator override. To use FIDO again, start
+[factory reset](#factory-reset) within ten seconds of reconnecting
+the key. The `ykman` command is `ykman fido reset`.
 
 When the policy requires a PIN change, the replacement must differ from the
 current PIN. If its verifier cannot be read, the change returns
 `CTAP2_ERR_OTHER` (`0x7F`) and remains pending; retry with a different PIN once
 storage is readable.
 
-Once a PIN is set, registering a **passkey** refuses to run without it (CTAP
-`PUAT_REQUIRED`, `0x36`). The browser collects the PIN and retries. That is
-expected, not a fault.
-
-Registering a plain second-factor credential (non-discoverable, what a site asks
-for with `userVerification: "discouraged"`) needs only a touch, PIN or no PIN —
-the CTAP 2.1 `makeCredUvNotRqd` option, as on a YubiKey. Sites that want the PIN
-on every registration ask for UV, and `ykman fido config toggle-always-uv` (or
-the `always-uv` build) forces it device-wide.
+For a passkey, the browser collects your PIN and retries if the key
+returns `PUAT_REQUIRED` (`0x36`). A non-discoverable second factor
+can register with a touch alone when the site requests
+`userVerification: "discouraged"` (CTAP 2.1 `makeCredUvNotRqd`).
+A site can require user verification (UV). To require it across the
+device, use `ykman fido config toggle-always-uv` or the `always-uv` build.
 
 A pending forced PIN change also blocks built-in user verification on the
 trusted display. Change the clientPIN before requesting another verified
 operation.
 
-**Upgrading an existing key.** From `0x0BA8`, persistent retry updates use the mirrored counter journal, bound
-to the current PIN record. The upgrade preserves the remaining attempts and
-the per-power-cycle limit. After the first update, earlier v2 firmware refuses the
-store; reinstall this build or later to resume it without a factory reset.
-
 ## Passkeys (resident / discoverable credentials)
 
-Register on any site offering a passkey or "security key" method. The browser
-drives the device. You touch the button when the LED pulses. These are stored on
-the device and surface at login without the site sending an allow-list.
+When a site saves a discoverable credential on RS-Key, it can offer
+the account at login without sending a list of credential IDs. Look
+for **Add passkey** in the account security settings. If the site only
+offers the key after a password, [check the second-factor flow](#second-factor-registrations-non-resident).
 
 When a site has several discoverable passkeys, login returns the newest first.
 One discovery walk serves up to 16 distinct passkeys, including when creation
@@ -195,15 +206,23 @@ we are deliberately wider here.
 
 ## Post-quantum credentials
 
-The device implements all three FIPS 204 parameter sets — **ML-DSA-44** (COSE
-`-48`), **ML-DSA-65** (`-49`) and **ML-DSA-87** (`-50`) — for makeCredential and
-getAssertion. They obey the same first-supported rule as everything else, so a
-site that wants one lists it **before** its classic fallback. Nothing mainstream
-requests them yet. A client that does (e.g. a `python-fido2` script offering
-`-50`) gets a PQC credential today. All three are backed by the in-tree,
-stack-optimized `rsk-mldsa` implementation, which streams the FIPS 204 matrix A
-on the fly so even ML-DSA-87's 2592-byte key and 4627-byte signature fit the
-RP2350 stack.
+Use this experimental mode to test whether a client and server can
+register and verify an ML-DSA credential. A regular passkey login needs
+no special build. Keep a second way into the test account.
+
+1. Have the client offer ML-DSA-44 (`-48`), ML-DSA-65 (`-49`) or
+   ML-DSA-87 (`-50`) before its conventional fallback in `pubKeyCredParams`.
+   RS-Key picks the first supported algorithm.
+2. Register a **new** credential. Check the COSE algorithm in its public
+   key. If the site selected the fallback, the registration still works
+   but it did not exercise ML-DSA.
+3. Sign in with that credential. [Check both responses](#verify-a-post-quantum-registration)
+   on the server. An attestation signature can use a different algorithm.
+
+The firmware implements all three FIPS 204 parameter sets for
+`makeCredential` and `getAssertion`. The in-tree `rsk-mldsa` streams
+matrix A so the 2,592-byte public key and 4,627-byte signature of
+ML-DSA-87 fit on the RP2350.
 
 The getInfo advertisement is build-gated behind `advertise-pqc`
 ([build.md](../build.md)) because older versions of Firefox can reject getInfo if it advertises an unknown COSE ID. The
@@ -404,65 +423,49 @@ refuses does it prompt for the replug and retry.
 
 ## Firmware and storage notes
 
+### Retry counters after a downgrade
+
+From `0x0BA8`, persistent retry updates use the mirrored counter journal, bound
+to the current PIN record. The upgrade preserves the remaining attempts and
+the per-power-cycle limit. After the first update, earlier v2 firmware refuses the
+store; reinstall this build or later to resume it without a factory reset.
+
 ### USB requests and cancellation
 
-TrustZone FIDO uses a 1 ms HID interval. Both encrypted getInfo members share
-one freshly loaded persistent token per command, with separate keys and IVs;
-a seed-read failure still leaves the credential-store member available.
-Secure progress interrupts wake the USB transports; the backup poll runs every
-16 ms to reduce interruptions of backend work. A missed notification can add
-up to 15 ms per wait compared with the earlier 1 ms fallback.
+FIDO HID polls every 1 ms. Secure progress interrupts wake the USB
+transports. A backup poll runs every 16 ms. A missed notification
+can add up to 15 ms per wait.
 
-A cancellation received before the presence prompt opens is retained
-for that request and prevents approval by a simultaneous press.
-A cancellation arriving as the FIDO request ends cannot cancel the next local
-panel prompt.
+- **Cancellation.** A cancellation received before a presence prompt
+  wins over a simultaneous press. A late cancellation applies only to
+  the current request, so the next local panel prompt still works.
+- **Blocked USB IN.** The key keeps the pending HID response. After
+  500 ms without write progress it also listens for a new request or
+  CANCEL on the active CBOR channel. CANCEL gets a terminal cancellation
+  response.
+- **New USB session.** The key discards partial CTAPHID requests and
+  pending replies. It ignores old continuations. The new session can
+  start immediately on another channel.
+- **CCID.** The TrustZone reply scratch buffer matches the CCID response
+  limit. The transport skips unused zero-length packet bookkeeping on
+  transfers, including `getInfo` continuations. Session and epoch checks
+  still apply.
 
-Build `0x0BEE` keeps a FIDO HID response while USB IN is temporarily blocked.
-After 500 ms without write progress, the transport also listens for a new
-request or the active CBOR channel's CANCEL, so an abandoned response cannot
-block the next transaction. CANCEL receives a terminal cancellation response.
-A USB session change discards the old response.
+Both encrypted `getInfo` members share a freshly loaded persistent token
+per command and use separate keys and IVs. If reading the seed fails,
+the credential-store member remains available.
 
-Build `0x0BDF` discards partial CTAPHID requests when the USB session changes.
-An old continuation is ignored, and the new session can start on another
-channel immediately.
-
-Build `0x0B45` sizes the TrustZone CCID reply scratch buffer to the existing
-CCID response limit, reducing initialization and cleanup work on each APDU.
-Maximum response sizes and complete buffer cleanup are unchanged.
-
-TrustZone build `0x0ADF` further reduces CCID getInfo continuation latency.
-Existing credentials and records upgrade without a reset.
-
-TrustZone build `0x0ADE` reduces CCID getInfo continuation latency. Existing
-credentials and records remain compatible; the upgrade does not require a reset.
-
-TrustZone build `0x0ADD` skips unused zero-length USB packet bookkeeping during
-CCID transfers. Session and epoch checks and complete buffer/stack cleanup remain
-unchanged. Existing keys and records upgrade without a reset.
-
-TrustZone build `0x0ADC` further reduces authenticated read latency
-while retaining full record verification and rollback protection. Existing keys
-and records remain compatible; the upgrade does not require a reset.
-
-Build `0x0AD8` also clears the complete Non-secure gateway reply buffer with
-volatile word stores, including byte edges, on normal completion and abandonment.
-The guard also clears it when a pending transport future is dropped.
-
-Build `0x0AD7` clears both complete command response buffers with aligned
-volatile word stores. Byte edges and remaining words are also cleared; every
-command retains the same full-buffer cleanup and dead-stack sweep.
+The firmware wipes both command response buffers and the Non-secure
+gateway reply buffer with aligned volatile stores, including edge bytes.
+The gateway guard covers completion, abandonment and a dropped transport
+future. Each command also sweeps the dead stack.
 
 ### Signing performance
 
-Build `0x0BB6` avoids an unused public-point calculation during U2F
-authentication and attestation signing. Existing credentials work across the
-upgrade; presence checks and durable U2F counters are unchanged.
-
-Build `0x0ACA` uses compact software SHA-2 rounds for the ECDSA dependency
-paths on Cortex-M33. This reduces ES384 signing latency while preserving
-deterministic nonces, signatures and credential keys.
+U2F authentication and attestation signing skip an unused public-point
+calculation. Presence checks and durable U2F counters still apply.
+On Cortex-M33, compact software SHA-2 rounds shorten ES384 signing
+while preserving deterministic nonces, signatures and credential keys.
 
 ### Storage failures and recovery
 
@@ -478,28 +481,24 @@ new value already landed. Retry from the persistent state rather than assuming
 rollback; the firmware rebuilds its inventory and reports no spare capacity
 until an incomplete scan can finish. Record formats are unchanged.
 
-Build `0x0BB0` combines counter header and value programming. It preserves
-retry charging before PIN comparison and the existing `0x0BA8` storage format.
+The backend programs the counter header and value together in the
+`0x0BA8` format. It charges an attempt before comparing the PIN.
 
 ### Authenticated reads
 
-From build `0x0ACF`, repeated `getInfo` requests use the complete authenticated
-main directory held in protected RAM. Each backend read freshly checks the root
-and authenticates the full requested value against its expected version. Absence
-comes from that complete directory. Root keys and plaintext values are not cached.
+For repeated `getInfo` requests, the backend keeps an authenticated main
+directory in protected RAM. That complete directory establishes absence.
+It caches metadata and full 32-byte read tags only after verification.
+Plaintext values and root keys stay out of the cache.
 
-Build `0x0AD5` retains only metadata and full 32-byte read tags after the original
-checks succeed. Warm tag hits verify them with a freshly read root, avoiding
-repeated HKDF, mounted-binding and record MAC work. The tag binds the mounted
-version and complete requested value, even when the caller requests only its length.
-
-Build `0x0AD0` further shortens warm reads by clearing only the scratch span that
-the read can fill, including alignment padding. Every borrowed byte is cleared
-on errors too; recovery retains full-buffer cleanup.
-
-From `0x0AD6`, a read-tag miss uses the full wiped scratch so a larger neighboring
-record does not force a lookup retry. The successful read seeds its tag at once;
-tag hits still use bounded scratch, with the same fresh root and full value proof.
+- **Hit.** A fresh root verifies the tag against the mounted version and
+  the entire requested value, even for a length query. This saves repeated
+  HKDF, mounted-binding and record MAC work.
+- **Miss.** The backend uses the full wiped scratch buffer so a larger
+  neighboring record cannot force a retry. A successful read seeds the tag.
+- **Cleanup.** A hit uses bounded scratch. The backend clears every byte
+  the read could fill, including alignment padding, on success and failure.
+  Recovery wipes the full buffer.
 
 ### Journal checks and startup
 

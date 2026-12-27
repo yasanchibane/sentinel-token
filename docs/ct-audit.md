@@ -3,9 +3,9 @@
 
 # Constant-time / timing side-channel audit
 
-This is a source-level constant-time and timing side-channel audit of the
-RS-Key firmware (Rust, `no_std`, RP2350 / Cortex-M33). Its scope is every
-secret-dependent comparison, branch, memory access, and private-key arithmetic
+Read the [summary](#summary) alongside the [residuals](#documented-residuals).
+This source-level audit of the Rust `no_std` firmware for RP2350 / Cortex-M33
+covers every secret-dependent comparison, branch, memory access, and private-key arithmetic
 operation that an attacker holding the device can probe over USB (CCID /
 ISO-7816 APDUs and CTAPHID / CTAP2): PIN/PUK/password verifiers, the FIDO
 `pinUvAuthToken` MAC, OATH and OTP access codes, RSA private operations, and the
@@ -25,7 +25,7 @@ reach over USB against a long-lived key.
 The audit checks the machine code of the comparisons used for PINs,
 MACs and access codes. It also covers private RSA operations reachable
 over USB. The constant-time comparison loops branch on public lengths.
-The [audit findings](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/constant-time-findings.md)
+The [audit findings](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/constant-time-findings.md)
 record the old RSA fallback and OTP access-code defects.
 
 ## Methodology

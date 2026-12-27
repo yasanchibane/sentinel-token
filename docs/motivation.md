@@ -2,15 +2,9 @@
 
 ## The short version
 
-Commercial security keys are excellent, and closed. The firmware is a black
-box. The capacity limits are product-segmentation choices. When a key dies or a
-vendor discontinues a line, your enrolled identity dies with it. RS-Key exists
-to see how far an open, auditable, memory-safe implementation can get on a $5
-board.
-
-The honest long version is a story about how one open-source project first
-amazed me, then demonstrated, very concretely, what trust in a security project
-actually rests on.
+I wanted a security key I could inspect, build and keep working on my
+own. I also wanted to know how far a $5 board could go with open firmware
+written in Rust. My starting point was another open-source project.
 
 ## The story
 
@@ -80,7 +74,7 @@ NDA. That is the right side of this story, and RS-Key intends to stay on it.
 
 - **AGPL-3.0-only, irreversibly.** RS-Key is a derivative work of the
   AGPL-licensed pico-keys (see
-  [NOTICE](https://github.com/TheMaxMur/RS-Key/blob/main/NOTICE)), so the
+  [NOTICE](https://github.com/RS-Key/RS-Key/blob/main/NOTICE)), so the
   "relicense it proprietary" trick is legally impossible here, for anyone, me
   included.
   There is no CLA; contributors keep their copyright. This is not a promise of

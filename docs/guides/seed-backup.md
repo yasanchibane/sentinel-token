@@ -1,60 +1,77 @@
-# Seed backup — BIP-39 / SLIP-39
+# Back up the FIDO seed
 
-Hardware-wallet-style backup of the FIDO master seed. The 32-byte seed is
-exported once and rendered as words. Later it can resurrect your deterministic
-FIDO identity on a fresh board. Every non-resident credential (`ssh
-ed25519-sk` keys, classic 2FA registrations) derives from the seed. After a
-restore the same key files and registrations keep working.
+<span id="seed-backup--bip-39--slip-39"></span>If you lose a board, the backup words let a replacement sign in with
+the same non-resident FIDO credentials. These include many security
+key registrations used after a password. For SSH, keep the original
+`-sk` key files as well. The server still has the matching public key.
 
-**Not covered** (sealed to the chip, not derivable from the seed): resident
-passkeys, OpenPGP keys, PIV keys, OATH accounts, OTP slots.
+**The words cannot restore resident passkeys, OpenPGP keys, PIV keys,
+OATH accounts or OTP slots.** For an account that uses a passkey,
+[register a second key](backup-key.md) while you can still sign in.
+
+## Check whether export is open
+
+Connect one key and run [`rsk backup status`](cli.md#running-it).
+This reads the state without displaying any words.
+
+- **`sealed: False` and `has_seed: True`.** You can [export the seed](#export-once-at-setup).
+  Choose BIP-39 for a single list of 24 words or SLIP-39 to split the
+  backup across locations.
+- **`sealed: True`.** The export window is closed. Keep your existing
+  backup. A factory reset creates a different seed and cannot recover
+  the old words.
+- **`has_seed: False`.** Check [soft-lock](soft-lock.md) before trying
+  to export. The wrapped seed may need to be unlocked.
+
+If you already have the words and a replacement board, [check the
+destination before restoring](#restore-onto-any-rs-key-board).
 
 ## Two ways to stay recoverable
 
-Seed backup is one strategy. A **primary + backup device pair** is the other.
-They are complementary:
+| What you need | What to do before you lose the key |
+|---|---|
+| Recover the same deterministic credentials | Export the seed, save the words privately and finalize the export |
+| Sign in immediately with another device | [Register two independent keys](backup-key.md) at each service, including a passkey on each device |
 
-- **Back up the seed** (this page): one identity, kept recoverable by its
-  mnemonic. Restore it onto a replacement board to resurrect the *same*
-  credentials. Simple, but it is a single secret, and resident passkeys / PIV /
-  OpenPGP don't come back.
-- **Primary + backup pair** ([backup-key.md](backup-key.md)): two independent
-  keys with *different* seeds, both registered on every account. Lose one and the
-  other already works. No restore, no shared secret to leak. The cost is
-  registering both keys everywhere (and enrolling resident passkeys on each).
-
-Many people do both: two devices *and* a written mnemonic for each.
+You can do both. Keep each key's backup words separate.
 
 ## Export (once, at setup)
 
-```sh
-rsk backup export --scheme bip39                       # 24 words
-# or Shamir shares — any 2 of 3 reconstruct:
-rsk backup export --scheme slip39 --threshold 2 --shares 3
-```
+**Use a trusted computer.** It receives the seed even though the channel
+is encrypted. On a [trusted display](display.md#backup-and-reset), you
+can read the words on the key without sending them to the host. The
+`fips-profile` build disables both methods.
 
-Gates, all enforced by the firmware: an encrypted transport channel, a
-**touch**, the FIDO **PIN** (when set), and the **setup window** (below).
-Write the words on paper. The host that runs the export sees the seed, so do
-this on a machine you trust.
+The words encode a 32-byte secret. Anyone with the words or enough
+shares can recreate the derived credentials. Choose **one** format.
+You can repeat the export until you finalize it.
+
+| Backup | Run one command |
+| --- | --- |
+| 24 words | `rsk backup export --scheme bip39` |
+| Three shares, any two needed to restore | `rsk backup export --scheme slip39 --threshold 2 --shares 3` |
+
+Confirm the request on the key. If set, the FIDO PIN and device PIN
+are both required. Enter the device PIN on the display. Record the words
+on paper and check that you have enough shares before closing the window.
 
 ```sh
 rsk backup finalize        # seals the export window — typed confirmation
 rsk backup status
 ```
 
-After `finalize`, normal firmware commands refuse export until a factory reset
-creates a new seed. This blocks later host commands from re-exporting it. It
+Check for `sealed: True`. After `finalize`, normal firmware commands
+refuse export until a factory reset creates a new seed. This blocks later host commands from re-exporting it. It
 is not a guarantee against raw-flash rewriting: the open
 [legacy-import downgrade](../limitations.md#flash-storage) can remove the
 finalized flag while preserving the existing seed. Lost words cannot be
 re-exported through the supported interface, so keep enough recovery shares.
 
-When a device PIN is configured, export also asks for it on the trusted display,
-even if a host clientPIN is set. Use current `rsk` or `rsk-tui`: every export
-names its MSE public key, and a clientPIN authorization also authenticates it.
-Older clients are refused for a missing handshake reference or an invalid MAC;
-no automatic downgrade is attempted.
+Current `rsk` and `rsk-tui` clients include the MSE public key reference
+with each export. A clientPIN authorization also authenticates it. A
+missing reference or invalid MAC fails without falling back to an older
+handshake.
+
 If a previous tool stopped after MSE and left the channel busy, `rsk` clears
 that abandoned channel and retries once. Recovery changes no stored seed and
 asks for no PIN or touch. If the channel is busy again, close other tools using
@@ -64,19 +81,21 @@ the key before retrying.
 
 ## Restore (onto any RS-Key board)
 
+**Restore replaces the destination seed.** Disconnect the original key
+and use a fresh board. If you have already registered the destination
+with a service, stop and arrange another way to sign in there first.
+
 ```sh
 rsk backup restore --scheme bip39          # prompts for the 24 words
 # or: --scheme slip39                      # prompts for ≥ threshold shares
 ```
 
-Touch + PIN gated. The incoming seed is re-sealed under the *destination*
-device's own root. A restored board is cryptographically indistinguishable
-from the original for every derived credential. Restore overwrites the
-destination's auto-generated seed (it warns; a fresh board loses nothing).
+Confirm with a touch and enter the PIN if set. The destination seals the
+seed under its own device root. Both boards can now answer for the
+same derived credentials. Treat both as active until you revoke them.
 
-After restoring: your `~/.ssh/id_*_sk` files log in again, 2FA
-registrations answer again. Resident passkeys do not come back, so re-enroll
-those.
+Test a second-factor login with the original unplugged, or use one of
+your saved `~/.ssh/id_*_sk` files. Register resident passkeys again.
 
 ## The TUI
 

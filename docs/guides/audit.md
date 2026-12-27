@@ -1,20 +1,45 @@
 # Audit journal
 
-A tamper-evident, on-device log of security events: boots, FIDO registrations
-and logins, factory resets, PIN set/change/lockouts, policy changes, seed
-backup and soft-lock activity.
+Use the journal to check whether the key registered a credential,
+changed a PIN or recorded a reset. It holds the latest **128 entries**.
+Some repeated operations share an entry. Times are relative to startup.
+Treat the log as private because site identifiers can reveal where
+you signed in.
+
+## Read the first entry
+
+Connect one key and run [`rsk`](cli.md#running-it) from a trusted computer.
 
 ```sh
-rsk audit log              # export + print (add --pin if a PIN is set)
-rsk audit verify           # log + DEVK-signed checkpoint (touch)
-rsk audit verify --expect-key <hex>   # also pin the enrolled attestation key
+rsk audit status
 ```
 
-`log` is a plain read. It pretty-prints the live window and the recomputed
-chain head, no signature. It takes `--pin` on a device with a PIN, and a touch
-on one with none (the read is never fully open). `verify` does the same read
-*and* asks the device to sign the head. It is the command that actually proves
-the log is real. Use `log` for a quick glance, `verify` when the answer matters.
+**Logging is off by default.** If the result is `OFF`, the key has no
+record of events that occurred while it was off. To start recording,
+run `rsk audit enable`. Enter the FIDO PIN if set and confirm on the
+key. Check for `ON`. If logging was already on, go straight to the log.
+
+```sh
+rsk audit log
+```
+
+Enter the PIN or, on a key without a PIN, confirm with a touch. A fresh
+enable adds `AUDIT_CFG` with `aux` set to `1`. [Try a sign-in](fido2.md#try-a-sign-in)
+with this USB key and read the log again. Look for `MAKE_CREDENTIAL`
+when registering and `GET_ASSERTION` when signing in. To stop logging
+new events, run `rsk audit disable` and confirm on the key.
+
+## Verify the record
+
+The plain log is unsigned. If the key already has an OTP device key
+(DEVK), run `rsk audit verify` and confirm the checkpoint on the device.
+Look for `chain` and `sig` to read `OK`. A development board without
+a DEVK can still export the log.
+
+To check **which** device signed the checkpoint, pass the public key or
+fingerprint you saved at enrollment to
+[`--expect-key`](#pinning-the-attestation-key----expect-key).
+A first reading alone cannot identify the device.
 
 ## What it records
 
@@ -54,9 +79,9 @@ of them records a site.
 
 ### Events a silent host can drive reuse a live slot
 
-The journal is append-only with one bounded exception. Three events can be
-driven on demand with no touch and no PIN, so 128 of any one of them would
-otherwise evict every other entry from the 128-slot window:
+Three events can recur without a touch or PIN. The journal folds
+repeats into live entries so a host cannot fill all 128 slots by repeating
+a single operation.
 
 - `CONFIG_WRITE`, [ungated on the default build](../protocol.md);
 - `GET_ASSERTION` from a `getAssertion` carrying `up:false` — the spec-mandated
@@ -81,7 +106,7 @@ not defeat the fold. A gestured assertion always earns its own slot.
    202       9.1s  GET_ASSERTION        0  a3f1c2...  ×128
 ```
 
-Two consequences worth knowing:
+Repeated events affect the log in two ways.
 
 - **Repeats fold across power cycles.** A repeated silent event reuses its live
   entry without adding `BOOT`. The next new host entry still gets its own `BOOT`.
@@ -110,28 +135,23 @@ head  : a93b…  (chain over the window — OK)
 
 ## How the tamper evidence works
 
-The journal is a 128-entry flash ring. Each entry extends a SHA-256 hash
-chain; when the ring is full, the oldest entry is folded into an **epoch**
-accumulator (`epoch' = SHA-256(epoch ‖ entry)`) before its slot is reused, so
-evicted history stays attested in aggregate even though its per-event details
-are gone. The chain head is `fold(epoch, window)`: the epoch run forward
-through every entry still in the ring.
+The journal holds **128 entries** in a flash ring. Each new entry extends
+a SHA-256 chain. Before reusing a slot, the device folds the oldest
+entry into the epoch accumulator (`epoch' = SHA-256(epoch ‖ entry)`).
+
+The head, `fold(epoch, window)`, covers the epoch and the entries
+still in the ring. You can verify the aggregate after eviction, but
+you can no longer read the evicted event.
 
 The chain is anchored, on an empty journal, at
 `SHA-256("RSK-AUDIT-GENESIS-v1" ‖ serial_hash)`, bound to the device so two
 boards' empty journals never share a head.
 
-```mermaid
-flowchart TD
-    e["new event"] --> chain["SHA-256 hash chain (window)"]
-    chain -->|ring full| fold["fold oldest into epoch accumulator"]
-    fold --> reuse["slot reused"]
-    chain --> head["chain head = fold(epoch, window)"]
-```
+![When the ring fills, the oldest entry folds into the epoch. The head covers that epoch and the current 128 entries.](../images/audit-window.svg)
 
 `rsk audit verify` sends a fresh 16-byte random challenge. The device signs
 `"RSK-AUDIT-CKPT-v1" ‖ head ‖ seq_next ‖ challenge` with an ECDSA P-256 key
-derived (HKDF) from the **OTP DEVK** ([production.md](../production.md) stage 1)
+derived (HKDF) from the **OTP DEVK** ([OTP master key](../production.md#stage-2--otp-master-key))
 and returns the signature plus its 65-byte SEC1 public key. The host refolds
 the exported window, verifies the signature over the message *it* reconstructs,
 and checks that the signed head matches the refold. The challenge is what makes
@@ -196,6 +216,8 @@ checkpoint key, which is DEVK-derived) continue uninterrupted across resets, so
 
 | command | open device | PIN set |
 |---|---|---|
+| `audit status` | none | none |
+| `audit enable` / `audit disable` | touch | touch + `acfg` pinUvAuthToken |
 | `audit log` / `AUDIT_READ` | touch | pinUvAuthToken with the `acfg` permission |
 | `audit verify` / `AUDIT_CHECKPOINT` | touch | touch **+** `acfg` pinUvAuthToken |
 
@@ -206,11 +228,10 @@ checkpoint key, which is DEVK-derived) continue uninterrupted across resets, so
   dictionary-matched back to a domain. So the touch is what stops a silent host
   from harvesting a no-PIN device's RP-usage history.
 - **`AUDIT_CHECKPOINT`.** The same PIN gate **plus a physical touch**, and it
-  refuses entirely without a provisioned OTP DEVK. An attestation that anyone
-  could re-derive would be theatre. The signing step is what the touch protects.
-  The read that precedes it is `AUDIT_READ`-gated as above.
+  refuses entirely without a provisioned OTP DEVK. Touch authorizes the
+  signature. The preceding read follows the `AUDIT_READ` policy above.
 
-If a PIN is set, both subcommands take `--pin`. The PIN is exchanged over the
+Commands that require a PIN can prompt for it or accept `--pin`. The PIN is exchanged over the
 standard CTAP pinUvAuth protocol (it is not sent in clear), and a wrong PIN
 counts against the FIDO retry counter. Do not guess.
 

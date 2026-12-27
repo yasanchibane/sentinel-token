@@ -3,10 +3,9 @@
 
 # Anti-rollback
 
-Secure Boot checks that the firmware was signed by a key the board trusts.
-An older signed image can pass that check even if it contains a bug you
-have since fixed. The RP2350 boot ROM can reject that image by requiring
-a minimum rollback version.
+A valid signature can belong to an old firmware image. Secure Boot
+checks who signed it. The rollback floor tells the RP2350 boot ROM
+which signed versions are still allowed to run.
 
 This page covers firmware images. Restoring an old copy of the data flash
 is a separate problem. See [Flash snapshot rollback](threat-model.md#flash-snapshot-rollback-the-pin-counter-reset).
@@ -47,7 +46,7 @@ and make a rollback version mandatory in the same operation. See the
 > ⚠️ Both the floor and the flag are irreversible. Before enabling Secure
 > Boot with a versioned image, or flashing a version above the current floor
 > on a secured board, prepare both a signed firmware image and a signed
-> [`rsk-wipe`](https://github.com/TheMaxMur/RS-Key/blob/main/rsk-wipe/README.md)
+> [`rsk-wipe`](https://github.com/RS-Key/RS-Key/blob/main/rsk-wipe/README.md)
 > recovery image at the intended floor. A factory reset leaves OTP
 > intact. See [Production](production.md#stage-3--anti-rollback-optional)
 > and [OTP fuses](otp-fuses.md).

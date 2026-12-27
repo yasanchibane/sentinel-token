@@ -3,8 +3,8 @@
 
 # Formal model
 
-**RS-Key is not formally verified.** TLC explores a finite state space
-for each configuration. A safety result applies to the model, constants
+**RS-Key is not formally verified.** Choose a model below, then check its [evidence](assurance-vector.md).
+TLC explores a finite state space for each configuration. A safety result applies to the model, constants
 and invariants in that configuration. A liveness result also depends on
 the fairness assumptions. Check the [bounds](assurance-bounds.md) and
 [platform assumptions](platform-assumptions.md) before applying a result
@@ -12,7 +12,7 @@ to a device.
 
 ## The nine modules
 
-The [model directory](https://github.com/TheMaxMur/RS-Key/tree/main/formal)
+The [model directory](https://github.com/RS-Key/RS-Key/tree/main/formal)
 maps each model to its inputs and implementation. The modules below cover
 different state machines. Separate refinement and trace modules check
 specific connections between them and the implementation.
@@ -125,7 +125,7 @@ Changing those inputs requires fresh records for both tiers.
 
 ## Recorded runs
 
-The [run records](https://github.com/TheMaxMur/RS-Key/blob/main/formal/runs.toml)
+The [run records](https://github.com/RS-Key/RS-Key/blob/main/formal/runs.toml)
 retain the runner output and TLC summaries for each tier. To check the
 inputs and print the table from a checkout, run
 `python scripts/checks/run_count_gate.py --report` in the development shell.
@@ -134,5 +134,5 @@ A failed check stops the book build.
 <!-- tlc-results -->
 
 CI runs the safety tier on the schedule and path filters in
-[`deep-checks.yml`](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/deep-checks.yml).
+[`deep-checks.yml`](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/deep-checks.yml).
 Run liveness locally with the heap settings in `formal/floors.txt`.

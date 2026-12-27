@@ -1,8 +1,15 @@
-# OATH — TOTP / HOTP codes
+# OATH codes
 
-RS-Key stores up to **255 accounts** and computes 6/8-digit TOTP and HOTP
-codes on the card. Yubico's YKOATH protocol runs over CCID. After enrollment
-the HMAC secret stays on the chip. Only the digits come back.
+<span id="oath--totp--hotp-codes"></span>If a site asks you to scan a QR code with an authenticator app, you can
+store the account secret on RS-Key. The app asks the key for a code and
+you enter it on the site. Most services use time-based codes (**TOTP**).
+Choose **HOTP** only when the service expects a counter.
+
+RS-Key supports up to **255 accounts** and 6, 7 or 8 digits. It speaks
+YKOATH over CCID. To type a code directly into the active window with a
+button press, use an [HOTP keyboard slot](otp.md#oath-hotp-slots).
+
+## Check that the app sees the key
 
 **Use the [`VIDPID=Yubikey5` build](../build.md) for Yubico clients.**
 Both `ykman oath` and the **Yubico Authenticator** desktop/mobile app over
@@ -10,26 +17,41 @@ USB look for a `Yubico YubiKey` reader. They cannot see the default
 `RS-Key Security Key` (VID:PID `0x1209:0xF1D2`). Use those clients for
 OATH operations. There is no `rsk oath` subcommand.
 
-On Linux this needs `pcscd` running plus the polkit rule from
-[linux.md](../linux.md); if you also use `gpg`, the `disable-ccid` line there
-keeps `scdaemon` from grabbing the reader and locking `ykman` out.
+On Linux, set up [PC/SC and the polkit rule](../linux.md). If you also
+use GnuPG, set `disable-ccid` as described there. Run `ykman oath info`.
+Look for the applet version and the access password status. If it cannot
+find the reader, [check the USB identity](#troubleshooting).
 
-```sh
-ykman oath info        # applet version + whether an access password is set
-```
+## Set up your first code
+
+1. Leave a working session open on the service. In its two-factor settings,
+   choose **Authenticator app** and save any recovery codes privately.
+2. Open Yubico Authenticator with the key connected. Choose **Scan QR code**
+   while the enrollment code is on screen. Check the issuer and account
+   before saving. For the CLI, [enter the setup secret](#add-accounts).
+3. Read the code for this account and enter it on the service. Wait for
+   the service to confirm enrollment. Test another sign-in before removing
+   any previous method.
+
+If a fresh TOTP code fails, check the computer’s clock and the account
+name. For HOTP, [avoid advancing the counter](#get-codes) between attempts.
 
 ## Add accounts
 
-```sh
-# Interactive: paste the base32 secret when prompted.
-ykman oath accounts add github --issuer GitHub
+**Check for an existing name first.** Reusing it replaces the saved
+secret. Run `ykman oath accounts list` and choose a unique label.
+For example, to label an account `GitHub:me@example.com`, run the
+following and paste the Base32 setup secret at the prompt.
 
-# Straight from an otpauth:// URI (everything — secret, issuer, digits,
-# algorithm, period — is parsed out of the URI):
-ykman oath accounts uri 'otpauth://totp/GitHub:me@example.com?secret=BASE32SECRET&issuer=GitHub'
+```sh
+ykman oath accounts add me@example.com --issuer GitHub
+ykman oath accounts code me@example.com
 ```
 
-The account name shown in lists is `issuer:account` (here `GitHub:me@example.com`).
+If you have the full URI, `ykman oath accounts uri` reads the issuer,
+digits, algorithm and period from it. A URI contains the account secret.
+Use the prompt or QR scanner to keep it out of shell history.
+
 Most sites hand you the secret two ways at enrollment: a QR code and a
 "can't scan it?" base32 string. Either works:
 
@@ -191,14 +213,18 @@ is a no-op error. `reset` clears all accounts, the access password, and the OTP
 password-PIN. Nothing outside OATH is affected (FIDO/PIV/OpenPGP survive). To
 wipe the whole key instead, see `rsk offboard`.
 
-## Upgrading an existing key
+<a id="upgrading-an-existing-key"></a>
 
-From `0x0BA8`, HOTP advances a separately encrypted counter in the mirrored
-journal instead of rewriting the credential. Existing counters migrate on
-their next use; rename preserves the current counter, while replacing or
-deleting an account starts a new owner. OATH PIN retries use the same journal.
-After migration, earlier v2 firmware refuses the store. Reinstall this build or
-later to resume it without resetting accounts.
+## Counter storage and recovery
+
+HOTP keeps a separately encrypted counter in the mirrored journal.
+The first use migrates an existing counter. Renaming an account preserves
+its count. Replacing or deleting the account ends that counter's lifetime.
+OATH PIN retries use the same journal.
+
+**If the store stops opening after a downgrade**, reinstall `0x0BA8` or
+later. Earlier v2 firmware cannot open the migrated store. You can
+resume without resetting accounts.
 
 ## Notes
 
@@ -225,7 +251,7 @@ later to resume it without resetting accounts.
   changes no code, because HMAC pads its key with zeros anyway.
 - OATH interop (add → list → calculate → delete, plus TOTP crypto-verified
   against RFC vectors, via both `ykman oath` and Yubico Authenticator) is
-  tracked in the [OATH interop results](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#oath--otp).
+  tracked in the [OATH interop results](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md#oath--otp).
 
 ## Troubleshooting
 
@@ -256,24 +282,12 @@ later to resume it without resetting accounts.
 
 ### HOTP counter updates
 
-Build `0x0B55` reduces repeated storage checks during HOTP updates. Existing
-accounts and counters need no reset or migration; each counter advance still
-becomes durable before its code is returned.
+The key returns a code only after both journal banks hold the new counter.
+It combines header and value programming in the `0x0BA8` format and
+reuses directory HMAC setup. A final check compares both full banks
+with the expected append, including erased tails, without replaying
+the history.
 
-Build `0x0B66` also reduces shared-backend cleanup work during HOTP advances
-and PIN updates. It skips historical bodies of published files during the
-read-only orphan walk, while authenticating every published value before
-cleanup or garbage collection. Both durable publications remain required.
-
-Build `0x0B70` replaces the closing history replay with a fresh check of both
-complete banks against the exact expected append. HOTP still returns its code
-only after both publications are durable; payload authentication, erased-tail
-checks and power-loss recovery retain their existing contracts.
-
-Build `0x0B83` reduces repeated directory HMAC setup during HOTP's storage update.
-All payload checks and durable publications remain; existing accounts need no
-migration or reset.
-
-Build `0x0BB0` combines counter header and value programming to shorten HOTP
-updates. Both copies remain durable before a code is returned; the `0x0BA8`
-format and existing accounts need no further migration.
+The read-only orphan scan skips historical bodies of published files.
+Cleanup and garbage collection still require authentication of every
+published value. Power-loss recovery applies to both counter copies.

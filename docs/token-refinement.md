@@ -3,10 +3,10 @@
 
 # Token refinement pilot
 
-Phase 5 connects three deliberately different descriptions of one narrow
-property: the per-boot lifecycle of the FIDO `pinUvAuthToken` and its persistent
-credential-management grant. It does **not** establish whole-firmware formal
-verification, cross-reset refinement, or liveness.
+This pilot follows the FIDO `pinUvAuthToken` and its persistent
+credential-management grant through one boot. It compares three
+descriptions of that lifecycle. The results do not establish whole-firmware
+formal verification, behavior across resets or liveness.
 
 ## The three tiers
 

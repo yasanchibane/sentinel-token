@@ -3,9 +3,11 @@
 
 # Bounds
 
-**RS-Key is not formally verified.** These bounds apply to individual checks.
+**RS-Key is not formally verified.** Look up the property ID, then check
+the limits of each method separately. A bound for one method does
+not extend to the others.
 
-Each method in [the evidence bundles](https://github.com/TheMaxMur/RS-Key/tree/main/assurance/bundle)
+Each method in [the evidence bundles](https://github.com/RS-Key/RS-Key/tree/main/assurance/bundle)
 pairs a `bound_*` value with a `stops_*` explanation of what it leaves
 unproved. The book displays these pairs by property and method. To check
 and print the same tables locally, run

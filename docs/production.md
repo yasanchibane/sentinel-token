@@ -4,8 +4,11 @@
 > the board unable to boot or recover enrolled credentials. Keep the
 > signing key and the recovery artifacts before enabling enforcement.
 
-RS-Key runs a combined TrustZone image. Its Secure half owns OTP,
-storage and the applets. Each stage protects a different part of the device.
+**Already provisioned?** Go to [updating a board](#updating-a-provisioned-board)
+or [recovery](#recovery-and-failure-cases) if a check failed.
+
+For first provisioning, follow the stages in order. The Secure half of
+the combined TrustZone image owns OTP, storage and the applets.
 
 1. [Secure Boot](#stage-1--secure-boot) authenticates the combined image
    before either half runs.
@@ -13,10 +16,6 @@ storage and the applets. Each stage protects a different part of the device.
    records at rest.
 3. [Anti-rollback](#stage-3--anti-rollback-optional) lets the ROM reject
    older signed images.
-
-If the board already enforces Secure Boot, follow
-[Updating a provisioned board](#updating-a-provisioned-board).
-If a check fails, see [Recovery and failure cases](#recovery-and-failure-cases).
 
 ## Before you start
 

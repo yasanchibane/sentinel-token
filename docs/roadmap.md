@@ -3,9 +3,9 @@
 
 # Roadmap
 
-- **Conformance.** Close protocol differences case by case. Compare
+- **Conformance.** Compare
   applicable FIDO cases against pico-fido under the same tool and profile,
-  and record accepted differences in the [interop report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#the-ledger).
+  and record accepted differences in the [interop report](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md#the-ledger).
 - **Trusted display.** Extend physical coverage for gestures, device PIN
   entry and browser behavior. See the [display guide](guides/display.md).
 - **Testing and formal models.** Extend decision coverage, test recovery
@@ -22,5 +22,5 @@
 
 The project supports the tip of `main`. See
 [Limitations](limitations.md) for certification and other scope limits,
-and [CHANGELOG](https://github.com/TheMaxMur/RS-Key/blob/main/CHANGELOG.md)
+and [CHANGELOG](https://github.com/RS-Key/RS-Key/blob/main/CHANGELOG.md)
 for release history.

@@ -1,194 +1,177 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (C) 2026 RS-Key contributors -->
+
 # Quick start
 
-Allow about ten minutes to turn a board into a USB security key and
-register your first passkey. Use the [web flasher](#0-easy-way-use-the-web-flasher)
-or [download a firmware image](#1-get-the-firmware) to flash manually.
+Install RS-Key on a fresh board and sign in with a test passkey.
+Allow about ten minutes. You need a USB data connection and the
+[firmware for your board](hardware.md#tested-boards).
 
-> **Start with a test account.** This experimental firmware has had no
-> security audit. The board lacks a secure element. Only use credentials
-> you can afford to lose. Read the [threat model](threat-model.md) before
-> using real credentials.
+> **Use a test account.** RS-Key is experimental and has had no independent
+> security audit. The chip has no dedicated secure element. Check the
+> [threat model](threat-model.md) before using real credentials.
 
-```mermaid
-flowchart TD
-    a["download rs-key-&lt;version&gt;-default.uf2<br/>(or build it yourself)"] --> c["hold BOOT, plug in"]
-    c --> d["flash: drag-and-drop or picotool load"]
-    d --> e["board reboots, enumerates over USB"]
-    e --> f["set PIN, enroll a passkey / ssh key"]
-```
+<span id="what-you-need"></span>
 
-## What you need
+No board yet? Open the [WebAuthn Playground](https://demo.rskey.dev/),
+select the virtual touchscreen and [try the sign-in](#sign-in).
+To test a local application, use the [desktop emulator](emulator/overview.md).
 
-- An RP2350 board with USB. The Waveshare RP2350-One is the tested example.
-- A USB cable.
+<span id="0-easy-way-use-the-web-flasher"></span>
 
-You only need a toolchain to build from source. Without a board, use
-the [emulator](testing.md#without-a-board--the-emulator) to run the same
-applets and protocol suites. Add `--display` to try Approve and Deny with
-a mouse on the virtual touchscreen.
+## Install the firmware
 
-## 0. Easy way: use the web flasher
+In desktop Chrome or Edge, open the [web flasher](https://flash.rskey.dev/).
+Select the image for your board. Hold **BOOT** (sometimes labeled **BOOTSEL**)
+while you plug it in, then release the button. Follow the prompts to verify
+and flash the image. When the board restarts, [set a PIN](#set-a-pin).
 
-Open the [RS-Key Web Flasher](https://flash.rskey.dev/) in a desktop
-Chromium browser such as Chrome or Edge. It can download, verify, sign
-and flash the firmware. After flashing, [set a PIN](#3-set-a-pin-recommended).
+![On the RP2350-One, BOOT is beside the flash chip on the left, RESET is on the right, and the status LED is near the USB contacts.](images/one-controls.svg)
 
-## 1. Get the firmware
+You can leave Secure Boot and OTP provisioning for later. **Writing OTP
+fuses is permanent.** If the key already has Secure Boot enabled, follow
+[production setup](production.md) and use a signed update that preserves
+the flash layout.
 
-Choose a file from the [latest release](https://github.com/TheMaxMur/RS-Key/releases/latest).
-Most 4 MB boards use `rs-key-<version>-default.uf2`. Check the board
-and flash size before downloading.
+<span id="1-get-the-firmware"></span>
+<span id="2-flash"></span>
 
-| Board | Firmware |
-|---|---|
-| Token2 Pico with PIN+ | `token2-pico` |
-| Bitmerse Romu | `romu` |
-| Other flash sizes or a touchscreen | `2mb`, `16mb` or `display` |
+### Install manually
 
-The [release guide](releases.md) lists all images and explains how to
-verify the cosign signature and reproduce the build. Every published image
-uses physical presence for FIDO registration and sign-in prompts. On a
-standard board, press BOOTSEL when prompted.
+1. Download the matching UF2 from [Releases](https://github.com/RS-Key/RS-Key/releases/latest).
+   For the Waveshare RP2350-One, choose `rs-key-<tag>-default.uf2`.
+   [Verify the download](supply-chain.md#verifying-a-download) before copying it.
+2. Hold **BOOT** while plugging in the board. If it's already connected,
+   hold **BOOT** and tap **RESET**. Release **BOOT** when you see the
+   `RP2350` drive.
+3. Copy the UF2 to that drive. It disappears when the board restarts.
+   Look for `RS-Key Security Key` in the USB device list.
 
 <details>
-<summary>Or build it yourself</summary>
+<summary>Install from a terminal or build from source</summary>
 
-The [Nix](https://nixos.org/download/) development shell requires flakes
-and supplies the toolchain, `picotool` and host tools. For a manual setup,
-install rustup, run `rustup target add thumbv8m.main-none-eabihf` and
-install picotool ≥ 2.0 and the Python dependencies from `flake.nix`.
+Use your UF2 filename in place of `firmware.uf2`. On macOS, run
+`cp firmware.uf2 /Volumes/RP2350/`. On Linux, use the mounted drive's path.
+To verify the write and bypass the emulated FAT drive, run
 
 ```sh
-nix develop                                  # first run downloads the toolchain
+picotool load -v firmware.uf2 && picotool reboot
+```
+
+For a release, the [RS-Key CLI](guides/cli.md) can verify the signature,
+checksum and, with GitHub CLI installed, build provenance before it calls
+`picotool`. Save `SHA256SUMS` and `SHA256SUMS.sigstore.json` beside the
+UF2 from the same release. Keep the original filename and substitute
+the release tag in
+`rsk flash rs-key-<tag>-default.uf2`.
+
+To build locally, install [Nix](https://nixos.org/download/) with flakes
+enabled. From the repository root, run
+
+```sh
+nix develop
 bash scripts/build.sh
 cp target/trustzone/combined.uf2 firmware.uf2
 ```
 
-The builder embeds the partition table that keeps the USB
-bootloader out of the key's storage. `nix build .#firmware` includes the same
-step ([build.md](build.md#the-partition-table)).
-
-Set `PRESENCE_PIN=<gpio>` to use a dedicated button. For automated tests
-or a test board you cannot reach, add `--features no-touch`. See the
-[build options](build.md).
+The builder includes the [partition table](build.md#the-partition-table).
+For a manual toolchain, install Rust with `rustup`, run
+`rustup target add thumbv8m.main-none-eabihf` and install picotool ≥ 2.0
+and the Python dependencies from `flake.nix`. [Build options](build.md)
+covers `PRESENCE_PIN` for a separate button and `no-touch` for isolated
+test builds. Keep physical confirmation enabled on a key you use.
 
 </details>
 
-## 2. Flash
+<span id="3-set-a-pin-recommended"></span>
 
-1. Hold **BOOT** while connecting the board, or hold BOOT and tap RESET.
-   Look for the `RP2350` drive.
-2. Choose **one** method below. Substitute the `.uf2` from step 1 for
-   `firmware.uf2` where shown.
+## Set a PIN
 
-   - **Copy the file.** Run `cp firmware.uf2 /Volumes/RP2350/` on macOS
-     or copy the file to the mounted drive on Linux.
-   - **Use picotool.** This verifies the write and bypasses the mass-storage
-     layer for a more reliable transfer. Run
-     `picotool load -v firmware.uf2 && picotool reboot`.
-   - **Verify a release with `rsk flash`.** Put `SHA256SUMS` and
-     `SHA256SUMS.sigstore.json` from the same release beside the image.
+Your browser can offer to set a FIDO PIN when you create your first passkey.
+You can also run `rsk fido set-pin` with the [CLI](guides/cli.md).
+On a [touchscreen](guides/display.md), open **Settings → Security → Set FIDO PIN**.
+The device PIN protects the menus and is separate from the FIDO PIN.
 
-     ```sh
-     rsk flash rs-key-<version>-default.uf2
-     ```
+After three wrong FIDO PIN attempts, unplug the key and reconnect it.
+After eight wrong attempts in total, the only recovery is a
+[FIDO reset](guides/fido2.md#factory-reset), which erases your FIDO credentials.
 
-     The tool checks the signature with [cosign](https://docs.sigstore.dev/),
-     verifies the checksum and, if the GitHub CLI is installed, checks build
-     provenance. Only then does it run `picotool`. See
-     [Verifying a download](supply-chain.md#verifying-a-download).
+<span id="4-enroll-something"></span>
 
-3. Wait for the board to reboot and appear as `RS-Key Security Key`.
-   Its default VID:PID is `0x1209:0xF1D2` from pid.codes. The PC/SC
-   reader name contains "RS-Key". For automatic recognition by `ykman`
-   and Yubico Authenticator, build the optional
-   [`VIDPID=Yubikey5` variant](build.md).
+## Sign in
 
-**If the drive is missing or the copy fails**, use `picotool load`.
-It talks directly to the boot ROM over PICOBOOT. The `RP2350` drive
-emulates FAT and accepts only UF2 blocks. Resource-fork sidecars and
-Spotlight on macOS, buffered or reordered writes, or the board rebooting
-on the last block can cause a copy error or a silent failure.
+1. Open the [WebAuthn Playground](https://demo.rskey.dev/) and use a test name.
+   For a physical key, leave the virtual board closed. If it's already open,
+   choose **Close** so the browser can ask for your USB key.
+2. Choose **Create passkey**. Select the security key in the browser if asked.
+   Enter your FIDO PIN when prompted. Press **BOOT** on the RP2350-One, or
+   check the site and account on the touchscreen and tap **Save**.
+3. Choose **Authenticate**. Use the same key and confirm again. On the
+   touchscreen, keep your finger on **Hold to approve** until the bar fills.
 
-### Check the board from a terminal
+When the Playground shows **Signature verified**, you're signed in.
+Open the inspector to review the request and response.
 
-Use the host tools from the development shell or `tools/`. On Linux,
-FIDO needs udev rules. OpenPGP, PIV and OATH over CCID also require
-`pcscd` and a polkit rule. See [Linux setup](linux.md).
+## If the key doesn't appear
 
-```sh
-rsk status        # FIDO getInfo + secure-boot + backup state, over USB
-ykman info        # needs the opt-in VIDPID=Yubikey5 build: YubiKey 5A, firmware 5.8.0, 6 apps
-```
+**Missing drive or failed copy.** Check that the cable carries data and
+reconnect while holding **BOOT**. Try `picotool load -v firmware.uf2`
+followed by `picotool reboot`. It talks to the boot ROM over PICOBOOT.
+The drive accepts only UF2 blocks. macOS sidecar files, buffered writes
+or a reboot on the last block can interrupt a copy.
 
-### Check the board in PicoForge
+<span id="check-the-board-from-a-terminal"></span>
 
-[PicoForge](https://github.com/librekeys/picoforge) shows the identity,
-firmware build, FIDO2 information, storage use, LED settings and boot
-mode. It also manages passkeys, PIV, OpenPGP, OTP slots, the audit
-journal, backup, soft-lock and attestation.
+**Missing key after reboot.** Run `rsk status` to check FIDO, Secure Boot and
+backup status. On [Linux](linux.md), check the udev rules. OpenPGP, PIV
+and OATH over CCID also need `pcscd` and a polkit rule.
 
-The librekeys project releases PicoForge independently. It writes the
-same `phy` record as `rsk hw` through the interface in
-[protocol.md §11](protocol.md#11-integration-notes-for-picoforge).
+The default USB ID is `1209:F1D2` and the PC/SC reader name includes
+`RS-Key`. Automatic detection by `ykman info` and Yubico Authenticator
+requires a local [`VIDPID=Yubikey5` build](build.md).
 
-![PicoForge Device Overview showing RS-Key v0.5.0, storage usage, FIDO2 PIN status, LED settings and boot mode](images/picoforge-overview.webp)
+<span id="check-the-board-in-picoforge"></span>
 
-The example key already has a PIN and uses the optional `Yubikey5` USB identity
-(`1050:0407`). A new board with the default build shows `1209:F1D2` and no PIN.
-Step 3 covers PIN setup. Before changing the boot mode, read the
-[production setup guide](production.md). Some steps are irreversible.
+<details>
+<summary>Check the key in PicoForge</summary>
 
-## 3. Set a PIN (recommended)
+[PicoForge](https://github.com/librekeys/picoforge) shows the firmware
+build, FIDO2 status, storage use, LEDs and boot mode. On a default build,
+look for `1209:F1D2` under **VID:PID**.
 
-```sh
-rsk fido set-pin
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/picoforge-overview-dark.webp">
+  <img src="images/picoforge-overview-light.webp" loading="lazy" alt="PicoForge Device Overview with USB identity, PIN status and storage use">
+</picture>
 
-Your browser can also set a PIN when you register your first passkey.
-Browsers and `ssh-keygen` ask for it during enrollment. After 8 wrong
-attempts, the PIN stays locked until a reset.
+The app also manages passkeys, PIV, OpenPGP, OTP slots, the audit journal,
+backup, soft-lock and attestation. It uses the same [hardware settings
+record](protocol.md#11-integration-notes-for-picoforge) as `rsk hw`.
+Read [production setup](production.md) before changing boot mode.
 
-## 4. Enroll something
+</details>
 
-**Passkey.** Visit a WebAuthn site such as [webauthn.io](https://webauthn.io).
-Register a security key and press the button when the LED prompts you.
+<span id="5-back-up-your-identity-optional-but-wise"></span>
 
-**SSH key**
+## Keep a way back in
 
-```sh
-ssh-keygen -t ed25519-sk -f ~/.ssh/id_ed25519_sk    # touch twice, enter PIN
-ssh-copy-id -i ~/.ssh/id_ed25519_sk you@server
-ssh -i ~/.ssh/id_ed25519_sk you@server              # one touch to log in
-```
+For an account you care about, [register a second key](guides/backup-key.md)
+while you still have access. A [seed backup](guides/seed-backup.md)
+can restore non-resident SSH and second-factor credentials. It cannot
+restore resident passkeys, OpenPGP keys or PIV keys.
 
-Copy `id_ed25519_sk` to each machine you use for SSH. It contains a
-handle that requires the board to work.
+<details>
+<summary>Back up the FIDO seed</summary>
 
-> macOS note: Apple's `/usr/bin/ssh` has no FIDO support. Use Homebrew
-> OpenSSH (`brew install openssh`, then the absolute path
-> `/opt/homebrew/opt/openssh/bin/ssh` or put it first in `PATH`).
-> Details: [guides/ssh.md](guides/ssh.md).
+Use a trusted computer. Anyone with the words can restore your deterministic
+credentials. Run `rsk backup export --scheme bip39` and record all 24 words
+privately. Only then run `rsk backup finalize` to close the export window.
+To restore the seed on a fresh board, use `rsk backup restore`.
 
-## 5. Back up your identity (optional but wise)
-
-> **Keep the words private.** Anyone with them can restore your identity
-> on another board. Record them before finalizing the backup.
-
-```sh
-rsk backup export --scheme bip39          # 24 words, write them down
-rsk backup finalize                       # seals the export window
-```
-
-Use `rsk backup restore` on a fresh board to recover the deterministic
-FIDO identity used for ssh-sk logins and 2FA registrations. Resident
-passkeys, OpenPGP keys and PIV keys require separate recovery. See the
-[seed backup guide](guides/seed-backup.md).
+</details>
 
 ## Where next
 
-- [Feature guides](guides/fido2.md) cover OpenPGP with gpg, PIV, OATH,
-  OTP slots, soft-lock and LED colors.
-- Read [production setup](production.md) in full before enabling Secure
-  Boot or writing the OTP master key. Fuse writes are irreversible.
-- Review the [threat model](threat-model.md) and its limits.
+[Set up SSH](guides/ssh.md#enroll), [sign Git commits](guides/git.md) or
+[configure OpenPGP](guides/openpgp.md). See the [FIDO guide](guides/fido2.md)
+for passkeys and second-factor logins.

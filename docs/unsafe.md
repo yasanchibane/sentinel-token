@@ -1,11 +1,9 @@
 # `unsafe` audit
 
-The firmware is `no_std` Rust. Safety of the parsers and applet logic is the
-core defensive property, so every `unsafe` is enumerated here: its
-justification, why a safe alternative does not work, and how the risk is
-contained. Adding a new `unsafe` requires updating this page. (Safe Rust rules
-out memory-corruption bugs in this code. It is not a security audit; see the
-[threat model](threat-model.md).)
+Each entry explains why the firmware uses `unsafe`, which safe
+alternatives it considered and what limits the risk. Add an entry when
+you introduce a site. See the [threat model](threat-model.md) for risks
+outside Rust's memory safety guarantees.
 
 **Runtime sites: 77.** Twenty-eight in the applet firmware and tools, thirty-seven in Secure startup and Non-secure transport, and twelve in disposable hardware diagnostics. Fourteen are in `main.rs` and `presence.rs`:
 the heap init and its zeroing
@@ -17,39 +15,14 @@ its probe; two in the standalone flash-wipe tool.
 One reads an uncached flash byte. Three align and clear complete response buffers.
 One restricts the shared flash context and backend to core0.
 
-```mermaid
-flowchart LR
-    subgraph fw["firmware/src/main.rs + firmware/src/presence.rs"]
-      c["heap init"]
-      c2["zeroing allocator (×5)"]
-      d["GPIO pin steal ×8 (presence, LED power, USR LED, display wake + CS/DC/RST/TP_RST)"]
-      d2["core0 stack limit (MSPLIM)"]
-    end
-    subgraph kg["firmware/src/core1.rs"]
-      e["per-core prime sieves (×3)"]
-      e2["core1 stack limit (MSPLIM)"]
-    end
-    subgraph sw["firmware/src/sweep.rs + sweep/buffer.rs"]
-      s1["dead-stack sweep"]
-      s2["residue probe (bench builds)"]
-      s3["complete response buffers (×3)"]
-    end
-    subgraph wipe["rsk-wipe"]
-      g["raw flash erase/program (×2)"]
-    end
-```
+The workspace denies `unsafe_code`. The exceptions are `firmware`,
+`firmware-ns`, `rsk-wipe` and the device-only SRAM section attributes in
+`rsk-rsa`. Build scripts allow their individual `set_var` calls.
+Parsers, applets, crypto wrappers and the filesystem use safe Rust.
 
-The `unsafe` lives only in plumbing. None of it is in a parser, applet, crypto
-wrapper, or the filesystem.
-
-The compiler holds the crate boundary: the workspace denies `unsafe_code`, and
-only `firmware`, `firmware-ns`, `rsk-wipe` and — on the device target, for SRAM
-link-section attributes — `rsk-rsa` lift the denial at their crate root. The build scripts
-lift it at their one `set_var` statement. Which file and site inside those
-crates is this page's business, held against the tree by
-`scripts/checks/platform_gate.py`. Every `unsafe` block and `unsafe impl` also carries a
-`// SAFETY:` comment, which `clippy::undocumented_unsafe_blocks` refuses to build
-without.
+`scripts/checks/platform_gate.py` compares the sites below with the source
+tree. Clippy requires a `// SAFETY:` comment on each `unsafe` block and
+`unsafe impl` through `clippy::undocumented_unsafe_blocks`.
 
 ## Firmware (`firmware/src/main.rs`, `firmware/src/presence.rs`)
 

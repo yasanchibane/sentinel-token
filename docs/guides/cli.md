@@ -3,29 +3,94 @@
 
 # rsk — the device CLI
 
-`rsk` is the host-side command-line tool for an RS-Key. It consolidates every
-day-to-day and production task into one command: device status, seed backup,
-secure-boot provisioning, OTP fuses, FIDO2 management, OpenPGP reset, audit
-verification, fleet inventory, offboarding. It talks to the device directly:
-CTAPHID over hidapi for the FIDO interface, and the CCID applets over PC/SC.
+Use [`rsk`](https://github.com/RS-Key/rsk-cli) to inspect a key, manage
+credentials and backups, or provision a board. Plug in one key and start
+with `rsk status`. It reports FIDO capabilities, Secure Boot and backup state.
 
-It is the canonical interface. The [terminal cockpit (`rsk-tui`)](tui.md) is a
-read-mostly companion that points you back here for anything irreversible, and
-[PicoForge](https://github.com/librekeys/picoforge) is a third-party desktop GUI
-over the same device-config surface ([protocol.md
-§11](../protocol.md#11-integration-notes-for-picoforge)) for anyone who would
-rather click than type — it is not part of this repo. Most other guides in this
-section assume `rsk` is on your `PATH` and show the exact `rsk <group> …` command
-for the task.
-
-```mermaid
-flowchart LR
-    cli["rsk (host CLI)"] -->|hidapi / CTAPHID| fido["Device — FIDO<br/>backup · audit · lock · attestation"]
-    cli -->|PC/SC / pcscd| ccid["Device — CCID applets<br/>OpenPGP · PIV · OATH · rescue"]
-    cli -->|USB BOOTSEL / picotool| boot["Device — bootloader<br/>flash · secure-boot · OTP fuses"]
-```
+For an interactive view, open the [terminal dashboard](tui.md).
+[PicoForge](https://github.com/librekeys/picoforge) is a separate graphical
+client for the [same configuration protocol](../protocol.md#11-integration-notes-for-picoforge).
 
 ## Running it
+
+For a standalone installation, [install the CLI with Python](#without-nix).
+If you have the firmware checkout and Nix, run these commands from its root.
+
+```sh
+nix develop
+rsk status            # FIDO getInfo + secure-boot + backup state
+rsk --help            # all command groups
+rsk fido --help       # subcommands for FIDO keys
+```
+
+Look for `FIDO HID` marked `present`. The `clientPin` field tells you
+whether a FIDO PIN is set. If you see `CCID unavailable` alongside
+a working FIDO interface, [check the smart card reader](../linux.md)
+on Linux or the [Windows setup](../windows.md). USB exposes the two
+interfaces separately.
+
+### Without Nix
+
+Use Python 3.10 or later. To install the
+[standalone CLI](https://github.com/RS-Key/rsk-cli) with
+[uv](https://docs.astral.sh/uv/), run these commands from a new directory.
+
+```sh
+git clone https://github.com/RS-Key/rsk-cli.git
+cd rsk-cli
+uv tool install .
+rsk --help
+```
+
+You can also run `python -m pip install .` inside a virtual environment,
+or `uv run --locked rsk --help` to try the checkout without a permanent install.
+
+The CLI uses `hidapi` for FIDO and `pyscard` for PC/SC. On Linux, install
+the PC/SC libraries, start `pcscd` and configure [udev rules](../linux.md)
+for HID access. If a universal `pyscard` wheel crashes on Apple silicon,
+rebuild the bindings in the active arm64 Python environment.
+
+```sh
+ARCHFLAGS="-arch arm64" python -m pip install --force-reinstall --no-binary pyscard pyscard
+```
+
+The Nix shell also includes `picotool`, `ykman`, `gpg` and the test suites.
+
+CCID reader selection recognizes `RS-Key`, `RSK`, or the firmware's appended
+`(rs-key-0001)` USB serial in the PC/SC reader name. Linux pcscd uses the
+driver's friendly name in place of the USB product string on some systems.
+
+## Command groups
+
+| Connection | Tasks |
+|---|---|
+| FIDO HID (hidapi and CTAPHID) | Status, seed backup, audit, soft-lock and attestation |
+| CCID (PC/SC) | OpenPGP, PIV, OATH and storage rescue |
+| USB BOOTSEL (picotool) | Flashing, Secure Boot and OTP fuses |
+
+Use `rsk <group> --help` for flags and examples.
+
+| Group | What it does | Guide |
+|---|---|---|
+| `status` | one-shot device overview (FIDO getInfo + secure-boot + backup) | [quickstart](../quickstart.md) |
+| `inventory` | fleet enumeration (`list`) + identity proof (`verify`) | [Fleet tooling](fleet.md) |
+| `identify` | blink a key's indicator so you can tell it from the others plugged in | [LED](led.md#identify-ctaphid-wink) |
+| `backup` | wallet-style seed export / restore / finalize (BIP-39, SLIP-39) | [Seed backup](seed-backup.md) |
+| `pair` | guided primary + backup (two independent keys) enrollment | [Backup key](backup-key.md) |
+| `lock` | at-rest soft-lock of the FIDO seed (`enable`/`unlock`/`disable`) | [Soft-lock](soft-lock.md) |
+| `flash` | check a release image (signature, checksum, provenance), then write it over BOOTSEL | [Supply chain](../supply-chain.md#verifying-a-download) |
+| `secure-boot` | secure-boot provisioning + key rotation **(irreversible)** | [Production](../production.md), [OTP fuses](../otp-fuses.md) |
+| `otp` | burn and verify keys, automatically seal at boot; `otp status` reads the result **(burn/seal irreversible)** | [OTP fuses](../otp-fuses.md) |
+| `fido` | FIDO2 management: `set-pin`, `list-passkeys`, `attestation` | [FIDO2](fido2.md), [Attestation](attestation.md) |
+| `led` | LED color / brightness per device state | [LED](led.md) |
+| `openpgp` | OpenPGP applet utilities (e.g. `reset` to factory PINs) | [OpenPGP card](openpgp.md) |
+| `reboot` | reboot to the app or to BOOTSEL, over CCID | — |
+| `audit` | read + cryptographically verify the tamper-evident journal | [Audit journal](audit.md) |
+| `offboard` | guided full wipe + signed receipt; prompts for a replug **(destructive)** | [Fleet tooling](fleet.md) |
+
+> **Check which OTP you mean.** `rsk otp` programs permanent RP2350
+> fuses. For codes typed by the keyboard, use [OTP slots](otp.md)
+> with `ykman`.
 
 ### Storage initialization and upgrades
 
@@ -66,72 +131,6 @@ in [Limitations](../limitations.md).
 The software emulator follows the same automatic initialization, migration and
 recovery rules. Existing images retain their magic and geometry. Authority is
 bound to the configured serial.
-
-In the Nix dev shell, `rsk` is already on `PATH` with every dependency pinned:
-
-```sh
-nix develop
-rsk status            # FIDO getInfo + secure-boot + backup state
-rsk --help            # all command groups
-rsk <group> --help    # a group's subcommands and flags
-```
-
-### Without Nix
-
-Use Python 3.10 or later. To install the
-[standalone CLI](https://github.com/RS-Key/rsk-cli) with
-[uv](https://docs.astral.sh/uv/), run these commands from a new directory.
-
-```sh
-git clone https://github.com/RS-Key/rsk-cli.git
-cd rsk-cli
-uv tool install .
-rsk --help
-```
-
-You can also run `python -m pip install .` inside a virtual environment,
-or `uv run --locked rsk --help` to try the checkout without a permanent install.
-
-The CLI uses `hidapi` for FIDO and `pyscard` for PC/SC. On Linux, install
-the PC/SC libraries, start `pcscd` and configure [udev rules](../linux.md)
-for HID access. If a universal `pyscard` wheel crashes on Apple silicon,
-rebuild the bindings in the active arm64 Python environment.
-
-```sh
-ARCHFLAGS="-arch arm64" python -m pip install --force-reinstall --no-binary pyscard pyscard
-```
-
-The Nix shell stays the primary, reproducible path (it also carries `picotool`,
-`ykman`, `gpg`, and the test suites). The uv/pip path is for hosts without Nix.
-
-CCID reader selection recognizes `RS-Key`, `RSK`, or the firmware's appended
-`(rs-key-0001)` USB serial in the PC/SC reader name. Linux pcscd uses the
-driver's friendly name in place of the USB product string on some systems.
-
-## Command groups
-
-| Group | What it does | Guide |
-|---|---|---|
-| `status` | one-shot device overview (FIDO getInfo + secure-boot + backup) | [quickstart](../quickstart.md) |
-| `inventory` | fleet enumeration (`list`) + identity proof (`verify`) | [Fleet tooling](fleet.md) |
-| `identify` | blink a key's indicator so you can tell it from the others plugged in | [LED](led.md#identify-ctaphid-wink) |
-| `backup` | wallet-style seed export / restore / finalize (BIP-39, SLIP-39) | [Seed backup](seed-backup.md) |
-| `pair` | guided primary + backup (two independent keys) enrollment | [Backup key](backup-key.md) |
-| `lock` | at-rest soft-lock of the FIDO seed (`enable`/`unlock`/`disable`) | [Soft-lock](soft-lock.md) |
-| `flash` | check a release image (signature, checksum, provenance), then write it over BOOTSEL | [Supply chain](../supply-chain.md#verifying-a-download) |
-| `secure-boot` | secure-boot provisioning + key rotation **(irreversible)** | [Production](../production.md), [OTP fuses](../otp-fuses.md) |
-| `otp` | burn and verify keys, automatically seal at boot; `otp status` reads the result **(burn/seal irreversible)** | [OTP fuses](../otp-fuses.md) |
-| `fido` | FIDO2 management: `set-pin`, `list-passkeys`, `attestation` | [FIDO2](fido2.md), [Attestation](attestation.md) |
-| `led` | LED color / brightness per device state | [LED](led.md) |
-| `openpgp` | OpenPGP applet utilities (e.g. `reset` to factory PINs) | [OpenPGP card](openpgp.md) |
-| `reboot` | reboot to the app or to BOOTSEL, over CCID | — |
-| `audit` | read + cryptographically verify the tamper-evident journal | [Audit journal](audit.md) |
-| `offboard` | guided full wipe + signed receipt; prompts for a replug **(destructive)** | [Fleet tooling](fleet.md) |
-
-> Note the two distinct "OTP"s: **`rsk otp`** burns the device's at-rest master
-> key into RP2350 one-time-programmable fuses (a production ritual). The
-> Yubico-style **[OTP slots](otp.md)** feature (touch-to-type codes) is a runtime
-> applet managed with `ykman`. They share a name, not a mechanism.
 
 ## Conventions
 

@@ -1,8 +1,9 @@
 # Limitations — what RS-Key does not do, and why
 
-RS-Key is experimental firmware. Its security review is project-led.
-The [threat model](threat-model.md) describes the security boundary, and
-[Testing](testing.md) describes the checks and their scope.
+RS-Key is experimental. The project team has reviewed the firmware,
+but there has been no independent security audit. Read the
+[threat model](threat-model.md) for the security boundary and
+[Testing](testing.md) for what the checks cover.
 
 | Before you… | Check |
 |---|---|

@@ -6,16 +6,13 @@
 **RS-Key is not formally verified.** See the [limitations](limitations.md) and
 [threat model](threat-model.md) for the scope of these results.
 
-A property can have evidence at several layers. For example, a model can
-rule out a bad state, a Rust test can exercise the matching transition,
-and a board test can check the hardware event that triggers it. Each
-result has its own scope.
+Find the property ID in the table to see its model, code, evidence
+bundle, dependencies and remaining gaps. A model may exclude a state,
+a Rust test may exercise the transition and a board test may observe
+the hardware event. Each result has its own scope.
 
-The table below lists that evidence by property. Use the property ID to find its model
-and code references, evidence bundle, tool or platform dependencies and
-remaining gaps. The [assurance matrix](assurance-matrix.md) shows how
-the scope changes across build configurations. The
-[formal model](formal.md) explains what the models represent.
+Compare builds in the [assurance matrix](assurance-matrix.md).
+For the model definitions, see [Formal model](formal.md).
 
 <!-- assurance-vector -->
 

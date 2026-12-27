@@ -1,7 +1,18 @@
-# LED
+# Read the LED
 
-The status LED is the device's only display. On the reference board (the
-**Waveshare RP2350-One**), it's a WS2812 addressable RGB on GPIO16.
+<span id="led"></span>On the Waveshare RP2350-One, a yellow bounce means the key is waiting
+for a press. Green means idle. Check the result in your application.
+The LED returns to idle after both success and failure.
+
+If more than one key is plugged in, [identify yours](#identify-ctaphid-wink)
+before changing settings. Use [`rsk led --get`](cli.md#running-it) to
+read its current colors and brightness. The patterns below show the
+factory settings.
+
+![Default LED patterns for boot, idle, processing and waiting for touch](../images/led-status.svg)
+
+[Change the colour or effect](#customize) or [configure the wiring](#hardware-wiring-rsk-hw). The RP2350-One uses
+a WS2812 addressable RGB LED on GPIO16.
 
 ## Build-time knobs
 
@@ -60,27 +71,12 @@ brightness selects whether each colour channel is on or off.
 | **waiting for touch** | `bounce`: smooth bounce | yellow | press the button to confirm |
 | boot | `sparkle`: random sparkle | red | the brief power-up state |
 
-![Status-LED cheat sheet — idle breathes green (vapor), processing flows a yellow-to-red gradient (flow), waiting-for-touch bounces yellow (bounce), and boot sparkles red (sparkle); the swatches and animations show each state's default colour and effect](../images/led-status.svg)
+The default brightness is 16 of 255 per channel. A `--features no-touch`
+test build skips the waiting state but still indicates processing.
 
-A few honest details:
-
-- **No dedicated error colour.** The firmware does not light a distinct "error"
-  state. A failed operation just drops back to idle. Read the host tool's exit
-  code, not the LED, for success or failure.
-- **The touch state needs the touch build.** It is only ever shown on the
-  default touch build. A no-touch build (`--features no-touch`) never enters it.
-  The processing state still flashes during the operation either way
-  ([build.md](../build.md)).
-- **Default brightness is gentle.** 16 of 255 per channel, so the indicator
-  is visible without being a flashlight. Turn it up if you want.
-- **Boot ends when USB is configured.** The LED switches to idle as soon as
-  the host configures the device, before any applet command is needed.
-
-This is *not* the BOOTSEL / `picotool` state. Holding the button while
-plugging in puts the RP2350 in its ROM bootloader, where this firmware (and
-therefore this LED engine) isn't running, so the LED is dark or shows
-whatever the ROM does. That mode is for flashing firmware and OTP, covered in
-[build.md](../build.md) and [otp-fuses.md](../otp-fuses.md).
+Boot ends as soon as the host configures USB. If you hold BOOT while
+plugging in, the ROM bootloader runs instead. The firmware LED patterns
+are then unavailable. See [flashing](../build.md) and [OTP fuses](../otp-fuses.md).
 
 ## Customize
 

@@ -1,22 +1,17 @@
 # Windows host setup
 
-The board enumerates as a composite **FIDO HID + CCID** device. By default it
-uses the project's own RS-Key USB identity `0x1209:0xF1D2` (pid.codes), with the
-PC/SC reader name containing `RS-Key`. The opt-in `VIDPID=Yubikey5` interop build
-instead presents the YubiKey identity `0x1050:0x0407` (other presets:
-[build.md](build.md)). The two transports have different host requirements on
-Windows:
+Windows provides drivers for both interfaces. If you can sign in with a
+passkey but your smart card is busy, check which program has the reader open.
 
-| Transport | Used by | Out of the box? |
+| Application | Interface | Windows component |
 |---|---|---|
-| **FIDO HID** (`0xF1D0`) | WebAuthn, `ssh ed25519-sk` (see [ssh.md](guides/ssh.md)), browser passkeys | yes — Windows drives it through the built-in `webauthn.dll`, no driver install |
-| **CCID** (PC/SC) | OpenPGP (`gpg` / Kleopatra), PIV, OATH, Yubico-OTP | yes — the Windows **Smart Card** service binds the standard CCID class; the friction is arbitration, not drivers |
+| Browser passkeys, WebAuthn, [SSH security keys](guides/ssh.md) | FIDO HID (`0xF1D0`) | Built-in HID support and `webauthn.dll` for WebAuthn |
+| OpenPGP (`gpg` or Kleopatra), PIV, OATH, Yubico OTP | CCID (PC/SC) | **Smart Card** service |
 
-FIDO needs nothing: WebAuthn talks to the HID interface directly. CCID needs no
-driver either — the device is a standard CCID smart card — but the whole card is
-**a single reader carrying several applets** (OpenPGP, PIV, OATH, OTP), and only
-one host program can hold that one reader at a time. That is the crux of the
-Windows friction below.
+The default USB ID is `0x1209:0xF1D2` (pid.codes). Look for `RS-Key` in the
+PC/SC reader name. The [`VIDPID=Yubikey5` build](build.md) uses `0x1050:0x0407`.
+All the smart card applets share one reader. A program that claims it
+exclusively can block the others.
 
 > **Not yet hardware-verified on Windows.** The Linux remedy in
 > [linux.md](linux.md) is confirmed on real hardware; the steps here mirror it

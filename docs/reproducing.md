@@ -1,17 +1,17 @@
 # Reproducing the evidence
 
-This page is for someone who did not write the code and is checking what the
-project claims: a reviewer with a clean checkout, no board, and no reason to
-take anybody's word for a number.
+Use a clean checkout and Nix to reproduce the software results without
+a board. Start with the quick run, then [match each result to its
+source](#where-the-numbers-come-from).
 
-Everything below the hardware fence is reproducible from source alone. The
-hardware half is not, is destructive, and is the maintainer's — it is fenced off
-at the end of this page and no instructions for it are given here.
+The [hardware checks](#maintainer-only-the-hardware-half) can erase
+data and require the maintainer's equipment. The software run stops
+before those checks.
 
 ## The one command
 
 ```sh
-git clone https://github.com/TheMaxMur/RS-Key && cd RS-Key
+git clone https://github.com/RS-Key/RS-Key && cd RS-Key
 nix develop -c ./scripts/reproduce.sh quick     # start here
 ```
 

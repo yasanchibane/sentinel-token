@@ -3,7 +3,7 @@
 
 # Cross-reset refinement pilot
 
-**RS-Key is not formally verified**. This phase-6 pilot checks
+**RS-Key is not formally verified**. This pilot checks
 `SEC-FIDO-006`, `ResetNeverWeakensSurvivingState`, against the TLA+
 reset machine, the FIDO reset order, the `rsk-fs` power-cut contract and
 a board test.

@@ -1,17 +1,18 @@
-# Fleet tooling
+# Manage a fleet of keys
 
-Inventory, identity verification, and offboarding for a fleet of RS-Keys.
-Three commands cover the lifecycle:
+<span id="fleet-tooling"></span>When a key comes back, check its identity before erasing any data.
+Start with [`rsk inventory list`](cli.md#running-it). Match the chip
+serial to your inventory, then [verify the enrolled public key](#identity-verification).
+A serial number by itself cannot authenticate the device.
+
+**Offboarding erases user data.** If the identity check fails, set the
+device aside and investigate the mismatch before [offboarding](#offboarding).
 
 | Command | Question it answers | Gates |
 |---|---|---|
 | `rsk inventory list` | *what is this key?* | none — touch-free, PIN-free |
 | `rsk inventory verify` | *is this the key we enrolled?* | touch; `--pin` if set |
 | `rsk offboard` | *wipe a returned key, keep proof* | typed confirmation, up to 3 touches |
-
-`list` reads only ungated state, so it is safe against a whole hub of keys.
-`verify` is the enrollment anchor. `offboard` is destructive and is the only
-one of the three that changes the device.
 
 ## Inventory
 
@@ -98,21 +99,12 @@ rsk inventory verify --expect-key 66573f74ca06359a   # pin it (--pin if set)
 rsk inventory verify --expect-key 04ab…   # or the full 65-byte SEC1 pubkey
 ```
 
-Challenge-response against the device's attestation key: the host sends a
-fresh 16-byte challenge, the device signs it (vendor `AUDIT_CHECKPOINT`) with
-the ECDSA P-256 key derived from its OTP DEVK, and the host verifies the
-signature. The printed fingerprint (SHA-256 of the public key, first 16 hex
-digits) is the same one `rsk audit verify` prints. One identity anchor for
-both workflows.
+The host sends a fresh challenge with the vendor `AUDIT_CHECKPOINT`
+command. The device signs it with an ECDSA P-256 key derived from OTP DEVK.
+The fingerprint is the first 16 hex digits of the public key's SHA-256
+hash. It matches the value from `rsk audit verify`.
 
-```mermaid
-sequenceDiagram
-    participant H as Host
-    participant D as Device
-    H->>D: fresh 16-byte challenge
-    D-->>H: ECDSA-P256 signature (OTP-DEVK key) + public key
-    H->>H: verify signature, match fingerprint vs record
-```
+![The key signs a fresh challenge. The host checks the signature and compares the public key with the enrollment record.](../images/fleet-identity.svg)
 
 `--expect-key` accepts either form printed by a prior run: the 16-hex
 `fingerprint` or the full hex `att key` (65-byte uncompressed SEC1 point).
@@ -307,7 +299,7 @@ device's own OTP DEVK. A wipe tool cannot forge it.
   `host_observations.steps.otp`
   records exactly which slots stayed (e.g. `slots [2] protected by access
   codes — NOT wiped`). A follow-up `rsk offboard` after recovering the code,
-  or a full [`rsk-wipe`](https://github.com/TheMaxMur/RS-Key/blob/main/rsk-wipe/README.md)
+  or a full [`rsk-wipe`](https://github.com/RS-Key/RS-Key/blob/main/rsk-wipe/README.md)
   flash nuke, covers that case.
 - **The CCID wipes are idempotent.** A failed FIDO reset is recorded in `steps`
   and the run still writes the receipt for what *was* destroyed, then exits
@@ -355,7 +347,7 @@ every later change behind a wipe. Changing a code needs the current one.
 key keeps only a salted hash of the code, and counts no wrong tries, as a
 YubiKey counts none: `--generate` gives a code nobody can guess, and a code a
 person made up can be. A factory reset from the [trusted display](display.md) or an
-[`rsk-wipe`](https://github.com/TheMaxMur/RS-Key/blob/main/rsk-wipe/README.md)
+[`rsk-wipe`](https://github.com/RS-Key/RS-Key/blob/main/rsk-wipe/README.md)
 erase clears a lost code; a YubiKey has no such way back. The lock also shuts
 RS-Key's own USB identity and LED records, which no code opens: `rsk hw` and
 `rsk led` are refused until it is cleared. The trusted display's own settings stay

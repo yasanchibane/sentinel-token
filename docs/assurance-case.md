@@ -3,8 +3,9 @@
 
 # Assurance case
 
-**RS-Key is not formally verified.** Each result has a specific scope.
-See the [evidence vector](assurance-vector.md) and [proof bounds](assurance-bounds.md).
+**RS-Key is not formally verified.** Start with a claim below. Match it to a
+property in the [evidence vector](assurance-vector.md), then check
+the [bounds](assurance-bounds.md) for the method used.
 
 The six claims below depend on the [threat model](#the-threat-model-in-brief)
 and the [trust boundaries](#trust-boundaries). For the evidence behind
@@ -178,12 +179,12 @@ The checks above run on each change. The following limits still apply.
   call sites. Most probes merge errors with absence. Reviewers must decide
   where the distinction matters. No automated check makes that judgment.
 - **One maintainer.** Independent review is not guaranteed
-  ([GOVERNANCE.md](https://github.com/TheMaxMur/RS-Key/blob/main/GOVERNANCE.md)).
+  ([GOVERNANCE.md](https://github.com/RS-Key/RS-Key/blob/main/GOVERNANCE.md)).
 
 ## Checking it yourself
 
 Run the same checks as CI without special access. See the [test layers](testing.md),
 [reproduction instructions](reproducing.md) and [model scope](formal.md).
 If you cannot reproduce a claim, report the discrepancy. Follow
-[SECURITY.md](https://github.com/TheMaxMur/RS-Key/blob/main/SECURITY.md)
+[SECURITY.md](https://github.com/RS-Key/RS-Key/blob/main/SECURITY.md)
 for exploitable issues. Open a regular issue for other discrepancies.

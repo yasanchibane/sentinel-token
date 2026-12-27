@@ -1,8 +1,25 @@
-# PIV
+# PIV certificates
 
-RS-Key implements PIV (NIST SP 800-73-4) over CCID. Use X.509 client
-certificates for S/MIME and PIV-aware OS login, or use SSH and `age`
-through PKCS#11.
+<span id="piv"></span>Use PIV when an application asks for a smart card certificate. A slot
+holds a private key and its certificate. The application reads the
+certificate and asks the card to sign or decrypt. RS-Key implements
+PIV (NIST SP 800-73-4) over CCID.
+
+For login, client TLS or SSH, start with slot **9a**. Use **9c** for
+signatures and **9d** for decryption. If your organization issues
+certificates, check its slot and enrollment policy before generating a key.
+A self-signed certificate is useful for a local test.
+
+## Check the reader
+
+Connect one key. With OpenSC installed, run `opensc-tool -l`. Look for
+the reader with a card present. If it is missing, check the
+[Linux](../linux.md) or [Windows](../windows.md) smart card setup.
+
+On a new card, [replace the public defaults](#defaults) before you
+[generate a key and certificate](#generate-a-key-on-card).
+On an issued card, [use the existing certificate](#use-it) through
+PKCS#11 or your OS. A replacement key cannot decrypt data for the old one.
 
 ## Choose the right build
 
@@ -145,12 +162,13 @@ To replace or erase a key, first delete any certificate in that slot.
 Deleting a certificate keeps the private key. Replacing or deleting the
 private key is permanent. The panel leaves 9B and F9 out of slot management.
 
-### Upgrading an existing card
+<a id="upgrading-an-existing-card"></a>
 
-From `0x0BA8`, PIN and PUK retry updates use the mirrored counter journal.
-Existing PINs and remaining attempts are preserved during the first update.
-After this migration, earlier v2 firmware opens only recovery mode; reinstalling
-`0x0BA8` or later resumes the existing store without resetting the key.
+### Recover a card after a downgrade
+
+The mirrored counter journal preserves the PIN, PUK and remaining tries.
+If a downgrade leaves the card in recovery mode after a counter update,
+reinstall firmware `0x0BA8` or later to reopen the store without a reset.
 
 ## Slots
 
@@ -186,6 +204,11 @@ import one a CA issued (an X25519 key can't sign its own). RSA-3072/4096 keygen 
 this hardware (tens of seconds to a minute-plus).
 
 ## Generate a key on-card
+
+Use an empty slot on a test card with the `VIDPID=Yubikey5` build.
+The first command writes a private key to slot 9a and saves its public
+key in `pub.pem`. The second creates a self-signed test certificate.
+Check that `ykman piv info` shows the certificate in **9a**.
 
 ```sh
 ykman piv keys generate --algorithm ECCP256 9a pub.pem   # on-card key, public part out
@@ -527,7 +550,7 @@ The card shows up as a standard PIV token; nothing here is RS-Key-specific.
 
 - **Windows / macOS native** smart-card stacks pick the PIV applet up as-is;
   macOS CryptoTokenKit binds its `pivtoken.appex` to the reader
-  ([PIV interop results](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#piv)).
+  ([PIV interop results](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md#piv)).
 
 ## At rest
 
@@ -601,29 +624,24 @@ malformed management-key seal keeps certificate access and recovery available.
 
 ### PIN updates
 
-Build `0x0B83` reduces repeated directory HMAC setup in the storage checks behind PIN
-updates. Each attempt still becomes durable before comparison; successful
-verification restores the counter before granting authorization.
-
-Build `0x0BB0` combines counter header and value programming to shorten PIN
-updates. Retry ordering and the existing `0x0BA8` storage format are unchanged.
+The key records each attempt before comparing the PIN and restores the
+retry count before granting access. The backend reuses directory HMAC
+setup and programs the counter header and value together in the
+`0x0BA8` format.
 
 ### Key generation and P-384 operations
 
-Build `0x0BF3` starts each RSA prime search from fresh entropy and rejects prime
-pairs below the FIPS 186-5 distance bound. Existing keys remain readable. Check
-and [replace vulnerable RSA keys](rsa-key-check.md) made by older firmware;
-an update cannot repair them.
+**Check older keys.** [Replace vulnerable device-generated RSA keys](rsa-key-check.md)
+made before `0x0BF3`. Updating the firmware leaves those keys readable
+and cannot repair them.
 
-Build `0x0BE1` lets the background RSA prime search observe cancellation inside
-its Lucas test after a key is complete. Prime acceptance, key formats and
-authorization are unchanged; the abandoned candidate is wiped before core1 idles.
+Each RSA prime search starts from fresh entropy. The firmware enforces
+the FIPS 186-5 distance bound. Once a key is ready, the background search
+can observe cancellation during the Lucas test. It wipes the abandoned
+candidate before core1 idles.
 
-Build `0x0AC8` accelerates P-384 public-key derivation with four signed fixed-base
-comb groups and specialized complete doubling.
-Build `0x0ACA` also uses compact SHA-2 rounds for deterministic ECDSA nonces,
-reducing P-384 signing latency without changing signatures or key validation.
-Build `0x0ACB` accelerates P-384 ECDH with constant-time Jacobian multiplication,
-retaining peer-point validation and the same shared secret.
-Build `0x0ACC` also accelerates P-384 field arithmetic on 32-bit boards, including
-signing and the public-key derivation performed during attestation validation.
+P-384 public-key derivation uses four signed fixed-base comb groups
+and specialized complete doubling. ECDSA uses compact SHA-2 rounds
+for deterministic nonces. ECDH uses constant-time Jacobian multiplication
+and validates the peer point. The 32-bit field routines also serve
+signing and public-key derivation during attestation validation.

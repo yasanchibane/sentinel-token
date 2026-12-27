@@ -3,8 +3,7 @@
 
 # Store refinement pilot
 
-**RS-Key is not formally verified**. This third and smallest C→B pilot
-connects the `present` and `decided` cache variables in `RSKeyStore` to
+**RS-Key is not formally verified**. This C→B pilot connects the `present` and `decided` cache variables in `RSKeyStore` to
 the `Fs` primitives that update them. Kani checks individual cache steps.
 A [separate host sweep](#the-persistent-half-exhaustively-on-the-host)
 checks persistent records over bounded sequences.
@@ -291,7 +290,7 @@ after one file, at the same FID on each retry. `EF_KEY_DEV_ENC`, the
 soft lock's wrapped seed, survived along with every credential.
 
 The sweeps now use
-[`Fs::force_delete_halves`](https://github.com/TheMaxMur/RS-Key/blob/main/crates/rsk-fs/src/fs.rs)
+[`Fs::force_delete_halves`](https://github.com/RS-Key/RS-Key/blob/main/crates/rsk-fs/src/fs.rs)
 to handle the two results separately. A failed backend removal stops
 the sweep because `for_each_key` yields the same FID again. A metadata
 failure is reported at the end of the range. Tests in all four applets
@@ -300,7 +299,7 @@ also passed on the version that aborted early.
 
 #### Caller checks
 
-[`assurance/deleters.toml`](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/deleters.toml)
+[`assurance/deleters.toml`](https://github.com/RS-Key/RS-Key/blob/main/assurance/deleters.toml)
 records which callers may discard the result and which must handle it. Each
 decision names the file, enclosing function and call, including any error
 conversion. If the same call occurs twice, `within` identifies the block.

@@ -1,15 +1,29 @@
 # OpenPGP card
 
-Use stock GnuPG with the OpenPGP 3.4 card over CCID. The three slots handle
-signing, decryption and authentication. Use them to sign commits, log in
-over SSH with gpg-agent, or encrypt mail and files end to end.
+GnuPG can ask RS-Key to sign a commit, decrypt a message or authenticate
+an SSH session. Each operation has its own slot on the OpenPGP 3.4 card.
+For SSH without GnuPG, use [OpenSSH with FIDO](ssh.md).
 
-On Linux, set up `pcscd` and the `scdaemon.conf` entries in the
-[Linux guide](../linux.md). Check that GnuPG can see the card.
+## Check the card
+
+Plug in one key. Install GnuPG with `scdaemon`. On Linux, configure
+[PC/SC and scdaemon](../linux.md) so GnuPG can use the CCID reader.
+This command reads the card without changing it.
 
 ```sh
-gpg --card-status            # reader: RS-Key Security Key …, OpenPGP v3.4
+gpg --card-status
 ```
+
+Look for an OpenPGP card and the **Signature key**, **Encryption key**
+and **Authentication key** fields. If the card is missing,
+[check the reader](#troubleshooting) before entering a PIN.
+
+- **Empty card.** [Set the PINs](#pins), then [generate keys](#generate-keys-on-card)
+  or [import existing ones](#or-import-existing-keys). If you plan to use
+  the key derivation function, read the warning under PINs first.
+- **Fingerprints already present.** Compare them with your public keys.
+  [Try a signature](#daily-use) before changing any slot. Replacing a
+  decryption key can cost you access to old messages.
 
 scdaemon identifies the card by ATR and applet SELECT. Both reader names
 work with gpg. The default build reports "RS-Key". The optional
@@ -46,8 +60,7 @@ card specification and matches YubiKey behavior.
 
 PW1 controls private-use data objects `0101` and `0103`. PW3 controls
 `0102` and `0104`. The card returns `6982` if you use PW3 for `0101` or
-`0103`, as a YubiKey does. Older RS-Key builds accepted PW3 for these
-objects and for key operations. Update scripts that relied on this to use PW1.
+`0103`, as a YubiKey does. Use PW1 for both objects and key operations in scripts.
 
 ### Length checks and retries
 
@@ -280,6 +293,11 @@ want the stronger claim back.
 
 ### Signing and decryption
 
+For a first test, select the card’s signing key. If you have other GnuPG
+identities, use `--local-user` with the matching fingerprint. A successful
+clear signature includes the message and a `BEGIN PGP SIGNATURE` block.
+For the file example, substitute a recipient in your public keyring.
+
 ```sh
 echo hi | gpg --clearsign                 # PW1, then a touch if UIF is on
 gpg --encrypt -r alice@example.com file    # public-key op, no card needed
@@ -511,7 +529,7 @@ too. An interrupted reset leaves it there rather than half-wiped; run
   `ERROR: Incorrect TLV length` on firmware **before
   `0x0759`**: the GET DATA `6E` reply was missing its constructed-DO wrapper,
   which ykman's strict parser requires (`gpg` tolerated it). Fixed in `0x0759`;
-  flash it and re-run. See the [GET DATA reproduction](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#known-issues).
+  flash it and re-run. See the [GET DATA reproduction](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md#known-issues).
 
 
 ## Firmware and storage notes
@@ -529,118 +547,64 @@ factory PINs or a new DEK over them. A malformed UIF record requires touch.
 Signing refuses a malformed signature counter without returning a signature;
 attestation refuses malformed subject fields instead of certifying zero padding.
 
-From build `0x0ABF`, card-status queries use fewer flash reads on authenticated
-storage. Each request still reads the current values from the key.
-Build `0x0AC4` also reads variable children and algorithm attributes once per
-occurrence. Their lengths come from that same authenticated read; an unreadable
-child refuses the complete response.
-
-From build `0x0AD1`, key information reads the shared origin record once per
-response. Later responses read it again; an unreadable or unrecorded slot still
-reports imported.
+For card status, the key reads each variable child and algorithm attribute
+once per occurrence. The same authenticated read supplies its value and
+length. An unreadable child fails the whole response. Key information
+reads the shared origin record once per response. A slot with missing
+or unreadable origin reports as imported.
 
 ### USB and gateway buffers
 
-Build `0x0BF5` checks dynamic buffer accesses throughout the OpenPGP applet.
-An invalid input or insufficient response buffer returns an APDU status word.
+The applet checks dynamic buffer access and returns an APDU status word
+for invalid input or insufficient reply space. For the initial GET DATA
+`6E` reply, the TrustZone scratch buffer matches the CCID response limit.
+The [USB transport](fido2.md#usb-requests-and-cancellation) handles session
+and epoch checks, zero-length packets and full response-buffer cleanup.
 Existing keys and data objects remain readable without migration.
-
-Build `0x0B45` sizes the TrustZone CCID reply scratch buffer to the existing
-CCID response limit, reducing initialization and cleanup work on each APDU.
-Maximum response sizes and complete buffer cleanup are unchanged.
-
-TrustZone build `0x0ADF` further reduces the initial GET DATA `6E` response
-latency. Existing OpenPGP keys and data objects upgrade without a reset.
-
-TrustZone build `0x0ADE` reduces latency for the initial GET DATA `6E` response.
-Existing OpenPGP keys and data objects remain compatible; no reset is required.
-
-TrustZone build `0x0ADD` skips unused zero-length USB packet bookkeeping during
-CCID transfers. Session and epoch checks and complete buffer/stack cleanup remain
-unchanged. Existing keys and records upgrade without a reset.
-
-TrustZone build `0x0ADC` further reduces authenticated read latency
-while retaining full record verification and rollback protection. Existing keys
-and records remain compatible; the upgrade does not require a reset.
-
-Build `0x0AD8` also clears the complete Non-secure gateway reply buffer with
-volatile word stores, including byte edges, on normal completion and abandonment.
-The guard also clears it when a pending transport future is dropped.
-
-Build `0x0AD7` clears both complete command response buffers with aligned
-volatile word stores. Byte edges and remaining words are also cleared; every
-command retains the same full-buffer cleanup and dead-stack sweep.
 
 ### Authenticated reads and counters
 
-From build `0x0ACF`, GET DATA uses the shared backend's complete authenticated
-main directory in protected RAM. Each requested value is still freshly read and
-authenticated under a freshly derived root. The backend retains confirmed
-publication progress across errors and remounts; it does not cache plaintext.
-Full journal checks remain before mutations and directory reconstruction.
-Unrelated journal damage is detected when those journals are consumed, rather
-than on each warm GET DATA. See [shared-storage behavior](fido2.md).
-Existing objects, capacities and persistent layouts are unchanged. Occasional
-mount-time history checkpointing still adds startup work and erases when due.
+GET DATA uses the [authenticated directory and read tags](fido2.md#authenticated-reads)
+in protected RAM. The backend authenticates the full value against a fresh
+root on every read. It retains publication progress across errors and
+remounts without caching plaintext. [Journal checks](fido2.md#journal-checks-and-startup)
+precede mutations and directory reconstruction. Damage to unrelated
+journal data can remain undetected until that data is needed.
 
-Build `0x0AD0` also avoids clearing unused storage scratch after warm GET DATA.
-From `0x0AD6`, a mounted read-tag miss uses full wiped scratch and seeds its
-read tag without retrying a small buffer that encountered a larger neighbor.
-Later tag hits keep bounded scratch and freshly authenticate the complete value.
-Every byte a read can fill is still cleared on success and failure; recovery
-retains full-buffer cleanup.
+For PIN retries and signature counters, the backend programs the header
+and value together in the `0x0BA8` format. It reuses directory HMAC setup
+and authenticated journal locations only after checking both full banks.
+Any change triggers full verification and recovery.
 
-From build `0x0B66`, signature-counter reads reuse authenticated journal
-locations after freshly checking both complete banks, including their erased
-tails. A change triggers full journal verification and recovery. Signatures
-still require durable counter publication to both banks before success;
-existing cards need no migration or reset.
-
-Build `0x0B70` also avoids replaying old journal records after PIN and signature
-counter writes. Both banks are freshly checked against the exact expected
-publication before success, including all historical bytes and erased tails.
-Value MACs, retry ordering and recovery after power loss are unchanged.
-
-Build `0x0B83` reduces repeated directory HMAC setup during the storage checks behind
-PIN updates. Attempts are still durably charged before comparison, and a
-successful PIN restores its retry count before authorization is granted.
-
-Build `0x0BB0` combines counter header and value programming for PIN retries
-and signature counters. It preserves the `0x0BA8` format and durability checks.
+- **PIN.** The key records each attempt before comparison and restores
+  the retry count before granting access on success.
+- **Signature.** The counter must reach both banks before the key
+  returns a signature.
+- **Publication.** The final check compares both banks with the expected
+  result, including history and erased tails, without replaying old records.
+  Value MACs and power-loss recovery still apply.
 
 ### Key generation and signing
 
-Build `0x0BF3` starts each RSA prime search from fresh entropy and rejects prime
-pairs below the FIPS 186-5 distance bound. Existing keys remain readable. Check
-and [replace vulnerable RSA keys](rsa-key-check.md) made by older firmware;
-an update cannot repair them.
+**Check older keys.** [Replace vulnerable device-generated RSA keys](rsa-key-check.md)
+made before `0x0BF3`. Updating the firmware leaves those keys readable
+and cannot repair them.
 
-Build `0x0BE1` lets the background RSA prime search observe cancellation inside
-its Lucas test after a key is complete. Prime acceptance, key formats and
-authorization are unchanged; the abandoned candidate is wiped before core1 idles.
+Each RSA prime search starts from fresh entropy. The firmware enforces
+the FIPS 186-5 distance bound. Once a key is ready, the background search
+can observe cancellation during the Lucas test. It wipes the abandoned
+candidate before core1 idles.
 
-Build `0x0BD6` reduces Brainpool arithmetic and counter-rotation work.
-Retry charging, durable restoration, migration and key cleanup are unchanged.
+P-521 and Brainpool P-256/P-384 signing and authentication skip unused
+public-key derivation. They preserve RFC 6979 nonces, raw signature
+encoding, peer validation, PIN and touch checks and cleanup.
 
-Build `0x0B44` accelerates P-521 signatures, authentication and ECDH using
-constant-time point arithmetic and Secure SRAM field routines. P-384 uses a
-specialized field square on 32-bit targets. Existing keys need no migration;
-peer validation, deterministic signatures, PIN checks and cleanup are retained.
+| Curve | Implementation |
+|---|---|
+| P-521 | Constant-time point arithmetic and Secure SRAM field routines for signatures, authentication and ECDH |
+| P-384 | Specialized field products and squaring on 32-bit boards. ECDH uses constant-time Jacobian multiplication with fewer field additions. Signing omits an unused nonce-generator update after success. |
+| Brainpool | Constant-time fixed-base tables for signing and public-key generation. ECDH uses Jacobian coordinates with the original curve coefficient. |
 
-Build `0x0ACB` accelerates P-384 ECDH decryption with constant-time Jacobian
-multiplication, retaining peer-point validation and the same shared secret.
-Build `0x0ACC` also accelerates the underlying P-384 field products on 32-bit
-boards; existing keys and signatures remain compatible.
-
-From build `0x0B23`, P-521 and Brainpool P-256/P-384 signing and authentication skip the unused public-key
-derivation before signing. RFC6979 nonce generation, raw signature encoding,
-PIN and touch requirements remain unchanged; existing keys need no migration.
-P-384 signing also omits the unused nonce-generator update after success; ECDH
-uses equivalent coordinate formulas with fewer field additions.
-
-From `0x0BD6`, Brainpool signing and public-key generation use constant-time
-fixed-base tables; ECDH uses Jacobian coordinates with the curve's original
-coefficient. Stored keys, deterministic signatures, peer-point validation and
-PIN/touch requirements are unchanged. Counter rotation writes complete body
-pages before publishing the checkpoint, reducing flash programs during PIN,
-HOTP and signature-counter updates without a storage migration.
+Counter rotation writes complete body pages before publishing the
+checkpoint. This saves flash programs for PIN, HOTP and signature
+counter updates without requiring a storage migration.

@@ -1,30 +1,21 @@
 # Linux host setup
 
-The board enumerates as a composite **FIDO HID + CCID** device. By default it
-uses the project's own RS-Key USB identity `0x1209:0xF1D2` (pid.codes), with the
-PC/SC reader name containing `RS-Key`. The opt-in `VIDPID=Yubikey5` interop build
-instead presents the YubiKey identity `0x1050:0x0407` (other presets:
-[build.md](build.md)). The two transports have different host requirements on
-Linux:
+A browser can recognize your key while GnuPG still reports a missing card.
+Check the interface that your application uses.
 
-| Transport | Used by | Out of the box? |
+| Application | Interface | What Linux needs |
 |---|---|---|
-| **FIDO HID** (`0xF1D0`) | WebAuthn, `ssh ed25519-sk`, `fido2-token`, python-fido2 | yes, once the yubico udev rules grant your user access to the hidraw node |
-| **CCID** (PC/SC) | OpenPGP, PIV, OATH, Yubico-OTP, `gpg --card-status` (`ykman` only on the opt-in `VIDPID=Yubikey5` build) | needs `pcscd` running **and** a polkit rule to use it as a non-root / SSH-session user |
+| WebAuthn, `ssh ed25519-sk`, `fido2-token`, python-fido2 | FIDO HID (`0xF1D0`) | A udev rule granting access to the hidraw device |
+| OpenPGP, PIV, OATH, Yubico OTP, `gpg --card-status` | CCID (PC/SC) | A driver that lists the USB ID, a running `pcscd` and a polkit rule for your user, including SSH sessions |
 
-```mermaid
-flowchart TD
-    a["FIDO HID<br/>WebAuthn · ssh-sk · fido2-token"] --> b["hidraw + yubico udev rules<br/>(usually works out of the box)"]
-    c["CCID (PC/SC)<br/>ykman · gpg · OpenPGP / PIV / OATH"] --> d["pcscd + polkit rule<br/>(+ disable-ccid for gpg)<br/>— needs both pieces"]
-```
+The default RS-Key build uses `0x1209:0xF1D2` (pid.codes). Look for
+`RS-Key` in the reader name. Many CCID drivers need a reader entry for
+this ID. For `ykman`, the [`VIDPID=Yubikey5` build](build.md) presents
+`0x1050:0x0407`.
 
-FIDO generally works after installing the standard yubico udev rules. CCID needs
-three more pieces: the **CCID driver's reader list** must contain this device's
-USB id at all (next section — on the default identity it does not, and that alone
-hides every applet), a **polkit rule** (so a non-root user, including one over
-SSH, may talk to `pcscd`), and, if you also use GnuPG, **`disable-ccid`** in
-`scdaemon.conf` so `gpg`'s `scdaemon` goes through `pcscd` instead of grabbing
-the raw CCID interface and locking out `ykman`/`pcsc-tools`.
+If you use GnuPG, set `disable-ccid` in `scdaemon.conf` so `scdaemon`
+shares the reader through `pcscd`. Otherwise it can block `ykman` and
+`pcsc-tools` by opening the raw interface.
 
 > Verified on a **NixOS 25.11** host (kernel 6.18.x): FIDO `getInfo` works as a
 > plain user over SSH once the udev rule below is in place, and `gpg
@@ -68,8 +59,8 @@ Until then, pick one:
   `pcscd` and re-plug.
 
 Both routes are user reports rather than something CI covers: the source-patch
-route in [#67](https://github.com/TheMaxMur/RS-Key/issues/67), the `Info.plist`
-route in [discussion #58](https://github.com/TheMaxMur/RS-Key/discussions/58).
+route in [#67](https://github.com/RS-Key/RS-Key/issues/67), the `Info.plist`
+route in [discussion #58](https://github.com/RS-Key/RS-Key/discussions/58).
 
 ## NixOS (declarative)
 
@@ -127,7 +118,7 @@ know the id (see above). This flake carries an overlay for it; add the repo as a
 input of your system flake and apply it:
 
 ```nix
-# flake.nix: inputs.rs-key.url = "github:TheMaxMur/RS-Key";
+# flake.nix: inputs.rs-key.url = "github:RS-Key/RS-Key";
 {
   nixpkgs.overlays = [ inputs.rs-key.overlays.ccid-rs-key ];
 }

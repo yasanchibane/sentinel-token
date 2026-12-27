@@ -5,7 +5,7 @@
 
 ## The decision
 
-Keep the RP2350 firmware kernels in Rust. The Stage 11C review found no
+The RP2350 firmware kernels stay in Rust. The review found no
 verified compiler path for the Cortex-M33 that would reduce the amount of
 code and tooling we have to trust. No port is planned.
 

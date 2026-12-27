@@ -11,22 +11,34 @@ the mdBook site.
   screenshots, **GIF/APNG** for motion. Keep binaries small: the versioned site
   duplicates `docs/` per build.
 - Diagrams are hand-authored unless the Source column says **generated**.
-  Keep SVGs self-contained for GitHub and mdBook. Match the light and dark
-  colors in `assets/theme/docs.css` with `prefers-color-scheme` inside the SVG.
-  Pair Geist with system fallbacks. Set commands and addresses in Geist Mono.
-  Use the two blue arcs beside the title, thin rules between groups and open
-  arrowheads for connections. Keep nodes neutral. Reserve blue for emphasis
-  and teal for a second data series or storage. Use the dot grid behind flows
-  and a plain background for tables and maps. Preserve the actual LED colors
-  and terminal output in both themes.
+  Follow the [brand book](https://rskey.dev/brand/#identity) and its
+  [color tokens](https://rskey.dev/brand/tokens.css) in both themes.
+  Copy the `#arcs` path at its original stroke width. Use `--action` for the
+  arcs, `--blue` for emphasis, `--line` for dividers and `--edge` for borders.
+  Match the landing page wires with 48% blue mixed into `--edge-hover`.
+  Preserve the device LED colors and terminal output in both themes.
+- Keep each SVG self-contained with `prefers-color-scheme`. Set titles in
+  Geist at 22 px and weight 550. Use Geist Mono for commands and addresses.
+  The book build embeds the fonts in its copies. Check the fallbacks on
+  GitHub too. Use a 20 px dot grid for flows and plain backgrounds for tables.
+- Leave about 6 SVG units of clear space between each connector and the node
+  border. Measure from the painted edge of the arrowhead, including its stroke.
+  Check both ends of a two-way arrow at phone width. Keep branch points joined.
 - Third-party screenshots (browser dialogs, `ykman`, GnuPG, ...) keep their
   origin noted here.
 
 | File | What | Source |
 |---|---|---|
-| `rp2350-one.webp` | RP2350-One on the documentation home page | RS-Key landing page |
-| `picoforge-overview.webp` | PicoForge Device Overview in the README and Quick start | [Original screenshot](https://github.com/librekeys/picoforge/blob/9abee1bb10d424712e3ff050ec687259d59ec7f8/data/screenshots/screenshot-1.webp) © 2026 Suyog Tandel and PicoForge contributors, [AGPL-3.0](https://github.com/librekeys/picoforge/blob/9abee1bb10d424712e3ff050ec687259d59ec7f8/LICENSE) |
-| `what-it-is.svg` | Landing figure: board + this firmware = what it then does | original — from `README.md` / `index.md` |
+| `rp2350-one.webp`, `boards/` | RP2350-One, Token2 Pico and Waveshare Touch LCD renders, WebGL viewer and textures | [RS-Key landing](https://github.com/RS-Key/landing/tree/c66d811/design), AGPL-3.0-only. Copy the gzip-compressed `.mesh` exports as `.mesh.gz`. |
+| `one-controls.svg` | BOOT, RESET and LED on the RP2350-One | Embedded `rp2350-one.webp` with control labels |
+| `picoforge-overview-{light,dark}.webp` | Device Overview with sample data, from [the landing page](https://github.com/RS-Key/landing) | [PicoForge](https://github.com/librekeys/picoforge/tree/92f9eab7e396071f7865e92e7b0302c1eaa2d91d) © 2026 Suyog Tandel and PicoForge contributors, [AGPL-3.0](https://github.com/librekeys/picoforge/blob/92f9eab7e396071f7865e92e7b0302c1eaa2d91d/LICENSE) |
+| `usb-request.svg` | USB controller, framing and applet dispatch | [Architecture](../architecture.md) |
+| `firmware-build.svg` | Combined ELF, UF2 and Secure Boot signing | [Build](../build.md) |
+| `seed-export.svg` | Host export, PIN checks and finalization | [Threat model](../threat-model.md) |
+| `audit-window.svg` | Eviction from the journal and the chain head | [Audit](../guides/audit.md) |
+| `fleet-identity.svg` | Challenge, signature and enrollment record | [Fleet](../guides/fleet.md) |
+| `emulator/focus-{button,screen}-{light,dark}.webp` | Button and touchscreen prompts in Focus | [Landing page](https://github.com/RS-Key/landing/tree/c66d811/public/assets), `emulator-{button,screen}-{light,dark}.webp` |
+| `what-it-is.svg` | Original firmware overview linked from the changelog | RS-Key |
 | `flash-map.svg` | RP2350-One 4 MB flash address map | original — from `firmware/memory.x` / `flash_storage.rs` |
 | `flash-map-sizes.svg` | 4 MB vs 16 MB layout (how `FLASH_SIZE` scales it) | original — from `firmware/build.rs` |
 | `ctaphid-frame.svg` | CTAPHID 64-byte init + continuation frame layout | original — from `protocol.md` §1.2 / [`rsk/ctaphid.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/ctaphid.py) |
@@ -49,7 +61,7 @@ the mdBook site.
 | `display-passkeys.png` | Trusted display — Passkeys (empty) | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-apps.png` | Trusted display — Apps browser | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-settings.png` | Trusted display — Settings menu | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
-| `display-theme.png` | Trusted display — Display settings in light mode | original — rendered by `rsk_ui::render` at 240×320 (`rsk-emu raw --screenshots`) |
+| `display-theme.png` | Trusted display — Display settings and current theme | original — rendered by `rsk_ui::render` at 240×320 (`rsk-emu raw --screenshots`) |
 | `display-locked.png` | Trusted display — Locked screen | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-approve.png` | Trusted display — Sign-in Approve / Deny prompt | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-approve-lookalike.png` | Trusted display — Approve prompt, padded look-alike rpId clipped to its registrable domain | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
@@ -61,10 +73,16 @@ the mdBook site.
 | `display-firmware.png` | Trusted display — Settings — Firmware (build, serial, secure-boot state) | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-audit.png` | Trusted display — Settings — Audit log | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-backup.png` | Trusted display — Settings — Backup / seed-export window | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
-| `board-one.jpg` | Photo — Waveshare RP2350-One (reference board) | **Waveshare product photo**, used with attribution (hardware.md) |
-| `board-zero.jpg` | Photo — Waveshare RP2350-Zero (mini USB-C stick) | **Waveshare product photo**, used with attribution |
-| `board-display.jpg` | Photo — Waveshare RP2350-Touch-LCD-2.8 (display board) | **Waveshare product photo**, used with attribution |
-| `board-tenstar.jpg` | Photo — TenStar RP2350-USB (mini USB-A stick) | own device photo, composited on white, EXIF stripped |
+
+## Display themes
+
+The display guide uses paired 240 × 320 PNGs. Keep the dark files here
+and the light files under `light/` with the same names. Both sets use
+[the emulator fixtures](https://github.com/RS-Key/rsk-emu/blob/main/src/shots.rs).
+Render `shoot` once under
+`Theme::Dark.with` and once under `Theme::Light.with`, using
+`Theme::current()` for both Settings fixtures instead of their fixed
+themes. The unmodified `--screenshots` command produces mixed themes.
 
 ## Emulator illustrations
 
@@ -75,7 +93,8 @@ The [Linux](emulator/linux-usb.svg), [macOS](emulator/macos-usb.svg) and
 [Windows](emulator/windows-usb.svg) installation diagrams follow the same
 key through each OS's USB stack.
 The [source build diagram](emulator/compile.svg) maps the inputs in
-`tools/emu/build.rs` to the [Cargo build](../emulator/install/source.md).
+[build.rs](https://github.com/RS-Key/rsk-emu/blob/main/build.rs)
+to the [Cargo build](../emulator/install/source.md).
 The [two-terminal diagram](emulator/test-process.svg) follows
 [an existing test](../emulator/existing-tests.md) through the host USB
 stack and shows where the user answers a request.

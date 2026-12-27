@@ -418,7 +418,7 @@ reaches the device through host software.
 
 ## Flash snapshot rollback (the PIN-counter reset) <span id="TM-ROLLBACK"></span>
 
-Reported by Token2 ([issue #37](https://github.com/TheMaxMur/RS-Key/issues/37),
+Reported by Token2 ([issue #37](https://github.com/RS-Key/RS-Key/issues/37),
 [advisory PDF](https://github.com/user-attachments/files/30152894/T2-SA-RP2350-Dec2025.pdf)).
 An attacker who can physically read and rewrite flash may be able to
 restore an earlier PIN retry budget across a cold boot. This can allow
@@ -578,26 +578,7 @@ and the `fips-profile` build disables this feature. The panel clears
 after a short idle period. The device wipes the seed and words from RAM
 on exit.
 
-```mermaid
-sequenceDiagram
-    participant U as You
-    participant H as Host
-    participant D as Authenticator
-    H->>D: MSE with P-256 public key<br/>and optional ML-KEM key
-    D-->>H: P-256 public key<br/>and optional ML-KEM ciphertext
-    Note over H,D: Derive the channel key with HKDF
-    H->>D: BACKUP_EXPORT<br/>PIN/UV auth when FIDO PIN is set
-    opt Device PIN only
-        U->>D: Enter PIN on the display
-    end
-    U->>D: Approve seed export
-    D-->>H: Seed encrypted with ChaCha20-Poly1305
-    Note over H: Host decrypts the seed
-    H-->>U: BIP-39 words or SLIP-39 shares
-    H->>D: BACKUP_FINALIZE<br/>Apply configured PIN policy
-    U->>D: Approve closing the export window
-    D-->>H: Export window closed
-```
+![The host and key establish a channel. After approval, the host receives the seed. A separate approval closes the export window.](images/seed-export.svg)
 
 ## Zeroization <span id="TM-ZEROIZATION"></span>
 
@@ -702,5 +683,5 @@ See [PIV enrollment](guides/piv.md#attestation).
 ## Reporting <span id="TM-REPORTING"></span>
 
 RS-Key is an experimental hobby project. Report security issues privately
-to the maintainer using the [security policy](https://github.com/TheMaxMur/RS-Key/blob/main/SECURITY.md).
+to the maintainer using the [security policy](https://github.com/RS-Key/RS-Key/blob/main/SECURITY.md).
 Keep the details out of public issues.
