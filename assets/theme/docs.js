@@ -10,6 +10,11 @@
   const desktop = matchMedia('(min-width: 960px)')
   const jump = document.querySelector('.jump')
 
+  // Markdown uses the same warning marker in paragraphs, headings and table cells.
+  for (const element of document.querySelectorAll('main blockquote, main td')) {
+    if (element.textContent.trimStart().startsWith('⚠')) element.classList.add('warning')
+  }
+
   function reflectTheme() {
     appearance.setAttribute('aria-pressed', root.classList.contains('ayu'))
   }

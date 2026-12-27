@@ -15,6 +15,7 @@
   --blue: #0079fa;
   --action: #0069e5;
   --active: #eaf3ff;
+  --shadow: #15293820;
   --wire: #497cb6;
   --guide: #a2b5cc;
   --outline: #87b4ec;
@@ -45,6 +46,7 @@
   --blue: #8db9dc;
   --action: var(--blue);
   --active: #253441;
+  --shadow: #0006;
   --wire: #80abc9;
   --guide: #61717d;
   --outline: #507799;
@@ -115,7 +117,7 @@ kbd, #mdbook-searchbar-outer button {
 .wordmark:hover { color: var(--ink) }
 .menu-title { color: var(--text); font-size: 18px; letter-spacing: -.03em }
 .menu-title::before { content: "/"; margin-right: 14px; color: var(--edge); font-size: 21px; font-weight: 400 }
-.brand .rsk-version { margin: 0 }
+.brand .rsk-version { position: relative; margin: 0 }
 .brand .rsk-version select {
   min-height: 32px;
   border-color: var(--line);
@@ -123,8 +125,73 @@ kbd, #mdbook-searchbar-outer button {
   opacity: 1;
   background: var(--paper);
   font: 13px/1.5 var(--mono);
-  padding: 4px 6px;
-  border-radius: 6px;
+  appearance: none;
+  padding: 4px 32px 4px 10px;
+  border-radius: 8px;
+}
+.brand .rsk-version select:hover { border-color: var(--edge) }
+.brand .rsk-version::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: 50%;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-70%) rotate(45deg);
+}
+.brand .rsk-version:has(:open)::after { transform: translateY(-30%) rotate(225deg) }
+.brand .rsk-version select:open { border-color: var(--action) }
+
+/* Keep the system menu where the browser cannot style the picker. */
+@supports (appearance: base-select) {
+  .brand .rsk-version select, .brand .rsk-version select::picker(select) { appearance: base-select }
+  .brand .rsk-version select::picker-icon, .brand .rsk-version select option::checkmark { display: none }
+  .brand .rsk-version select::picker(select) {
+    box-sizing: border-box;
+    min-width: max(148px, anchor-size(width));
+    max-height: min(45dvh, 300px);
+    margin-block: 6px;
+    padding: 5px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    color: var(--ink);
+    background: var(--control);
+    box-shadow: 0 8px 26px var(--shadow);
+    overscroll-behavior: contain;
+  }
+  .brand .rsk-version select option {
+    position: relative;
+    min-height: 36px;
+    padding: 8px 36px 8px 10px;
+    border-radius: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .brand .rsk-version select option:hover, .brand .rsk-version select option:focus { background: var(--hover) }
+  .brand .rsk-version select option:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
+  .brand .rsk-version select option:checked {
+    color: var(--action);
+    background: var(--active);
+    font-weight: 550;
+  }
+  .brand .rsk-version select option:checked::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 7px);
+    right: 15px;
+    width: 5px;
+    height: 10px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  @media (pointer: coarse) {
+    .brand .rsk-version select option { min-height: 44px }
+  }
 }
 #mdbook-search-toggle {
   gap: 10px;
@@ -321,6 +388,11 @@ blockquote::before {
   border-radius: 50%;
 }
 blockquote p + p { margin-top: 12px }
+:root.light :is(blockquote, td).warning { color: var(--ink); background: #fff7dd }
+:root.light blockquote.warning { border-left-color: #946000; padding-left: 16px }
+:root.light blockquote.warning::before { content: none }
+:root.light blockquote.warning > :first-child { margin-top: 0 }
+:root.light blockquote.warning > h3 { color: #946000 }
 details { border-block: 1px solid var(--line); padding: 14px 0 }
 summary { color: var(--ink); cursor: pointer; font-weight: 560 }
 summary::marker { color: var(--action) }
@@ -565,7 +637,8 @@ html:has(.diagram-view[open]) { overflow: hidden }
   .overview nav { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line) }
   .overview nav a { justify-content: start; gap: 14px; height: 37px; padding-left: 10px }
   .overview nav a::after { content: "→"; color: var(--action); margin-left: auto; padding-right: 10px }
-  .brand .rsk-version select { font-size: 12px; padding: 3px 2px }
+  .brand .rsk-version select { font-size: 12px; padding: 3px 24px 3px 7px }
+  .brand .rsk-version::after { right: 9px }
 }
 @media (max-width: 420px) {
   .utilities .github { display: none }

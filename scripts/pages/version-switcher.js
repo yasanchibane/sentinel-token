@@ -86,6 +86,10 @@
       if (v === cur) o.selected = true;
       sel.appendChild(o);
     });
+    // mdBook's document shortcuts otherwise intercept Escape on focused options.
+    sel.addEventListener("keydown", function (event) {
+      event.stopPropagation();
+    });
     sel.addEventListener("change", function () {
       location.href = sel.value;
     });
