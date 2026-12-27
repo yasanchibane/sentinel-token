@@ -85,6 +85,11 @@ def notes(version):
     return match[1].strip() + "\n"
 
 
+def check_sbom_paths(document):
+    if "file:///" in document:
+        raise ValueError("firmware SBOM contains an absolute file URI")
+
+
 def record(folder, version, revision):
     """Keep the producing job's inventory separate from final release evidence."""
     allowed = expected(version)
@@ -103,7 +108,12 @@ def record(folder, version, revision):
             if any(row["name"] == "rs-key:revision" for row in props):
                 raise ValueError("duplicate revision in input SBOM")
             props.append({"name": "rs-key:revision", "value": revision})
-            path.write_text(json.dumps(bom, sort_keys=True) + "\n", encoding="utf-8")
+            # Cargo uses the same path ID in bom-ref, ref and dependsOn.
+            # Replace only the checkout prefix and keep every graph edge.
+            document = json.dumps(bom, sort_keys=True).replace(
+                f'"path+{ROOT.as_uri()}/', '"workspace:')
+            check_sbom_paths(document)
+            path.write_text(document + "\n", encoding="utf-8")
         hashes[path.name] = digest(path)
     if not hashes:
         raise ValueError("empty build")
@@ -142,6 +152,7 @@ def inputs(files, version, revision):
         raise ValueError("full source commit required")
     for suffix, name in (("", "firmware"), ("-nonsecure", "firmware-ns")):
         bom = json.loads(files[f"rs-key-v{version}-sbom{suffix}.cdx.json"].read_bytes())
+        check_sbom_paths(json.dumps(bom))
         component = bom.get("metadata", {}).get("component", {})
         commits = [p["value"] for p in component.get("properties", []) if p["name"] == "rs-key:revision"]
         if bom.get("bomFormat") != "CycloneDX" or component.get("name") != name or commits != [revision]:

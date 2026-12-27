@@ -43,10 +43,13 @@ def test_missing_chapter_fails_before_mdbook_can_create_it(manual, tmp_path):
     missing.write_text("# CLI")
     screenshot = app / "docs/images/emulator/board.webp"
     screenshot.write_bytes(b"board")
+    screenshot.chmod(0o444)
     staged = tmp_path / "complete"
     manual.assemble(firmware, app, staged)
     assert (staged / "SUMMARY.md").read_text() == "- [CLI](emulator/cli.md)\n"
     assert (staged / "emulator/cli.md").read_text() == "# CLI"
     assert (staged / "images/emulator/board.webp").read_bytes() == b"board"
+    (staged / "images/emulator/board.webp").write_bytes(b"rendered")
+    assert screenshot.read_bytes() == b"board"
     assert summary.read_text() == entry
     assert not (firmware / "docs/emulator").exists()

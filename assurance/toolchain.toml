@@ -189,6 +189,10 @@ input = "rsk-tui"
 reason = "The dashboard runs on the host. Its Rust dependencies are built separately and never linked into the firmware or proof harnesses."
 
 [[not_tcb]]
+input = "rsk-emu"
+reason = "The host emulator consumes firmware sources and test images. Its code does not build the release firmware or run a proof. Emulator fidelity is tracked separately in the platform assumptions."
+
+[[not_tcb]]
 input = "python-rs-key-sdk"
 reason = "The Python client drives a running emulator in integration tests. No firmware or proof build consumes the client or its wheel."
 

@@ -456,7 +456,7 @@ def crates_with_proofs(root):
     """(harnesses per crate, covers per crate, orphans, uncountable lines).
 
     The whole tree is walked, not `crates/*/src`: the root `cargo kani` reaches only
-    workspace members, so a harness under `fuzz/`, `tools/*` (detached workspaces) or
+    workspace members, so a harness under `fuzz/` (a detached workspace) or
     `firmware/` (thumbv8m-only) is run by nothing and no `-p` can fix it. Scanning
     just the places a proof is *supposed* to live is how the blind spot gets rebuilt.
     """

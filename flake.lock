@@ -102,6 +102,7 @@
         "nixpkgs-sdl2": "nixpkgs-sdl2",
         "python-rs-key-sdk": "python-rs-key-sdk",
         "rsk-cli": "rsk-cli",
+        "rsk-emu": "rsk-emu",
         "rsk-tui": "rsk-tui",
         "typescript-rs-key-sdk": "typescript-rs-key-sdk"
       }
@@ -126,6 +127,22 @@
       "original": {
         "owner": "RS-Key",
         "repo": "rsk-cli",
+        "type": "github"
+      }
+    },
+    "rsk-emu": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798389461,
+        "narHash": "sha256-8qerppmT7R+xXWbaK6nU3mIlE4/tjd4dXu9YgBC03ag=",
+        "owner": "RS-Key",
+        "repo": "rsk-emu",
+        "rev": "599aff309d33614710e349e54d2b0bdfee17aa1a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RS-Key",
+        "repo": "rsk-emu",
         "type": "github"
       }
     },

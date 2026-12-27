@@ -31,6 +31,48 @@ def artifacts(tmp_path):
     return root
 
 
+def test_workspace_identifiers_are_portable_before_hashing(tmp_path):
+    path = tmp_path / f"rs-key-v{VERSION}-sbom.cdx.json"
+    project = f"path+{release.ROOT.as_uri()}/firmware#0.1.0"
+    local = f"path+{release.ROOT.as_uri()}/crates/rsk-usb#0.1.0"
+    remote = "registry+https://example.org/index#lib@1.2.3"
+    path.write_text(json.dumps({
+        "metadata": {"component": {"name": "firmware", "bom-ref": project}},
+        "components": [{"bom-ref": local}, {"bom-ref": remote}],
+        "dependencies": [{"ref": project, "dependsOn": [local, remote]}],
+    }))
+    release.record(tmp_path, VERSION, REVISION)
+    bom = json.loads(path.read_bytes())
+    assert release.ROOT.as_uri() not in path.read_text()
+    assert bom["dependencies"] == [{
+        "ref": bom["metadata"]["component"]["bom-ref"],
+        "dependsOn": [bom["components"][0]["bom-ref"], remote],
+    }]
+    assert bom["components"][0]["bom-ref"] == "workspace:crates/rsk-usb#0.1.0"
+    assert json.loads((tmp_path / release.RECORD).read_bytes())["sha256"][path.name] == release.digest(path)
+
+
+def test_an_external_file_reference_cannot_enter_the_release(artifacts, tmp_path):
+    sbom = next(artifacts.glob("*.cdx.json"))
+    bom = json.loads(sbom.read_bytes())
+    bom["components"] = [{"bom-ref": "path+" + tmp_path.as_uri() + "/external#0.1.0"}]
+    sbom.write_text(json.dumps(bom))
+    record = artifacts / release.RECORD
+    data = json.loads(record.read_bytes())
+    data["sha256"][sbom.name] = release.digest(sbom)
+    record.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="absolute file URI"):
+        release.assemble([artifacts], tmp_path / "dist", VERSION, REVISION)
+    assert not (tmp_path / "dist").exists()
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    del bom["metadata"]["component"]["properties"]
+    (raw / sbom.name).write_text(json.dumps(bom))
+    with pytest.raises(ValueError, match="absolute file URI"):
+        release.record(raw, VERSION, REVISION)
+    assert not (raw / release.RECORD).exists()
+
+
 def test_assembly_never_publishes_or_overwrites(artifacts, tmp_path):
     out = tmp_path / "dist"
     release.assemble([artifacts], out, VERSION, REVISION)

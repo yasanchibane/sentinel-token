@@ -12,6 +12,7 @@
   rskPython,
   rskBin,
   rskTui,
+  rsk-emu,
   rsk-cli,
   rsk-tui,
   python-rs-key-sdk,
@@ -112,6 +113,8 @@ rec {
     buildInputs = [ sdl2 ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.pcsclite;
 
     # Run the client test suites from the same revisions as the installed commands.
+    RSK_EMU_PIN = rsk-emu.outPath;
+    RSK_EMU_REVISION = rsk-emu.rev or "local";
     RSK_CLI_SOURCE = rsk-cli.outPath;
     RSK_TUI_SOURCE = rsk-tui.outPath;
     RSK_PYTHON_SDK_SOURCE = python-rs-key-sdk.outPath;

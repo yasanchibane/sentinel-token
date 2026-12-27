@@ -45,6 +45,7 @@ Root inputs of `flake.lock` deliberately outside this TCB:
 - `nixpkgs-sdl2` — SDL2 alone, for the rsk-emu raw --display window (flake.nix:9-15). Nothing from this pin enters a firmware build, a Kani run or a TLC run; it exists because unstable's sdl2-compat emits SDL3 window events the Rust crate aborts on.
 - `python-rs-key-sdk` — The Python client drives a running emulator in integration tests. No firmware or proof build consumes the client or its wheel.
 - `rsk-cli` — Host commands and device-test imports. The flash app uses rsk to request a reboot after signing. The CLI does not build the image or run a proof.
+- `rsk-emu` — The host emulator consumes firmware sources and test images. Its code does not build the release firmware or run a proof. Emulator fidelity is tracked separately in the platform assumptions.
 - `rsk-tui` — The dashboard runs on the host. Its Rust dependencies are built separately and never linked into the firmware or proof harnesses.
 - `typescript-rs-key-sdk` — The Node client connects to the emulator after it is built. Its JavaScript, declarations and npm dependencies do not enter a firmware image or proof.
 
@@ -376,7 +377,7 @@ The files that decide what a release is. A digest here covers the parts the tabl
 | `.github/workflows/release.yml` | `7e6b55fc483e5c4b15ad1a28bcfadb217b844267f2b6084c202deb34a31801ca` |
 | `.github/workflows/release-build.yml` | `37eed9c66b4d010f887e732b5422a1332ecbaf9d23072c29a8800accdb19180b` |
 | `.github/workflows/release-packages.yml` | `e00a2012dbc454a97b8c0a6326220c7726d2ae218777ddc96262993ac763234a` |
-| `scripts/release.py` | `f6bf48c3ce5309314732dcc7143ea51d88409753a99f36fa9b8c7c0ebab8a20e` |
+| `scripts/release.py` | `8322122f73bc4c41b85673d61141b39b87150ec2eb951d4def7b040fa264753a` |
 | `nix/firmware.nix` | `5a01748dd388a9f2b7aaab20da75adf22776d42dafb399765c48356fe1b4e070` |
 | `scripts/build.sh` | `1886f1d7db3123518eb5e46a6336e29c93b54ac599e8863f0d9e68b2db926a64` |
 | `scripts/build/host.rs` | `00ef70eb51b2a46f915cb2b611ec0b62227fcd96febe10ca2ec78392dc8d8d17` |

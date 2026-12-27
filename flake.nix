@@ -18,6 +18,10 @@
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    rsk-emu = {
+      url = "github:RS-Key/rsk-emu";
+      flake = false;
+    };
     rsk-cli = {
       url = "github:RS-Key/rsk-cli";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -53,6 +57,7 @@
       nixpkgs-sdl2,
       flake-utils,
       fenix,
+      rsk-emu,
       rsk-cli,
       rsk-tui,
       python-rs-key-sdk,
@@ -90,6 +95,17 @@
           rskTui = rsk-tui.packages.${system}.rsk-tui;
         };
         firmware = import ./nix/firmware.nix { inherit pkgs target toolchain; };
+        emulatorTools = import ./nix/emulator.nix {
+          inherit
+            pkgs
+            nixpkgs
+            toolchain
+            firmware
+            ;
+          emulatorSource = rsk-emu;
+          revision = self.rev or null;
+          ccidOverlay = self.overlays.ccid-rs-key;
+        };
         apps' = import ./nix/apps.nix {
           inherit pkgs;
           inherit (hostTools) rskBin rskTui;
@@ -101,6 +117,7 @@
           firmware.packages
           // apps'.packages
           // {
+            rsk-emu = emulatorTools.emulator;
             inherit (rsk-cli.packages.${system}) rsk-python;
             inherit (python-rs-key-sdk.packages.${system}) rs-key-sdk;
             inherit (typescript-rs-key-sdk.packages.${system}) typescript-rs-key-sdk;
@@ -118,13 +135,17 @@
               inherit (hostTools) rskPython;
               smoke = true;
             };
+            rs-key-tests-vm = emulatorTools.resources;
             usbip-vm = import ./nix/usbip-vm.nix {
               inherit nixpkgs system sdl2;
               inherit (hostTools) rskPython;
               ccidOverlay = self.overlays.ccid-rs-key;
             };
           };
-        lib = firmware.lib;
+        lib = firmware.lib // {
+          emulatorBuild = emulatorTools.build;
+          emulatorSource = emulatorTools.source;
+        };
         apps = apps'.apps;
 
         devShells = import ./nix/devshells.nix (
@@ -135,6 +156,7 @@
               target
               toolchain
               fuzzToolchain
+              rsk-emu
               rsk-cli
               rsk-tui
               python-rs-key-sdk

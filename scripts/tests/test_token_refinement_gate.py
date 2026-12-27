@@ -564,18 +564,20 @@ def test_an_array_literal_does_not_hide_the_permission_hand_off_either(tree: Tre
     assert contains(findings, "outcome: unowned concrete site crates/rsk-fido/src/state.rs::stray")
 
 
-def test_the_emulator_is_inside_the_import_scoped_sweep(tree: Tree):
-    """`tools/` is walked on purpose. `tools/emu` holds a live `FidoState` and IS
-    the phase-4 recording apparatus, so a token write there is the one nobody
-    would ever see — and leaving a directory out in silence is exactly what let
-    `crates/rsk-device` hide for as long as it did."""
+def test_the_emulator_is_inside_the_import_scoped_sweep(tree: Tree, monkeypatch):
+    """The recorder can write token state outside the firmware workspace."""
+    app = tree.root / "recorder"
+    monkeypatch.setenv("RSK_EMU_SOURCE", str(app))
     tree.write(
-        "tools/emu/src/device.rs",
+        "recorder/src/device.rs",
         "use rsk_fido::consts::EF_PIN;\n\nfn stray() { let _ = fs.delete(EF_PIN); }\n",
     )
-    assert only(
-        tree.findings(), "foreign: unowned concrete site tools/emu/src/device.rs::stray"
-    )
+    assert only(tree.findings(), "foreign: unowned concrete site rsk-emu/src/device.rs::stray")
+
+
+def test_a_missing_recorder_cannot_pass_the_sweep(tree: Tree, monkeypatch):
+    monkeypatch.setenv("RSK_EMU_SOURCE", str(tree.root / "missing"))
+    assert only(tree.findings(), "foreign: missing emulator source rsk-emu/src/device.rs")
 
 
 def test_the_volatile_floor_this_file_ships_is_above_nothing_at_all(tree: Tree):

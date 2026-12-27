@@ -11,8 +11,9 @@ them the way `assurance/reports/testing-evidence.md` quotes the number.
 
 The scope is deliberate. A `(file, line)` coordinate counts once and is covered
 when ANY target's `DA:` record counts it above zero. Only sources under the
-repository's `crates/`, `firmware/`, `third_party/` and `tools/` trees are in
-scope. Excluded: the fuzz harnesses under `fuzz/`, dependency checkouts
+repository's `crates/`, `firmware/` and `third_party/` trees are in scope.
+Older LCOV files can also include `tools/`. Excluded: the fuzz harnesses under
+`fuzz/`, dependency checkouts
 (`.cargo/registry`, `.cargo/git`) and the rustc/library/rustlib sources — the
 same omissions `fuzz-coverage.sh`'s `-ignore-filename-regex` makes, plus the
 repository-root restriction that also drops a git dependency's checkout.

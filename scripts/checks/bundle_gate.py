@@ -108,8 +108,8 @@ FORMAL = pathlib.Path("formal")
 #: Where a script that RAN something lives. Beside [`FORMAL`] because it is the
 #: same shape of claim — the DIRECTORY carries it. A `KAT/differential` row's
 #: `.py` half is the script that drove published vectors at a device or the
-#: emulator, and `tests/` is where this tree keeps exactly those; `scripts/` is
-#: gates and `tools/` holds the emulator. Both used to pass for a KAT runner.
+#: emulator. Only `tests/` contains those runners. Gate scripts and the
+#: emulator itself used to pass for a KAT runner.
 RUNNERS = pathlib.Path("tests")
 
 # A method's bound names vary with the experiment, hence the prefix below.

@@ -244,7 +244,7 @@ in `rsk-emu`. The book uses the version in `flake.lock`. To preview
 local changes, run `RSK_EMU_SOURCE=../rsk-emu ./scripts/docs.sh serve`.
 For links between projects, use `https://docs.rskey.dev/` URLs ending
 in `.html`. The build resolves them within the selected book version.
-Restart the preview after changing the navigation or adding a file.
+Restart the preview after changing the navigation, images or file list.
 
 Keep the README short — it's the entry point; put detail in `docs/` and link to
 it. The site deploys on push to `main` via `.github/workflows/pages.yml`.

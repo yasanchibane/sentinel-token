@@ -201,13 +201,21 @@ def test_the_compile_only_list_still_has_the_subcommands_in_it():
     """Each compile-only subcommand has a refusal case in this suite."""
     assert set(matrix_gate.COMPILE_ONLY) == {"build", "check", "clippy", "doc"}
     rows = matrix_gate.check_sh_rows(ROOT)
-    subcommands = [
-        found.group(1)
-        for _features, _env, command in rows.values()
+    subcommands = {
+        label: found.group(1)
+        for label, (_features, _env, command) in rows.items()
         if (found := matrix_gate.CARGO_SUB.search(command))
-    ]
-    assert subcommands.count("check") == 1, subcommands.count("check")
-    assert subcommands.count("doc") == 8, subcommands.count("doc")
+    }
+    assert {row for row, cmd in subcommands.items() if cmd == "check"} == {"firmware integration"}
+    assert {row for row, cmd in subcommands.items() if cmd == "doc"} == {
+        "rustdoc (host)",
+        "rustdoc (host all-feat)",
+        "rustdoc (host private)",
+        "rustdoc (embedded)",
+        "rustdoc (firmware all-feat)",
+        "rustdoc (tui)",
+        "rustdoc (fuzz)",
+    }
 
 
 def test_emulator_wrapper_compiles_outside_the_firmware_workspace():

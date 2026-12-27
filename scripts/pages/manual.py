@@ -20,16 +20,27 @@ def local_links(text, chapter):
 
 
 def assemble(root, emulator, dest):
+    dest.mkdir(parents=True, exist_ok=True)
     for source, folder in (
         (root / "docs", dest),
         (emulator / "docs/emulator", dest / "emulator"),
         (emulator / "docs/images/emulator", dest / "images/emulator"),
     ):
-        # Live symlinks let mdbook serve watch edits in both checkouts.
-        shutil.copytree(source, folder, copy_function=os.symlink, dirs_exist_ok=folder == dest)
+        if not source.is_dir():
+            raise SystemExit(f"missing manual directory: {source}")
+        for path in source.rglob("*"):
+            if not path.is_file() or path == root / "docs/SUMMARY.md":
+                continue
+            target = folder / path.relative_to(source)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            # Preview edits live. Copy assets without Nix's read-only modes
+            # because the site embeds fonts into the rendered SVGs.
+            if path.suffix == ".md":
+                target.symlink_to(path)
+            else:
+                shutil.copyfile(path, target)
     summary = dest / "SUMMARY.md"
-    content = local_links(summary.read_text(), summary.name)
-    summary.unlink()
+    content = local_links((root / "docs/SUMMARY.md").read_text(), summary.name)
     summary.write_text(content)
     for link in re.findall(r"\]\((emulator/[^)]+\.md)\)", content):
         if not (dest / link).is_file():

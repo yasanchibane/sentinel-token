@@ -55,6 +55,7 @@ import tomllib
 from pathlib import Path
 
 import bcd_gate
+import emu_source
 import matrix_gate
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -928,6 +929,15 @@ def guard_sites(root: Path, guards: list[str], kind: str | None) -> set[tuple[st
     return found
 
 
+def rust_sources(base: Path):
+    """Include new local files and the Nix input, which has no Git metadata."""
+    for directory, folders, files in base.walk():
+        folders[:] = sorted(f for f in folders if f not in {".git", "target"})
+        for name in sorted(files):
+            if name.endswith(".rs"):
+                yield directory / name
+
+
 def foreign_writers(root: Path, writers: set[str], keys: set[str]) -> list[str]:
     """Token-record writes outside the SCANNED units, which the axes assume away.
 
@@ -947,16 +957,14 @@ def foreign_writers(root: Path, writers: set[str], keys: set[str]) -> list[str]:
     # reaches the same record, and a glob import names neither.
     imports = re.compile(r"rsk_fido::consts\b")
     findings = []
-    # `tools/` is in the bases, and that is a DECISION rather than a default: the
-    # emulator holds a live `FidoState` and is the phase-4 recording apparatus —
-    # every trace-linked claim in the programme rests on it — so a token write in
-    # there is exactly the write nobody would see. It matched 0 files' writes when
-    # it was added; leaving it out silently is what let `rsk-device` hide.
-    # `rsk-mgmt`/`rsk-oath`/`rsk-openpgp` are reached by the same walk and match
-    # nothing, because the scope is the IMPORT and they do not take it.
-    for base in (root / "crates", root / "firmware", root / "tools"):
-        for path in sorted(base.rglob("*.rs")):
-            rel = path.relative_to(root)
+    # The external recorder holds live FIDO state. Missing sources must
+    # fail the gate even when all remaining firmware units are clean.
+    app = emu_source.checkout(root)
+    if not (app / "src/device.rs").is_file():
+        findings.append("foreign: missing emulator source rsk-emu/src/device.rs")
+    for base in (root / "crates", root / "firmware", app):
+        for path in rust_sources(base):
+            rel = (Path("rsk-emu") / path.relative_to(app) if base == app else path.relative_to(root))
             if any(rel.is_relative_to(unit) for unit, _ in UNITS) or path.name.endswith(
                 ("_tests.rs", "_kani.rs")
             ):
