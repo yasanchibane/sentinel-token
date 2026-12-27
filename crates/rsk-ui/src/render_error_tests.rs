@@ -117,6 +117,8 @@ fn home_and_settings_updates_propagate_every_panel_error() {
     for page in [
         SettingsPage::Root,
         SettingsPage::Display,
+        SettingsPage::Themes(0),
+        SettingsPage::Themes(1),
         SettingsPage::Security,
         SettingsPage::DevicePin,
         SettingsPage::Brightness,

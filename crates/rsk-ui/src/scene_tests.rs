@@ -1117,6 +1117,8 @@ fn census_full_frames(label: crate::Label) {
     for page in [
         SettingsPage::Root,
         SettingsPage::Display,
+        SettingsPage::Themes(0),
+        SettingsPage::Themes(1),
         SettingsPage::Brightness,
         SettingsPage::Timeout,
         SettingsPage::Sleep,

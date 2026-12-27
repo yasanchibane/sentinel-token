@@ -225,11 +225,13 @@ to import the identity into GnuPG. Private keys stay on the device.
 
 ### Display
 
-Open **Settings → Display** to set brightness, sleep time, touch timeout
-and theme. Tap **Theme** to preview the next palette. After **Dark** and
-**Light** come **Mocha**, **Nord**, **Gruvbox**, **Tokyo Night**,
-**Rose Pine**, **Solarized** and **Tomorrow**. A fresh key starts in
-**Dark**. Go back to save your choice before unplugging the key.
+Open **Settings → Display → Theme** to choose a palette. **RS-Key Dark**
+and **RS-Key Light** come first. A fresh key uses **RS-Key Dark**.
+The dots beside each name show its colors. Use the arrows below the list
+to browse without changing the display.
+
+Tap a row to apply the theme. A checkmark moves to your selection.
+The key saves it automatically and opens the same page next time.
 
 <p class="panels">
   <picture>
@@ -239,6 +241,10 @@ and theme. Tap **Theme** to preview the next palette. After **Dark** and
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/display-theme.png">
     <img src="../images/light/display-theme.png" width="240" height="320" loading="lazy" alt="Display settings show brightness, sleep, touch timeout and theme.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-theme-picker.png">
+    <img src="../images/light/display-theme-picker.png" width="240" height="320" loading="lazy" alt="The first page of themes shows five color samples and a checkmark beside the current theme.">
   </picture>
 </p>
 
@@ -261,8 +267,8 @@ rsk theme show
 
 Enter the FIDO PIN in the terminal if prompted. Enter the device PIN on
 the screen if set, then confirm **Save custom theme?** on the key.
-The CLI checks the stored colors against the file. Reconnect and tap
-**Settings → Display → Theme** until **Custom** appears after **Tomorrow**.
+The CLI checks the stored colors against the file. Reconnect the key,
+open **Settings → Display → Theme** and tap **Custom** on the second page.
 If **Custom** was already active, the new colors appear at the next boot.
 The built-in palettes remain available.
 

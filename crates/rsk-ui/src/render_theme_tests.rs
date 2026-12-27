@@ -22,41 +22,40 @@ fn splash_edges_blend_into_the_panel_outside_and_the_logo_inside() {
 }
 
 #[test]
-fn display_theme_badge_centers_the_active_icon_and_label_in_its_row() {
-    let row = settings_row_rect(crate::DISPLAY_ROWS - 1);
-    let right = row.x + row.w - 6;
-    let cy = row.y + row.h / 2;
-    for (palette, icon, name) in [
-        (Theme::Dark, Glyph::Moon, "Dark"),
-        (Theme::Light, Glyph::Sun, "Light"),
-    ] {
-        palette.with(|| {
-            let mut panel = Rec::new();
-            render(&mut panel, &Screen::Settings(view(SettingsPage::Display))).unwrap();
-            assert!(!panel.oob);
-            let mut expected = Rec::new();
-            expected.clear(palette.color(theme::TINT_BLUE)).unwrap();
-            glyph::draw(
-                &mut expected,
-                icon,
-                Point::new(right - 59, cy - 7),
-                14,
-                theme::ACCENT,
-                theme::TINT_BLUE,
-            )
-            .unwrap();
-            font::centered(
-                &mut expected,
-                name,
-                EgPoint::new(i32::from(right - 25), i32::from(cy)),
-                Role::Body,
-                theme::ACCENT_TEXT,
-                theme::TINT_BLUE,
-            )
-            .unwrap();
-            for y in cy - 8..cy + 8 {
-                for x in right - 60..right - 5 {
-                    assert_eq!(panel.at(x, y), expected.at(x, y), "{name} at {x},{y}");
+fn theme_picker_marks_only_the_selected_row_and_keeps_swatches_in_their_own_colors() {
+    assert_eq!(Theme::on_page(0).next(), Some(Theme::Dark));
+    assert_eq!(Theme::on_page(0).nth(1), Some(Theme::Light));
+    assert_eq!(Theme::Dark.label(), "RS-Key Dark");
+    assert_eq!(Theme::Light.label(), "RS-Key Light");
+    for active in [Theme::Dark, Theme::Light, Theme::TokyoNight] {
+        active.with(|| {
+            for page in [0, 1] {
+                let mut panel = Rec::new();
+                render(
+                    &mut panel,
+                    &Screen::Settings(view(SettingsPage::Themes(page))),
+                )
+                .unwrap();
+                assert!(!panel.oob);
+                for (i, choice) in Theme::on_page(page).enumerate() {
+                    let r = crate::row_rect(PK_LIST_TOP, i as u16);
+                    let check = Rect::new(r.x + 8, r.y + 9, 16, 16);
+                    assert_eq!(
+                        has_color(&panel, check, active.color(theme::ACCENT)),
+                        active == choice
+                    );
+                    let y = r.y + r.h / 2;
+                    let x = r.x + r.w - 69;
+                    assert_eq!(panel.at(x, y), choice.color(theme::BG));
+                    assert_eq!(panel.at(x + 34, y), choice.color(theme::ACCENT));
+                    // A second opaque square behind the fill leaks into these corners.
+                    for cx in [x, x + 17, x + 34, x + 51] {
+                        for px in [cx - 6, cx + 5] {
+                            for py in [y - 6, y + 5] {
+                                assert_eq!(panel.at(px, py), active.color(theme::ROW_BG));
+                            }
+                        }
+                    }
                 }
             }
         });

@@ -1673,6 +1673,8 @@ fn every_settings_page_fits_and_draws() {
     for page in [
         SettingsPage::Root,
         SettingsPage::Display,
+        SettingsPage::Themes(0),
+        SettingsPage::Themes(1),
         SettingsPage::Brightness,
         SettingsPage::Timeout,
         SettingsPage::Sleep,

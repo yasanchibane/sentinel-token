@@ -6,6 +6,7 @@
 use super::gates::PinScope;
 use super::status::{adjust_sleep, adjust_timeout};
 use super::*;
+use rsk_ui::theme::Theme;
 
 /// Local brightness, sleep, theme and PIN preferences, loaded at boot.
 /// The host cannot address this record. Touch timeout lives separately
@@ -50,7 +51,7 @@ fn adjust_exit(p: rsk_ui::Point) -> Nav {
     }
 }
 
-fn settings_display(p: rsk_ui::Point, dirty: &mut bool) -> Nav {
+fn settings_display(p: rsk_ui::Point) -> Nav {
     if rsk_ui::hit_title_back(p) {
         return Nav::Goto(SettingsPage::Root);
     }
@@ -58,14 +59,34 @@ fn settings_display(p: rsk_ui::Point, dirty: &mut bool) -> Nav {
         Some(DisplayEntry::Brightness) => Nav::Goto(SettingsPage::Brightness),
         Some(DisplayEntry::Sleep) => Nav::Goto(SettingsPage::Sleep),
         Some(DisplayEntry::Timeout) => Nav::Goto(SettingsPage::Timeout),
-        Some(DisplayEntry::Theme) => {
-            use rsk_ui::theme::Theme;
-            Theme::current().next_theme().apply();
-            *dirty = true;
-            Nav::Stay
-        }
+        Some(DisplayEntry::Theme) => Nav::Goto(SettingsPage::Themes(Theme::current().page())),
         None => Nav::Idle,
     }
+}
+
+fn settings_themes(p: rsk_ui::Point, page: u16, dirty: &mut bool) -> Nav {
+    if rsk_ui::hit_title_back(p) {
+        return Nav::Goto(SettingsPage::Display);
+    }
+    if let Some(key) = rsk_ui::hit_pager(p) {
+        let next = super::status::paged(page, Theme::choices().count() as u16, key);
+        return if next == page {
+            Nav::Idle
+        } else {
+            Nav::Goto(SettingsPage::Themes(next))
+        };
+    }
+    let Some(choice) = rsk_ui::hit_list(p, rsk_ui::PK_LIST_TOP, rsk_ui::PK_ROWS_MAX as u16)
+        .and_then(|row| Theme::on_page(page).nth(usize::from(row)))
+    else {
+        return Nav::Idle;
+    };
+    if choice == Theme::current() {
+        return Nav::Idle;
+    }
+    choice.apply();
+    *dirty = true;
+    Nav::Stay
 }
 
 /// Display sleep: the blanking deadline, a plain atomic — no `self` in reach of it.
@@ -155,7 +176,8 @@ where
                 last = Instant::now();
                 let repaint = match match page {
                     SettingsPage::Root => self.settings_root(p, &mut last),
-                    SettingsPage::Display => settings_display(p, &mut display_dirty),
+                    SettingsPage::Display => settings_display(p),
+                    SettingsPage::Themes(page) => settings_themes(p, page, &mut display_dirty),
                     SettingsPage::DevicePin => self.settings_device_pin(p, &mut last),
                     SettingsPage::Security => {
                         self.settings_security(p, &mut last, &mut display_dirty)

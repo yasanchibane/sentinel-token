@@ -129,8 +129,8 @@ impl Theme {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Dark => "Dark",
-            Self::Light => "Light",
+            Self::Dark => "RS-Key Dark",
+            Self::Light => "RS-Key Light",
             Self::Mocha => "Mocha",
             Self::Nord => "Nord",
             Self::Gruvbox => "Gruvbox",
@@ -142,22 +142,30 @@ impl Theme {
         }
     }
 
-    fn available(self) -> Self {
-        if self == Self::Custom && palettes::custom().is_none() {
-            Self::Dark
-        } else {
-            self
-        }
+    fn available(self) -> bool {
+        self != Self::Custom || palettes::custom().is_some()
     }
 
-    pub fn next_theme(self) -> Self {
-        Self::from_id(self as u8 + 1).available()
+    pub fn choices() -> impl Iterator<Item = Self> + Clone {
+        Self::ALL.into_iter().filter(|theme| theme.available())
+    }
+
+    /// Paint and touch dispatch must agree even when the custom slot is empty.
+    pub fn on_page(page: u16) -> impl Iterator<Item = Self> + Clone {
+        Self::choices()
+            .skip(usize::from(page) * crate::PK_ROWS_MAX)
+            .take(crate::PK_ROWS_MAX)
+    }
+
+    pub fn page(self) -> u16 {
+        let index = Self::choices().position(|t| t == self).unwrap_or_default();
+        (index / crate::PK_ROWS_MAX) as u16
     }
 
     /// Install only a validated slot. An absent or unreadable slot falls back to Dark.
     pub fn restore(self, colors: Option<[[u8; 3]; 5]>) {
         palettes::install(colors);
-        self.available().apply();
+        if self.available() { self } else { Self::Dark }.apply();
     }
 
     pub fn from_light(light: bool) -> Self {

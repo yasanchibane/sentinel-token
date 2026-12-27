@@ -61,7 +61,8 @@ the mdBook site.
 | `display-passkeys.png` | Trusted display — Passkeys (empty) | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-apps.png` | Trusted display — Apps browser | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-settings.png` | Trusted display — Settings menu | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
-| `display-theme.png` | Trusted display — Display settings and current theme | original — rendered by `rsk_ui::render` at 240×320 (`rsk-emu raw --screenshots`) |
+| `display-theme.png` | Trusted display — Display settings and current theme | original — display firmware running on Picoem at 240×320 |
+| `display-theme-picker.png` | Trusted display — Theme list with the selected palette checked | original — display firmware running on Picoem at 240×320 |
 | `display-locked.png` | Trusted display — Locked screen | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-approve.png` | Trusted display — Sign-in Approve / Deny prompt | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
 | `display-approve-lookalike.png` | Trusted display — Approve prompt, padded look-alike rpId clipped to its registrable domain | original — rendered by `rsk_ui::render` at the panel's 240×320 (`rsk-emu raw --screenshots`) |
@@ -77,7 +78,8 @@ the mdBook site.
 ## Display themes
 
 The display guide uses paired 240 × 320 PNGs. Keep the dark files here
-and the light files under `light/` with the same names. Both sets use
+and the light files under `light/` with the same names. Capture the Display
+and Theme pages with `panel-read` on Picoem. The other screens use
 [the emulator fixtures](https://github.com/RS-Key/rsk-emu/blob/main/src/shots.rs).
 Render `shoot` once under
 `Theme::Dark.with` and once under `Theme::Light.with`, using

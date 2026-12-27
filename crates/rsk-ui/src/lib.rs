@@ -594,10 +594,10 @@ pub enum SettingsPage {
     /// The top-level list: Display / Security / Firmware — three domains (the title-bar is
     /// gone here; the bottom nav, Settings active, is the way out).
     Root,
-    /// The Display sub-page: Brightness / Display sleep / Touch timeout. Reached from the
-    /// Root "Display" row; its back chevron returns to Root, and each row drills into an
-    /// adjust page that backs out to *this* page.
+    /// Brightness, display sleep, touch timeout and theme. Back returns to Root.
     Display,
+    /// Zero-based page of selectable palettes. Back returns to Display.
+    Themes(u16),
     /// Backlight-level adjust (−/+/Back).
     Brightness,
     /// Touch-timeout adjust (−/+/Back).
@@ -689,7 +689,7 @@ pub enum DisplayEntry {
     /// Touch / presence-confirm timeout — how long a touch request waits for a tap (and how
     /// long a revealed PIN stays lit).
     Timeout,
-    /// Switch the display between light and dark.
+    /// Open the theme picker.
     Theme,
 }
 

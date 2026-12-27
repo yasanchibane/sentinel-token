@@ -111,9 +111,8 @@ fn back_on_an_adjust_page_returns_to_the_display_list() {
 
 #[test]
 fn the_display_list_drills_into_each_knob() {
-    let mut dirty = false;
     assert!(matches!(
-        settings_display(center(rsk_ui::TITLE_BACK_RECT), &mut dirty),
+        settings_display(center(rsk_ui::TITLE_BACK_RECT)),
         Nav::Goto(SettingsPage::Root)
     ));
     for (i, want) in [
@@ -125,39 +124,79 @@ fn the_display_list_drills_into_each_knob() {
     .enumerate()
     {
         let row = center(rsk_ui::settings_row_rect(i as u16));
-        let got = settings_display(row, &mut dirty);
         assert!(
-            matches!(got, Nav::Goto(page) if page == want),
+            matches!(settings_display(row), Nav::Goto(page) if page == want),
             "display row {i} does not open {want:?}"
         );
     }
-    assert!(matches!(settings_display(nowhere(), &mut dirty), Nav::Idle));
-    assert!(!dirty);
+    assert!(matches!(settings_display(nowhere()), Nav::Idle));
+}
+
+fn theme_row(i: u16) -> rsk_ui::Point {
+    center(rsk_ui::row_rect(rsk_ui::PK_LIST_TOP, i))
 }
 
 #[test]
-fn theme_switches_in_place_and_survives_reboot() {
-    use rsk_ui::theme::Theme;
+fn opening_theme_does_not_change_the_active_palette() {
+    let env = Env::new();
+    let _ui = env.ui(Pad::idle());
+    let nav = settings_display(center(rsk_ui::settings_row_rect(3)));
+    assert_eq!(Theme::current(), Theme::Dark);
+    assert!(matches!(nav, Nav::Goto(SettingsPage::Themes(0))));
+    let mut dirty = false;
+    let mut tap = |page, point| settings_themes(point, page, &mut dirty);
+    let next = center(rsk_ui::PAGER_NEXT_RECT);
+    let prev = center(rsk_ui::PAGER_PREV_RECT);
+    assert!(matches!(tap(0, prev), Nav::Idle));
+    assert!(matches!(tap(0, theme_row(0)), Nav::Idle));
+    assert!(matches!(tap(0, next), Nav::Goto(SettingsPage::Themes(1))));
+    assert!(matches!(tap(1, next), Nav::Idle));
+    assert!(matches!(tap(1, theme_row(4)), Nav::Idle));
+    assert!(matches!(tap(1, prev), Nav::Goto(SettingsPage::Themes(0))));
+    assert!(matches!(tap(0, nowhere()), Nav::Idle));
+    assert!(matches!(
+        tap(0, center(rsk_ui::TITLE_BACK_RECT)),
+        Nav::Goto(SettingsPage::Display)
+    ));
+    assert!(!dirty);
+    assert_eq!(Theme::current(), Theme::Dark);
+}
 
+#[test]
+fn picking_a_theme_marks_only_changes_and_reopens_on_the_saved_page() {
     let env = Env::new();
     let mut ui = env.ui(Pad::idle());
-    assert_eq!(Theme::current(), Theme::Dark);
-    let tap = center(rsk_ui::settings_row_rect(3));
-    for wanted in Theme::ALL
-        .into_iter()
-        .skip(1)
-        .filter(|t| *t != Theme::Custom)
-        .chain([Theme::Dark])
-    {
+    for (page, row, wanted) in [
+        (0, 1, Theme::Light),
+        (0, 2, Theme::Mocha),
+        (0, 3, Theme::Nord),
+        (0, 4, Theme::Gruvbox),
+        (1, 0, Theme::TokyoNight),
+        (1, 1, Theme::RosePine),
+        (1, 2, Theme::Solarized),
+        (1, 3, Theme::Tomorrow),
+        (0, 0, Theme::Dark),
+    ] {
         let previous = Theme::current();
         let mut dirty = false;
-        assert!(matches!(settings_display(tap, &mut dirty), Nav::Stay));
+        assert!(matches!(
+            settings_themes(theme_row(row), page, &mut dirty),
+            Nav::Stay
+        ));
+        assert!(matches!(
+            settings_themes(theme_row(row), page, &mut dirty),
+            Nav::Idle
+        ));
         assert!(dirty);
         assert_eq!(Theme::current(), wanted);
         env.local(&mut ui).persist_settings(dirty, false);
         previous.apply();
         ui = env.ui(Pad::idle());
         assert_eq!(Theme::current(), wanted);
+        assert!(matches!(
+            settings_display(center(rsk_ui::settings_row_rect(3))),
+            Nav::Goto(SettingsPage::Themes(opened)) if opened == page
+        ));
     }
 }
 
@@ -791,11 +830,10 @@ fn custom_theme_is_opt_in_and_an_invalid_slot_cannot_blank_the_panel() {
     env.fs.borrow_mut().put(EF_THEME, &slot).unwrap();
     let mut ui = env.ui(Pad::idle());
     assert_eq!(Theme::current(), Theme::Dark);
-    assert_eq!(Theme::Tomorrow.next_theme(), Theme::Custom);
-    Theme::Tomorrow.apply();
+    assert_eq!(Theme::on_page(1).nth(4), Some(Theme::Custom));
     let mut dirty = false;
     assert!(matches!(
-        settings_display(center(rsk_ui::settings_row_rect(3)), &mut dirty),
+        settings_themes(theme_row(4), 1, &mut dirty),
         Nav::Stay
     ));
     assert_eq!(Theme::current(), Theme::Custom);
@@ -804,11 +842,11 @@ fn custom_theme_is_opt_in_and_an_invalid_slot_cannot_blank_the_panel() {
     assert_eq!(Theme::current(), Theme::Custom);
     assert_ne!(theme::color(theme::BG), theme::BG);
     assert_eq!(theme::color(theme::DANGER), theme::DANGER);
-    assert_eq!(Theme::Custom.next_theme(), Theme::Dark);
+    assert_eq!(Theme::current().page(), 1);
     for invalid in [&[0; 16][..], &[1; 15][..], &[1; 17][..]] {
         env.fs.borrow_mut().put(EF_THEME, invalid).unwrap();
         let _fallback = env.ui(Pad::idle());
         assert_eq!(Theme::current(), Theme::Dark);
-        assert_eq!(Theme::Tomorrow.next_theme(), Theme::Dark);
+        assert_eq!(Theme::on_page(1).nth(4), None);
     }
 }

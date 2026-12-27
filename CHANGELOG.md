@@ -46,10 +46,12 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ### Firmware
 
-- Choose from nine built-in palettes or upload a custom palette with
-  `rsk theme` in CLI 0.3.64. Confirm the upload on the key and reconnect
-  to make **Custom** available under **Settings → Display → Theme**.
+- Open **Settings → Display → Theme** to compare color samples and pick
+  a theme by name. **RS-Key Dark** and **RS-Key Light** come first,
+  followed by seven Base16 palettes. Upload a palette with `rsk theme`
+  in CLI 0.3.64, confirm on the key and reconnect to add **Custom**.
   Thanks to @cofob for the Base16 palettes (#182, bcdDevice 0x0C10).
+  **bcdDevice → 0x0C11**
 - Refresh the Home passkey count and device PIN status after a host
   command changes them. The card updates as soon as the key is idle
   (#186, bcdDevice 0x0C0F).

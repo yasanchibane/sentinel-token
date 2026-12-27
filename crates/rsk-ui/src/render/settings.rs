@@ -18,6 +18,7 @@ pub(super) fn settings<D: DrawTarget<Color = Rgb565>>(
     match v.page {
         SettingsPage::Root => settings_root(t, v.version),
         SettingsPage::Display => settings_display(t),
+        SettingsPage::Themes(page) => settings_themes(t, page),
         SettingsPage::DevicePin => {
             status_bar(t)?;
             title_bar(t, "Device PIN", theme::ACCENT, true)?;
@@ -88,7 +89,6 @@ pub(super) fn root_body<D: DrawTarget<Color = Rgb565>>(
     )
 }
 
-/// The first three rows open adjustments. Theme switches in place.
 fn settings_display<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::Error> {
     status_bar(t)?;
     title_bar(t, "Display", theme::ACCENT, true)?;
@@ -121,39 +121,67 @@ fn settings_display<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::E
         None,
         true,
     )?;
-    let current = theme::Theme::current();
-    let light = current == theme::Theme::Light;
     let row = settings_row_rect(3);
     components::rect_card(t, row)?;
-    components::rect_row(t, row, Glyph::Mark, "Theme", None, false)?;
-    let width = if matches!(current, theme::Theme::Dark | theme::Theme::Light) {
-        66
-    } else {
-        114
-    };
-    let badge = Rect::new(
-        row.x + row.w - width - 6,
-        row.y + (row.h - 22) / 2,
-        width,
-        22,
-    );
-    crate::aa::rounded_rect(t, badge, 16, Some(theme::TINT_BLUE), None, theme::ROW_BG)?;
-    glyph::draw(
+    components::rect_row(
         t,
-        if light { Glyph::Sun } else { Glyph::Moon },
-        Point::new(badge.x + 7, badge.y + 4),
-        14,
-        theme::ACCENT,
-        theme::TINT_BLUE,
-    )?;
-    font::centered(
-        t,
-        current.label(),
-        EgPoint::new(i32::from(badge.x + width / 2 + 8), i32::from(badge.y + 11)),
-        Role::Body,
-        theme::ACCENT_TEXT,
-        theme::TINT_BLUE,
+        row,
+        Glyph::Mark,
+        "Theme",
+        Some((theme::Theme::current().label(), theme::ACCENT_TEXT)),
+        true,
     )
+}
+
+fn settings_themes<D: DrawTarget<Color = Rgb565>>(t: &mut D, page: u16) -> Result<(), D::Error> {
+    use theme::Theme;
+
+    status_bar(t)?;
+    title_bar(t, "Theme", theme::ACCENT, true)?;
+    let pages = page_count(Theme::choices().count() as u16);
+    let page = page.min(pages - 1);
+    let choices = Theme::on_page(page);
+    components::list::group_card(t, PK_LIST_TOP, choices.clone().count() as u16)?;
+    for (i, choice) in choices.enumerate() {
+        let row = crate::row_rect(PK_LIST_TOP, i as u16);
+        let cy = row.y + row.h / 2;
+        let (role, ink) = if choice == Theme::current() {
+            glyph::draw(
+                t,
+                Glyph::Check,
+                Point::new(row.x + 8, cy - 8),
+                16,
+                theme::ACCENT,
+                theme::ROW_BG,
+            )?;
+            (Role::BodyStrong, theme::ACCENT_TEXT)
+        } else {
+            (Role::Body, theme::TEXT)
+        };
+        font::left(
+            t,
+            choice.label(),
+            EgPoint::new(i32::from(row.x + 30), i32::from(cy)),
+            role,
+            ink,
+            theme::ROW_BG,
+        )?;
+        const SIZE: u16 = 14;
+        const GAP: u16 = 3;
+        let mut right = row.x + row.w - 11;
+        for color in [theme::TEXT, theme::ACCENT, theme::KEY_BG, theme::BG] {
+            crate::aa::rounded_rect_rgb(
+                t,
+                Rect::new(right - SIZE, cy - SIZE / 2, SIZE, SIZE),
+                u32::from(SIZE),
+                Some(choice.color(color)),
+                Some((theme::color(theme::BORDER_CARD), 1)),
+                theme::color(theme::ROW_BG),
+            )?;
+            right -= SIZE + GAP;
+        }
+    }
+    render_pager(t, page, pages)
 }
 
 /// The Security sub-page: the three credential PINs (device and FIDO labelled by whether

@@ -652,13 +652,26 @@ pub fn rounded_rect<D: DrawTarget<Color = Rgb565>>(
     border: Option<(Rgb565, u16)>,
     bg: Rgb565,
 ) -> Result<(), D::Error> {
-    if rect.w == 0 || rect.h == 0 {
-        return Ok(());
-    }
     let palette = crate::theme::Theme::current();
     let fill = fill.map(|c| palette.color(c));
     let bg = palette.color(bg);
     let border = border.map(|(c, w)| (palette.color(c), w));
+    rounded_rect_rgb(t, rect, corner_diameter, fill, border, bg)
+}
+
+/// Palette samples already carry panel colors. Resolving those as roles again
+/// would recolor the other themes whenever the selected theme changes.
+pub(crate) fn rounded_rect_rgb<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    rect: Rect,
+    corner_diameter: u32,
+    fill: Option<Rgb565>,
+    border: Option<(Rgb565, u16)>,
+    bg: Rgb565,
+) -> Result<(), D::Error> {
+    if rect.w == 0 || rect.h == 0 {
+        return Ok(());
+    }
     let half = corner_diameter.div_ceil(2) as u16;
     let border_supported = border
         .is_none_or(|(_, width)| width <= half && width.saturating_mul(2) <= rect.w.min(rect.h));
