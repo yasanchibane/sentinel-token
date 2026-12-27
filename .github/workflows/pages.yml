@@ -5,7 +5,7 @@
 # publishes it to GitHub Pages via the official Pages deployment flow.
 #
 #   main     -> site root                (the default version)
-#   develop  -> /develop/
+#   dev  -> /dev/
 #   v* tags  -> /<tag>/   (e.g. /v0.1.0/)
 #
 # Every run rebuilds all versions from their own git refs (see
@@ -20,7 +20,7 @@ name: pages
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, dev]
     tags:
       - "v*"
   workflow_dispatch:

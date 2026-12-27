@@ -50,7 +50,7 @@ fi
 
 case "${1:-}" in
   --smoke)
-    # A single seed keeps the develop check short and its output parseable.
+    # A single seed keeps the dev check short and its output parseable.
     log="$(mktemp)"
     trap 'rm -f "$log"' EXIT
     # The OpenPGP integration case takes about two minutes under Miri.

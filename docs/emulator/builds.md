@@ -233,7 +233,7 @@ revision = "v0.5.0"
 ```
 
 ```sh
-rsk-emu build --revision develop --profile old.toml --offline
+rsk-emu build --revision dev --profile old.toml --offline
 ```
 
 <details>

@@ -130,7 +130,7 @@ github_scope() {
 
   # Kani and the ARM image suite check the candidate as a whole. The build
   # matrix and diff mutants still follow the incoming push to avoid repeat work.
-  if [ "$GITHUB_EVENT_NAME:$GITHUB_REF" = push:refs/heads/develop ]; then
+  if [ "$GITHUB_EVENT_NAME:$GITHUB_REF" = push:refs/heads/dev ]; then
     merge_base="$(git merge-base origin/main HEAD 2>/dev/null)" || merge_base=""
     cumulative="$(git diff --name-only --no-renames "$merge_base" HEAD 2>/dev/null)" || cumulative=""
     if [ -n "$files" ] && [ -n "$cumulative" ]; then

@@ -7,7 +7,7 @@
 
 The ordinary gate builds the combined image. The image suite runs the actual
 TrustZone ELF through RP2350 ROM, exercises command stacks and interrupted
-writes, and checks automatic OTP sealing. CI runs these on `develop`, `main`
+writes, and checks automatic OTP sealing. CI runs these on `dev`, `main`
 and pull requests. ELF, constant-time and owner-binding readers inspect the
 combined Secure image; the NS ELF is audited separately and compared with its
 embedded payload. Old formal evidence does not automatically become evidence

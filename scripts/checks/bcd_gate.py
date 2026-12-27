@@ -17,7 +17,7 @@ since the counter last did, the counter has to move.**
 
 Wasefire's `ci-changelog.sh` — the mechanism this is ported from — asks the same
 question against `origin/main..`. That does not transfer: this repo is ~143
-commits ahead of `origin/develop` and never pushes, so `origin/develop..` would
+commits ahead of `origin/dev` and never pushes, so `origin/dev..` would
 name the whole tree and the row would be red forever. The base here is the last
 commit whose diff actually changed the counter's *value* (candidates come from
 `git log -G`, and each is confirmed against its parent — `-G` also matches a

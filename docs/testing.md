@@ -392,11 +392,11 @@ nix develop .#fuzz -c ./scripts/testing/miri-all.sh
 ```
 
 The `fuzz` workflow runs every target for 30 seconds on each push to
-`develop`. Four shards run in parallel for each of the `default` and
+`dev`. Four shards run in parallel for each of the `default` and
 `flavours` builds. Daily `deep-checks` uses the same runner with 120 seconds
 per target. Failing jobs upload crash inputs as artifacts.
 
-The `miri-smoke` job on each `develop` push runs the APDU framing tests
+The `miri-smoke` job on each `dev` push runs the APDU framing tests
 under a single Miri seed. Daily `deep-checks` runs the full multi-seed matrix.
 
 Committed seeds, generated dictionaries and external corpora reach inputs
@@ -557,13 +557,13 @@ mutation prompts a review of whether the changed behavior is observable,
 whether a case is missing, and whether the relevant target even ran.
 `scripts/mutants/mutants-container.sh` runs the host mutation suite. For a crate
 change, `--in-diff HEAD` limits the run to the working diff. On pull requests to
-`develop` and `main`, the `mutants-pr` status requires both mutation checks. The
+`dev` and `main`, the `mutants-pr` status requires both mutation checks. The
 baseline check compares the accepted entries against the generated lists on the
 base and proposed merge, and rejects new missing entries. The diff shards
 reject unaccepted survivors and mutation timeouts. CI divides large diffs into
 round-robin shards over the same candidate list. The separate workflow lets
 firmware previews publish from a successful `ci` run. Diff results on
-`develop` pushes are advisory. The deep workflow compares the broad run with
+`dev` pushes are advisory. The deep workflow compares the broad run with
 the accepted survivor list.
 For `rsk-fido` the runner tests the default profile, then
 `composite-pqc,advertise-pqc,preview-sign`, then the same combination with
@@ -707,7 +707,7 @@ for the current triggers and profiles.
 
 The `clients` job builds this firmware with the pinned emulator on Linux
 x86-64 and ARM64. It checks SDK board startup, USB/IP, usbredir and the
-guest examples on relevant PRs, pushes to `main` and `develop`, and `v*` tags.
+guest examples on relevant PRs, pushes to `main` and `dev`, and `v*` tags.
 The CLI, TUI and SDK repositories test their own packages. The
 [emulator checks](https://github.com/RS-Key/rsk-emu/blob/main/.github/workflows/check.yml)
 exercise the Control API and snapshot lifecycle with both SDKs.

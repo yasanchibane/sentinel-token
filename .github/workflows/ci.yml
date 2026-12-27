@@ -42,7 +42,7 @@
 #             reports one per row.
 #   assurance — model and evidence checks, including toolchain and release
 #             inputs. Only PRs modifying existing guides rely on docs alone.
-#   miri-smoke — one APDU integration target under Miri on develop pushes.
+#   miri-smoke — one APDU integration target under Miri on dev pushes.
 
 name: ci
 
@@ -51,7 +51,7 @@ name: ci
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, dev]
   pull_request:
 
 permissions:
@@ -390,7 +390,7 @@ jobs:
         run: nix develop -c ./scripts/check-assurance.sh
 
   miri-smoke:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -16,14 +16,14 @@ SCRIPT = Path(__file__).resolve().parents[1] / "pages/social.py"
     "path, card",
     [
         ("v1.2.3/guides/display.html", "display"),
-        ("develop/emulator/install/linux.html", "emulator"),
+        ("dev/emulator/install/linux.html", "emulator"),
         ("emulator/sdk.html", "sdk"),
         ("emulator/sdk/python.html", "sdk"),
         ("releases.html", "docs"),
     ],
 )
 def test_chapter_metadata(tmp_path, path, card):
-    versioned = {"base": "/book/", "versions": [{"path": "v1.2.3/"}, {"path": "develop/"}]}
+    versioned = {"base": "/book/", "versions": [{"path": "v1.2.3/"}, {"path": "dev/"}]}
     (tmp_path / "versions.json").write_text(json.dumps(versioned))
     page = tmp_path / path
     page.parent.mkdir(parents=True, exist_ok=True)

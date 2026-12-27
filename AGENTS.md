@@ -30,7 +30,7 @@ project — see [README.md](README.md) and
   PR, including docs-only PRs. CI omits the separate assurance job only
   for PRs that modify existing `docs/guides/*.md` files alone. The docs
   build still checks claims, reports and assumptions. Commit any required `--write`
-  updates in the same PR. CI also runs `mutants-pr` on PRs to `develop` and `main`.
+  updates in the same PR. CI also runs `mutants-pr` on PRs to `dev` and `main`.
   Don't infer success from a partial build.
 - **Bump `bcdDevice` on a firmware-behaviour change.** `device_release`
   in [firmware/src/main.rs](firmware/src/main.rs), +1 hex. Host-only changes
@@ -97,7 +97,7 @@ project — see [README.md](README.md) and
 - **Ask which test would notice the fix gone.** For a change under `crates/`,
   `nix develop -c ./scripts/mutants/mutants-container.sh --in-diff HEAD` (`HEAD~1` once it is
   committed) mutates only the lines you touched; each survivor is a test to write
-  or a reason to state. On PRs to `develop` and `main`, CI rejects unaccepted
+  or a reason to state. On PRs to `dev` and `main`, CI rejects unaccepted
   survivors on changed lines and checks accepted entries against the roster.
 - **Never report unverified success.** Don't claim a fix works, a command
   succeeded, or the gate is green unless you observed it. If something couldn't

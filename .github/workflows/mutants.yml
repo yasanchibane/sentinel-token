@@ -6,9 +6,9 @@ name: mutation-checks
 
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [dev, main]
   push:
-    branches: [develop]
+    branches: [dev]
 
 permissions:
   contents: read

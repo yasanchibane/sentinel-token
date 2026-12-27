@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
 
-# CodeQL static analysis on develop pushes and pull requests.
+# CodeQL static analysis on dev pushes and pull requests.
 #
 # The merge gate already runs `cargo clippy -D warnings` and Betterleaks, and
 # neither is SAST: clippy is a per-crate lint and Betterleaks matches secrets, so
@@ -15,7 +15,7 @@
 # compilation, so the crates, the firmware glue and the Python host tooling are
 # all covered without a cross-compile toolchain here.
 #
-# The develop push runs give feedback before a pull request is opened.
+# The dev push runs give feedback before a pull request is opened.
 #
 # No `paths-ignore` either, which looks like a saving and is not: Scorecard
 # scores SAST over the commits whose pull request carried an analysis, so a
@@ -27,7 +27,7 @@ name: codeql
 on:
   workflow_dispatch:
   push:
-    branches: [develop]
+    branches: [dev]
   pull_request:
 
 # Deny by default at the workflow level; the job below grants exactly the two

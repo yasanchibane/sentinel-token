@@ -83,7 +83,7 @@ def scope_history(tmp_path):
     return git, commit, scope
 
 
-def test_develop_scope_keeps_unmerged_code_in_view(scope_history):
+def test_dev_scope_keeps_unmerged_code_in_view(scope_history):
     git, commit, scope = scope_history
     git("init", "-q")
     main = commit("README.md")
@@ -91,24 +91,24 @@ def test_develop_scope_keeps_unmerged_code_in_view(scope_history):
     before = commit("crates/rsk-fido/src/lib.rs")
     commit("CHANGELOG.md")
 
-    develop = scope("push", "refs/heads/develop", before)
+    dev = scope("push", "refs/heads/dev", before)
     pr = scope("pull_request", "refs/pull/149/merge", "")
     main_push = scope("push", "refs/heads/main", before)
     for name in ("image", "proofs", "proofs_state"):
-        assert develop[name] == pr[name] == "true"
+        assert dev[name] == pr[name] == "true"
         assert main_push[name] == "false"
     for name in ("firmware", "emulator"):
-        assert develop[name] == main_push[name] == "false"
+        assert dev[name] == main_push[name] == "false"
         assert pr[name] == "true"
-    assert develop["mutants"] == "false" and develop["mutants_base"] == before
+    assert dev["mutants"] == "false" and dev["mutants_base"] == before
     assert pr["mutants"] == "true" and pr["mutants_base"] == main
-    assert scope("push", "refs/heads/develop", main)["mutants"] == "true"
-    assert develop["mutants_shards"] == pr["mutants_shards"] == '["1/1"]'
+    assert scope("push", "refs/heads/dev", main)["mutants"] == "true"
+    assert dev["mutants_shards"] == pr["mutants_shards"] == '["1/1"]'
 
     head = commit("crates/rsk-fido/src/large.rs", "const _: () = ();\n" * 2100)
     commit("crates/rsk-fido/src/state_kani.rs", "// a Kani fixture\n" * 4000)
     assert scope("pull_request", "refs/pull/149/merge", "")["mutants_shards"] == '["1/3","2/3","3/3"]'
-    assert scope("push", "refs/heads/develop", head)["mutants_shards"] == '["1/1"]'
+    assert scope("push", "refs/heads/dev", head)["mutants_shards"] == '["1/1"]'
 
 
 def test_only_modifying_existing_guides_can_use_the_short_pr_path(scope_history):
@@ -613,7 +613,7 @@ def test_mutants_workflow_routes_pr_results_without_blocking_preview():
     _, jobs = text.split("\njobs:\n", 1)
     _, diff = jobs.split("\n  diff:\n", 1)
     diff, required = diff.split("\n  mutants-pr:\n", 1)
-    assert "branches: [develop, main]" in text.split("\n  push:\n", 1)[0].split("\n  pull_request:\n", 1)[1]
+    assert "branches: [dev, main]" in text.split("\n  push:\n", 1)[0].split("\n  pull_request:\n", 1)[1]
     assert "continue-on-error: ${{ github.event_name == 'push' }}" in diff
     assert "POLICY: ${{ github.event_name == 'pull_request' && '--required' || '--advisory' }}" in diff
     assert "BASELINE: ${{ needs.baseline.result }}" in required

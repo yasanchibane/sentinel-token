@@ -4,7 +4,7 @@
 #
 # Build the *versioned* documentation site into <out> (default: site/):
 #   main     -> <out>/            (root — the default version Pages serves)
-#   develop  -> <out>/develop/
+#   dev  -> <out>/dev/
 #   v*       -> <out>/<tag>/      (one dir per release tag)
 #
 # Each version is built from its own git ref in a throwaway worktree, with a
@@ -90,7 +90,7 @@ build_version() {
 }
 
 build_version "$(resolve main)"    "main"    ""
-build_version "$(resolve develop)" "develop" "develop"
+build_version "$(resolve dev)" "dev" "dev"
 
 # Publish the newest PAGES_TAG_LIMIT tags (default 10; 0/empty/non-numeric =
 # every tag). Capped to bound CI wall-clock: rebuild-all rebuilds every version
@@ -120,7 +120,7 @@ fi
 cp "$SWITCHER" "$OUT/version-switcher.js"
 
 # versions.json — machine-readable index of what got published (main first,
-# then develop, then tags newest-first; consumed by humans / future tooling).
+# then dev, then tags newest-first; consumed by humans / future tooling).
 {
   printf '{\n  "base": "%s",\n  "versions": [\n' "$BASE"
   last=$(( ${#manifest[@]} - 1 ))
@@ -133,5 +133,25 @@ cp "$SWITCHER" "$OUT/version-switcher.js"
 } >"$OUT/versions.json"
 
 python3 scripts/pages/social.py "$OUT"
+
+# Preserve links to the old book without building a second copy.
+if [ -d "$OUT/dev" ]; then
+  python3 - "$OUT" <<'PY'
+from html import escape
+from pathlib import Path
+import sys
+from urllib.parse import quote
+
+site = Path(sys.argv[1])
+for page in (site / "dev").rglob("*.html"):
+    path = page.relative_to(site / "dev")
+    alias = site / "develop" / path
+    alias.parent.mkdir(parents=True, exist_ok=True)
+    target = escape("../" * len(path.parts) + "dev/" + quote(path.as_posix()))
+    alias.write_text(f'<!doctype html><meta charset="utf-8"><title>RS-Key</title>'
+                     f'<meta http-equiv="refresh" content="0;url={target}">'
+                     f'<a href="{target}">Open the development manual</a>', encoding="utf-8")
+PY
+fi
 
 echo "done -> $OUT  (${#manifest[@]} versions)"
