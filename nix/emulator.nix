@@ -15,21 +15,7 @@ let
   darwin = pkgs.stdenv.hostPlatform.isDarwin;
   host = pkgs.stdenv.hostPlatform.rust.rustcTarget;
   emu = builtins.fromTOML (builtins.readFile (emulatorSource + "/Cargo.toml"));
-  # A flake snapshot carries no Git tags. Only the empty Unreleased section
-  # immediately followed by a numbered release supplies a package version.
-  sections = lib.splitString "\n## [" (builtins.readFile (emulatorSource + "/CHANGELOG.md"));
-  released =
-    if
-      revision != null
-      && builtins.length sections >= 3
-      && lib.trim (builtins.elemAt sections 1) == "Unreleased]"
-    then
-      builtins.match "([0-9]+[.][0-9]+[.][0-9]+)] - .*" (
-        builtins.head (lib.splitString "\n" (builtins.elemAt sections 2))
-      )
-    else
-      null;
-  version = if released == null then "0.0.0-dev" else builtins.head released;
+  version = emu.package.version;
   picoem = pkgs.fetchgit {
     url = emu.workspace.dependencies.rp2350-emu.git;
     inherit (emu.workspace.dependencies.rp2350-emu) rev;

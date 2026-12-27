@@ -5,7 +5,7 @@
 
 Import `Emulator`, `Library`, `after` and `expect` from `rs_key` or
 `rs_key.async_api`. Both modules export the same 16 names in
-`rs-key-sdk` `3.0.0rc2`.
+`rs-key-sdk` `0.1.0`.
 
 Use the device returned on context entry. Keep the `Emulator` to share
 its endpoint or copy its store after shutdown.

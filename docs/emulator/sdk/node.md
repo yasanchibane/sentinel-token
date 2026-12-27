@@ -33,7 +33,7 @@ If your project already uses ES modules, skip the first two commands.
 ```sh
 npm init -y
 npm pkg set type=module
-npm install ./rs-key-sdk-3.0.0-rc.2.tgz
+npm install ./rs-key-sdk-0.1.0.tgz
 ```
 
 JavaScript users can run the probe now. For the TypeScript examples
