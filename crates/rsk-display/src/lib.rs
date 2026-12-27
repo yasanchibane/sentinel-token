@@ -568,7 +568,12 @@ where
                 dcfg.apply_block(&buf[..n.min(buf.len())]);
             }
         }
-        rsk_ui::theme::Theme::from_light(dcfg.light_theme).apply();
+        // Treat an unreadable color slot like an absent one. Settings remain accessible.
+        let custom = rsk_fido::display_theme::load(&mut cells.fs.borrow_mut())
+            .ok()
+            .flatten()
+            .and_then(|block| rsk_fido::display_theme::decode(&block));
+        dcfg.theme.restore(custom);
         let _ = rsk_ui::render(&mut rsk_ui::scene::Frame::new(&mut panel), &Screen::Splash);
         SLEEP_TIMEOUT_MS.store(dcfg.sleep_secs as u32 * 1000, Ordering::Relaxed);
         let brightness = dcfg.brightness.clamp(1, BRIGHTNESS_LEVELS);

@@ -60,11 +60,7 @@ fn settings_display(p: rsk_ui::Point, dirty: &mut bool) -> Nav {
         Some(DisplayEntry::Timeout) => Nav::Goto(SettingsPage::Timeout),
         Some(DisplayEntry::Theme) => {
             use rsk_ui::theme::Theme;
-            match Theme::current() {
-                Theme::Dark => Theme::Light,
-                Theme::Light => Theme::Dark,
-            }
-            .apply();
+            Theme::current().next_theme().apply();
             *dirty = true;
             Nav::Stay
         }
@@ -392,7 +388,7 @@ where
             sleep_secs: (SLEEP_TIMEOUT_MS.load(Ordering::Relaxed) / 1000) as u16,
             pin_declined: self.pin_declined,
             scramble_pin: self.scramble_pin,
-            light_theme: rsk_ui::theme::Theme::current() == rsk_ui::theme::Theme::Light,
+            theme: rsk_ui::theme::Theme::current(),
         };
         self.cells.fs.borrow_mut().put(EF_DISPLAY, &cfg.encode())
     }

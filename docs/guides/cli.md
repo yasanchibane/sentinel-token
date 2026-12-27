@@ -83,6 +83,7 @@ Use `rsk <group> --help` for flags and examples.
 | `otp` | burn and verify keys, automatically seal at boot; `otp status` reads the result **(burn/seal irreversible)** | [OTP fuses](../otp-fuses.md) |
 | `fido` | FIDO2 management: `set-pin`, `list-passkeys`, `attestation` | [FIDO2](fido2.md), [Attestation](attestation.md) |
 | `led` | LED color / brightness per device state | [LED](led.md) |
+| `theme` | check, upload or read the custom display palette | [Display themes](display.md#upload-a-custom-theme) |
 | `openpgp` | OpenPGP applet utilities (e.g. `reset` to factory PINs) | [OpenPGP card](openpgp.md) |
 | `reboot` | reboot to the app or to BOOTSEL, over CCID | — |
 | `audit` | read + cryptographically verify the tamper-evident journal | [Audit journal](audit.md) |

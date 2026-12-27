@@ -88,3 +88,14 @@ fn action_text_stays_dark_against_both_the_button_and_its_progress_fill() {
         assert!(fill.b() >= ON_ACTION.b() + 15);
     }
 }
+
+#[test]
+fn every_panel_label_fits_and_security_colors_remain_distinct() {
+    for theme in Theme::ALL {
+        let width = crate::font::width(theme.label(), crate::font::Role::Body).unwrap();
+        assert!(width <= 90, "{theme:?} needs {width}px");
+        assert_ne!(theme.color(APPROVE), theme.color(DENY));
+        assert_ne!(theme.color(ON_ACTION), theme.color(APPROVE));
+        assert_ne!(theme.color(TEXT), theme.color(BG));
+    }
+}

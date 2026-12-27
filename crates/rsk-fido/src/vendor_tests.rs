@@ -3650,6 +3650,9 @@ mod config_lock;
 #[path = "vendor_caps_tests.rs"]
 mod config_commands;
 
+#[path = "vendor_theme_tests.rs"]
+mod vendor_theme_tests;
+
 #[path = "vendor_pad_tests.rs"]
 mod vendor_pad_tests;
 

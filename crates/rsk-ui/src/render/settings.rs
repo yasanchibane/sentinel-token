@@ -121,11 +121,22 @@ fn settings_display<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::E
         None,
         true,
     )?;
-    let light = theme::Theme::current() == theme::Theme::Light;
+    let current = theme::Theme::current();
+    let light = current == theme::Theme::Light;
     let row = settings_row_rect(3);
     components::rect_card(t, row)?;
     components::rect_row(t, row, Glyph::Mark, "Theme", None, false)?;
-    let badge = Rect::new(row.x + row.w - 72, row.y + (row.h - 22) / 2, 66, 22);
+    let width = if matches!(current, theme::Theme::Dark | theme::Theme::Light) {
+        66
+    } else {
+        114
+    };
+    let badge = Rect::new(
+        row.x + row.w - width - 6,
+        row.y + (row.h - 22) / 2,
+        width,
+        22,
+    );
     crate::aa::rounded_rect(t, badge, 16, Some(theme::TINT_BLUE), None, theme::ROW_BG)?;
     glyph::draw(
         t,
@@ -137,8 +148,8 @@ fn settings_display<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::E
     )?;
     font::centered(
         t,
-        if light { "Light" } else { "Dark" },
-        EgPoint::new(i32::from(badge.x + 41), i32::from(badge.y + 11)),
+        current.label(),
+        EgPoint::new(i32::from(badge.x + width / 2 + 8), i32::from(badge.y + 11)),
         Role::Body,
         theme::ACCENT_TEXT,
         theme::TINT_BLUE,

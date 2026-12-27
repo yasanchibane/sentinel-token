@@ -76,8 +76,8 @@ pub(super) fn onboard<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D:
     let cx = MIDX;
     let circle_top = 36;
     let disc = match theme::Theme::current() {
-        theme::Theme::Dark => theme::SURFACE,
         theme::Theme::Light => theme::TINT_BLUE,
+        _ => theme::SURFACE,
     };
     crate::aa::filled_circle(
         t,

@@ -242,7 +242,7 @@ pub fn append_config_write<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, target: u8) 
 }
 
 /// The `targets` mask bit of a config-write target. The `CONFIG_TARGET_*` ids are
-/// 0..2; anything else is unreachable (`config_write` rejects unknown targets) and
+/// 0..3; anything else is unreachable (`config_write` rejects unknown targets) and
 /// collapses onto the top bit rather than shifting out of range.
 fn target_bit(target: u8) -> u8 {
     1u8.checked_shl(target as u32).unwrap_or(0x80)

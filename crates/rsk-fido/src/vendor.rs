@@ -40,17 +40,19 @@ use rsk_led::{CONF_LEN as LED_CONF_LEN, EF_LED_CONF};
 use crate::cbordec::{cbor, def_map, skip_value};
 use crate::cert;
 use crate::consts::{
-    CONFIG_TARGET_DEV_CONF, CONFIG_TARGET_LED, CONFIG_TARGET_PHY, CTAP_VENDOR, EF_ATT_CHAIN,
-    EF_ATT_KEY, EF_BACKUP_SEALED, EF_EE_DEV, EF_KEY_DEV, EF_KEY_DEV_ENC, EF_PIN, VENDOR_ATT_CLEAR,
-    VENDOR_ATT_IMPORT, VENDOR_ATT_STATE, VENDOR_AUDIT_CHECKPOINT, VENDOR_AUDIT_CONFIG,
-    VENDOR_AUDIT_READ, VENDOR_BACKUP_EXPORT, VENDOR_BACKUP_FINALIZE, VENDOR_BACKUP_LOAD,
-    VENDOR_BACKUP_STATE, VENDOR_CONFIG_READ, VENDOR_CONFIG_WRITE, VENDOR_MSE, VENDOR_UNLOCK,
+    CONFIG_TARGET_DEV_CONF, CONFIG_TARGET_LED, CONFIG_TARGET_PHY, CONFIG_TARGET_THEME, CTAP_VENDOR,
+    EF_ATT_CHAIN, EF_ATT_KEY, EF_BACKUP_SEALED, EF_EE_DEV, EF_KEY_DEV, EF_KEY_DEV_ENC, EF_PIN,
+    VENDOR_ATT_CLEAR, VENDOR_ATT_IMPORT, VENDOR_ATT_STATE, VENDOR_AUDIT_CHECKPOINT,
+    VENDOR_AUDIT_CONFIG, VENDOR_AUDIT_READ, VENDOR_BACKUP_EXPORT, VENDOR_BACKUP_FINALIZE,
+    VENDOR_BACKUP_LOAD, VENDOR_BACKUP_STATE, VENDOR_CONFIG_READ, VENDOR_CONFIG_WRITE, VENDOR_MSE,
+    VENDOR_UNLOCK,
 };
 #[cfg(feature = "pqc-attestation")]
 use crate::consts::{
     VENDOR_PQ_CLEAR, VENDOR_PQ_GENERATE, VENDOR_PQ_INSTALL, VENDOR_PQ_STAGE, VENDOR_PQ_STATUS,
 };
 use crate::cose::cose_key_ecdh;
+use crate::display_theme;
 use crate::ec::P256Key;
 use crate::error::{CtapError, CtapResult};
 use crate::journal;
@@ -268,7 +270,7 @@ fn dispatch<S: Storage, R: Rng>(
 /// `CONFIG_READ`: return a device-config record so a host can read-modify-write it
 /// over FIDO (the phy record has no CCID-free read otherwise). Ungated — the
 /// config is not secret, like READ CONFIG (`0x42`) and the `*_STATE` subcommands.
-/// Only the phy record: `EF_DEV_CONF` already round-trips via READ CONFIG.
+/// The theme slot is only available on a trusted display.
 fn config_read<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, req: &Req, out: &mut [u8]) -> CtapResult {
     match req.target {
         CONFIG_TARGET_PHY => {
@@ -307,6 +309,15 @@ fn config_read<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, req: &Req, out: &mut [u8
                 Ok(())
             })
         }
+        CONFIG_TARGET_THEME if ctx.presence.uv_available() => {
+            let block = display_theme::load(ctx.fs).map_err(|_| CtapError::Other)?;
+            encode(out, |e| {
+                e.map(1)?
+                    .u8(1)?
+                    .bytes(block.as_ref().map_or(&[][..], |bytes| bytes.as_slice()))?;
+                Ok(())
+            })
+        }
         CONFIG_TARGET_LED => {
             let mut buf = [0u8; LED_CONF_LEN];
             // Same rule as the phy target: `rsk led` reads this block to modify it.
@@ -340,18 +351,40 @@ fn config_read<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, req: &Req, out: &mut [u8
 /// demand, and 128 of them would otherwise evict the whole ring. The same rule covers
 /// the other two such events ([`journal::append_run`]).
 fn config_write<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, req: &Req) -> CtapResult {
-    // DEFAULT build: ungated device-config write (full YubiKey/ykman parity).
-    // `strict-config` restores the PIN (PERM_ACFG) + touch gate — a stronger gate
-    // than the CCID path's presence-only, since CTAPHID is reachable by any
-    // unprivileged host process (docs/threat-model.md).
-    #[cfg(feature = "strict-config")]
-    {
+    // The host may propose colors, but even a permissive build requires the owner
+    // to confirm changes to the trusted panel using its current palette.
+    let theme = req.target == CONFIG_TARGET_THEME;
+    if theme {
+        if !ctx.presence.uv_available() {
+            return Err(CtapError::InvalidParameter);
+        }
+        if req.blob.len() != display_theme::LEN {
+            return Err(CtapError::InvalidLength);
+        }
+        display_theme::decode(req.blob).ok_or(CtapError::InvalidParameter)?;
+        rsk_devconf::ensure_unlocked(ctx.fs).map_err(dev_conf_error)?;
+    }
+    if theme || cfg!(feature = "strict-config") {
         pin_gate(ctx, req, None)?;
-        if !ctx.check_user_presence(crate::Confirm::titled("Write device config?")) {
+        let prompt = if theme {
+            "Save custom theme?"
+        } else {
+            "Write device config?"
+        };
+        if !ctx.check_user_presence(crate::Confirm::titled(prompt)) {
             return Err(CtapError::OperationDenied);
         }
     }
     match req.target {
+        CONFIG_TARGET_THEME => {
+            let old = display_theme::load(ctx.fs).map_err(|_| CtapError::Other)?;
+            if old.as_ref().is_some_and(|bytes| bytes == req.blob) {
+                return Ok(0);
+            }
+            ctx.fs
+                .put(display_theme::EF_THEME, req.blob)
+                .map_err(|_| CtapError::Other)?;
+        }
         CONFIG_TARGET_DEV_CONF => {
             // The DeviceInfo serial, which salts the configuration lock's verifier on
             // every transport that writes this record.

@@ -23,6 +23,7 @@ pub mod consts;
 pub mod cose;
 pub mod credential;
 pub mod credmgmt;
+pub mod display_theme;
 pub mod ec;
 #[cfg(any(
     feature = "preview-sign",

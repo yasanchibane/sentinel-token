@@ -176,3 +176,18 @@ nix develop -c python -m pytest third_party/openpgp-card-tests/020_kdffull -v
 Read a suite's conftest before running it: parts are destructive
 (authenticator resets, card terminate/activate cycles) and assume factory
 default PINs.
+
+## Base16 display palettes
+
+The color values in `crates/rsk-ui/src/theme/palettes.rs` come from
+[Tinted Theming](https://github.com/tinted-theming/schemes/tree/6f92e2d42f1ecff784a7a7b2e1dc9da00a97b8b6/base16)
+under the [MIT license](base16/LICENSE). Egor Ternovoi adapted the
+colors for the RGB565 panel in PR #182.
+
+- Catppuccin Mocha by https://github.com/catppuccin/catppuccin.
+- Gruvbox dark, hard by Dawid Kurek and morhetz.
+- Nord by arcticicestudio.
+- Rosé Pine by Emilia Dunfelt.
+- Solarized Dark by Ethan Schoonover, modified by aramisgithub.
+- Tokyo Night Dark by Michaël Ball.
+- Tomorrow Night by Chris Kempson.

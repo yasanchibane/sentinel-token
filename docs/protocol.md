@@ -1325,13 +1325,34 @@ Notes for a host implementation:
 The trusted display keeps its settings in `EF_DISPLAY` (`0xE030`).
 No host command reads or writes this record. The four bytes hold
 brightness, a big-endian two-byte sleep timeout in seconds and a flags
-byte. Bit 0 records dismissal of the first-run PIN offer, bit 1 enables
-PIN pad scrambling and bit 2 selects the light theme.
+byte. Bit 0 records dismissal of the first-run PIN offer and bit 1 enables
+PIN pad scrambling. Bits 2–5 encode the active palette. In order, IDs
+0–9 select Dark, Light, Mocha, Nord, Gruvbox, Tokyo Night, Rose Pine,
+Solarized, Tomorrow and Custom. Unknown IDs fall back to Dark.
 
-Earlier four-byte records have bit 2 clear. A three-byte record has no
-flags. Both layouts start in dark mode and retain brightness and sleep.
-Older firmware ignores bit 2 and can clear it when saving settings.
+The original three-byte layout has no flags. Four-byte records with only
+bit 2 assigned to the theme retain Dark or Light. Older firmware reads
+only that bit and can drop newer theme IDs when saving settings.
 Touch timeout remains in `EF_PHY`.
+
+#### Custom display palette
+
+Since `bcdDevice 0x0C10`, FIDO vendor configuration target `3` addresses
+`EF_THEME` (`0xE031`) on a trusted display. The record is exactly 16 bytes.
+Byte 0 is version `01`. Five RGB triples follow in red, green, blue order.
+
+| Offset | Role | Limits on the 8-bit channels |
+|---|---|---|
+| 1 | Background | Each channel ≤ 63 |
+| 4 | Surface | Each channel ≤ 63 |
+| 7 | Key | Each channel ≤ 63 |
+| 10 | Text | Each channel ≥ 176 |
+| 13 | Accent | `R ≤ max(G, B)` and `3R + 6G + B ≥ 1660` |
+
+The display loads the slot at boot. An absent, invalid or unreadable
+slot hides Custom and falls back to Dark if Custom was selected.
+The host cannot change the active palette, prompts or button geometry.
+The current palette stays in use during confirmation.
 
 ---
 
@@ -1481,8 +1502,8 @@ token authentication when the gate requires it (§9.2).
 | `09` | ATT_IMPORT | `{1: blob(60), 2: chain(bstr)}` | — | MSE + presence + PIN gate. The DER certificates are concatenated, leaf first. Without a host PIN, also asks “Replace this identity?” |
 | `0A` | ATT_CLEAR | — | — | MSE + presence + PIN gate. Without a host PIN, also asks “Erase this identity?” |
 | `0B` | ATT_STATE | — | `{1: present, 2: sha256(packed_chain)?, 3: true?}` | **Ungated.** Keys `1` and `2` describe the P-256 identity. From `0x0C06` key `3` appears only if any PQ slot, certificate or staged fragment remains, even on a classic build. This does not imply a usable signer. Key `2` hashes the device's packed record. It can be absent even when `1` is true if the chain is missing, unreadable or oversized |
-| `0C` | CONFIG_WRITE | `{1: target(uint), 2: blob(bstr)}` — target `0`=DEV_CONF, `1`=PHY, `2`=LED | — | The configuration lock applies to all targets (§6.2). `strict-config` also requires presence and the PIN gate. No MSE |
-| `0D` | CONFIG_READ | `{1: target(uint)}` — target `1`=PHY, `2`=LED | PHY `{1: blob(bstr), 2: {phy_tag: uint}}`, LED `{1: blob(bstr)}` | **Ungated.** An absent record gives an empty blob. A read failure returns `7F` |
+| `0C` | CONFIG_WRITE | `{1: target(uint), 2: blob(bstr)}` — target `0`=DEV_CONF, `1`=PHY, `2`=LED, `3`=THEME | — | The configuration lock applies to all targets (§6.2). THEME always requires presence and the PIN gate. Other targets require both under `strict-config`. No MSE |
+| `0D` | CONFIG_READ | `{1: target(uint)}` — target `1`=PHY, `2`=LED, `3`=THEME | PHY `{1: blob(bstr), 2: {phy_tag: uint}}`, LED and THEME `{1: blob(bstr)}` | **Ungated.** An absent record gives an empty blob. A read failure returns `7F` |
 | `0E` | AUDIT_CONFIG | `{1: op(uint)}` — `0`=disable, `1`=enable, `2`=status | `{1: enabled(bool)}` | Setting requires PIN gate + presence. Status (`2`) is ungated |
 | `0F` | CONFIG_COMMANDS | — | `{1: [vendorCommandId(uint), …]}` | **Ungated.** Lists the `authenticatorConfig` `vendorPrototype` (`0xFF`) IDs this build serves (§11). Older builds before `bcdDevice 0x0A80` answer `0x02` |
 | `10` | PQ_GENERATE | `{1: challenge(32)}` | `{1: public key(1312), 2: proof(2420)}` | New pending key |
@@ -1568,6 +1589,12 @@ ATT_STATE digest with a known chain, hash the packed form
 > without presence or PIN authentication. `strict-config` adds both the
 > presence gate and the PIN gate (§9.2). The CCID and CTAP management paths use
 > the same DeviceInfo record, so a later CCID READ CONFIG reports the change.
+>
+> Target `0x03` writes the [custom display palette](#custom-display-palette).
+> It always checks the configuration lock, configured PINs and user presence.
+> A key without a trusted display rejects this target with `INVALID_PARAMETER`.
+> Wrong lengths return `INVALID_LENGTH`. Unknown versions and invalid colors
+> return `INVALID_PARAMETER`. There is no CCID management equivalent.
 >
 > **Replays and the audit journal.** A write whose result equals what is already
 > stored returns `0x00` and writes nothing — no flash write, no journal entry, and

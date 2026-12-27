@@ -8,7 +8,7 @@
 //! The block is `[brightness, sleep_secs_be(2), flags]` (4 bytes): the backlight
 //! level (`1..=BRIGHTNESS_LEVELS`), the display-sleep timeout in seconds (`0` =
 //! Off), and a flags byte for [onboarding](FLAG_PIN_DECLINED),
-//! [PIN pad scrambling](FLAG_SCRAMBLE_PIN) and the [light theme](FLAG_LIGHT_THEME).
+//! [PIN pad scrambling](FLAG_SCRAMBLE_PIN) and the [display theme](crate::theme::Theme).
 //! The **touch timeout** is *not* here — it persists in the phy record's
 //! `PresenceTimeout` tag (shared with `rsk hw --touch-timeout`), so it keeps one
 //! source of truth.
@@ -34,8 +34,11 @@ pub const CONF_LEN: usize = 4;
 /// device keeps its brightness / sleep across the upgrade that added the byte.
 const CORE_LEN: usize = 3;
 
-/// Flags-byte bit 2 selects the light palette. Older records default to dark.
-pub const FLAG_LIGHT_THEME: u8 = 0x04;
+use crate::theme::Theme;
+
+// Bits 2..5 extend the old Dark (0) / Light (1) bit without moving either PIN flag.
+const THEME_SHIFT: u8 = 2;
+const THEME_MASK: u8 = 0x0f;
 
 /// Flags-byte bit 1: scramble the PIN pad's digits on every entry. Off by default —
 /// it trades muscle memory for smudge/over-the-shoulder resistance, and the retry
@@ -70,8 +73,8 @@ pub struct DisplayConfig {
     /// Draw the PIN pad's digits in a fresh random order for every entry (Settings →
     /// Security → "Scramble PIN pad"). Off by default.
     pub scramble_pin: bool,
-    /// Use the light palette on this panel.
-    pub light_theme: bool,
+    /// Palette selected on the panel.
+    pub theme: Theme,
 }
 
 impl Default for DisplayConfig {
@@ -81,7 +84,7 @@ impl Default for DisplayConfig {
             sleep_secs: DEFAULT_SLEEP_SECS,
             pin_declined: false,
             scramble_pin: false,
-            light_theme: false,
+            theme: Theme::Dark,
         }
     }
 }
@@ -98,9 +101,7 @@ impl DisplayConfig {
         if self.scramble_pin {
             flags |= FLAG_SCRAMBLE_PIN;
         }
-        if self.light_theme {
-            flags |= FLAG_LIGHT_THEME;
-        }
+        flags |= (self.theme as u8) << THEME_SHIFT;
         [self.brightness, s[0], s[1], flags]
     }
 
@@ -119,7 +120,7 @@ impl DisplayConfig {
         if b.len() >= CONF_LEN {
             self.pin_declined = b[3] & FLAG_PIN_DECLINED != 0;
             self.scramble_pin = b[3] & FLAG_SCRAMBLE_PIN != 0;
-            self.light_theme = b[3] & FLAG_LIGHT_THEME != 0;
+            self.theme = Theme::from_id((b[3] >> THEME_SHIFT) & THEME_MASK);
         }
     }
 }

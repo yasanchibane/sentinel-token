@@ -84,20 +84,82 @@ mod tests;
 /// The display task is the sole painter on a board. Hosts also draw independent
 /// reference frames on other threads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum Theme {
     #[default]
     Dark,
     Light,
+    Mocha,
+    Nord,
+    Gruvbox,
+    TokyoNight,
+    RosePine,
+    Solarized,
+    Tomorrow,
+    Custom,
 }
+
+mod palettes;
 
 #[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
 std::thread_local! {
     static CURRENT: core::cell::Cell<Theme> = const { core::cell::Cell::new(Theme::Dark) };
 }
 #[cfg(not(any(test, all(feature = "std", not(target_os = "none")))))]
-static LIGHT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static CURRENT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
 
 impl Theme {
+    // This order is persisted in EF_DISPLAY. Append new IDs only.
+    pub const ALL: [Self; 10] = [
+        Self::Dark,
+        Self::Light,
+        Self::Mocha,
+        Self::Nord,
+        Self::Gruvbox,
+        Self::TokyoNight,
+        Self::RosePine,
+        Self::Solarized,
+        Self::Tomorrow,
+        Self::Custom,
+    ];
+
+    pub(crate) fn from_id(id: u8) -> Self {
+        Self::ALL.get(usize::from(id)).copied().unwrap_or_default()
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+            Self::Mocha => "Mocha",
+            Self::Nord => "Nord",
+            Self::Gruvbox => "Gruvbox",
+            Self::TokyoNight => "Tokyo Night",
+            Self::RosePine => "Rose Pine",
+            Self::Solarized => "Solarized",
+            Self::Tomorrow => "Tomorrow",
+            Self::Custom => "Custom",
+        }
+    }
+
+    fn available(self) -> Self {
+        if self == Self::Custom && palettes::custom().is_none() {
+            Self::Dark
+        } else {
+            self
+        }
+    }
+
+    pub fn next_theme(self) -> Self {
+        Self::from_id(self as u8 + 1).available()
+    }
+
+    /// Install only a validated slot. An absent or unreadable slot falls back to Dark.
+    pub fn restore(self, colors: Option<[[u8; 3]; 5]>) {
+        palettes::install(colors);
+        self.available().apply();
+    }
+
     pub fn from_light(light: bool) -> Self {
         if light { Self::Light } else { Self::Dark }
     }
@@ -109,7 +171,7 @@ impl Theme {
         }
         #[cfg(not(any(test, all(feature = "std", not(target_os = "none")))))]
         {
-            Self::from_light(LIGHT.load(core::sync::atomic::Ordering::Relaxed))
+            Self::from_id(CURRENT.load(core::sync::atomic::Ordering::Relaxed))
         }
     }
 
@@ -117,7 +179,7 @@ impl Theme {
         #[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
         CURRENT.set(self);
         #[cfg(not(any(test, all(feature = "std", not(target_os = "none")))))]
-        LIGHT.store(self == Self::Light, core::sync::atomic::Ordering::Relaxed);
+        CURRENT.store(self as u8, core::sync::atomic::Ordering::Relaxed);
     }
 
     /// Draw a host reference without changing the next frame on this thread.
@@ -134,8 +196,8 @@ impl Theme {
     }
 
     pub fn color(self, role: Rgb565) -> Rgb565 {
-        if self == Self::Dark {
-            return role;
+        if self != Self::Light {
+            return palettes::palette(self).map_or(role, |p| p.color(role));
         }
         match role {
             BG => surface(LIGHT_PANEL_RGB),

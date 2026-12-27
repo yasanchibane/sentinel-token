@@ -68,6 +68,7 @@ pub const VENDOR_CONFIG_COMMANDS: u64 = 0x0F; // list the authenticatorConfig ve
 // path's presence-only).
 pub const CONFIG_TARGET_DEV_CONF: u64 = 0x00; // management enabled-apps TLV (EF_DEV_CONF)
 pub const CONFIG_TARGET_PHY: u64 = 0x01; // phy record: VID/PID, USB itf, LED, presence-timeout (EF_PHY)
+pub const CONFIG_TARGET_THEME: u64 = 0x03; // User palette, selected locally on the panel
 pub const CONFIG_TARGET_LED: u64 = 0x02; // LED config block (EF_LED_CONF); applied live after the write
 
 // authenticatorConfig subcommands.

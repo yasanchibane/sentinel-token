@@ -226,9 +226,10 @@ to import the identity into GnuPG. Private keys stay on the device.
 ### Display
 
 Open **Settings → Display** to set brightness, sleep time, touch timeout
-and theme. Tap **Theme** to switch between **Dark** and **Light**. Go back
-to save before unplugging the key. The next boot uses the saved theme
-from the splash screen onward. A fresh key starts in dark mode.
+and theme. Tap **Theme** to preview the next palette. After **Dark** and
+**Light** come **Mocha**, **Nord**, **Gruvbox**, **Tokyo Night**,
+**Rose Pine**, **Solarized** and **Tomorrow**. A fresh key starts in
+**Dark**. Go back to save your choice before unplugging the key.
 
 <p class="panels">
   <picture>
@@ -245,6 +246,31 @@ The key saves brightness, sleep, theme and the first-boot choice in
 `EF_DISPLAY`. Touch timeout
 uses `PresenceTimeout` in `EF_PHY`, the same field as `rsk hw --touch-timeout`.
 A configuration lock blocks host changes. You can still change it on the panel.
+
+#### Upload a custom theme
+
+Use `rsk` 0.3.64 or later with display firmware from 0.5.1. Save the output
+of `rsk theme example` as `theme.json` and edit the five colors. The first
+command checks the file offline. For the other two, connect one display key.
+
+```sh
+rsk theme upload theme.json --check
+rsk theme upload theme.json
+rsk theme show
+```
+
+Enter the FIDO PIN in the terminal if prompted. Enter the device PIN on
+the screen if set, then confirm **Save custom theme?** on the key.
+The CLI checks the stored colors against the file. Reconnect and tap
+**Settings → Display → Theme** until **Custom** appears after **Tomorrow**.
+If **Custom** was already active, the new colors appear at the next boot.
+The built-in palettes remain available.
+
+Each upload replaces the one custom slot. To keep a copy first, save
+the JSON from `rsk theme show`. An empty slot returns `null`.
+Use dark backgrounds, bright text and a bright accent. The
+[color limits](../protocol.md#custom-display-palette) keep the labels
+readable. Warning and destructive actions keep their firmware colors.
 
 ### Security
 

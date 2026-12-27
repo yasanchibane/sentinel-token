@@ -143,7 +143,12 @@ fn theme_switches_in_place_and_survives_reboot() {
     let mut ui = env.ui(Pad::idle());
     assert_eq!(Theme::current(), Theme::Dark);
     let tap = center(rsk_ui::settings_row_rect(3));
-    for wanted in [Theme::Light, Theme::Dark] {
+    for wanted in Theme::ALL
+        .into_iter()
+        .skip(1)
+        .filter(|t| *t != Theme::Custom)
+        .chain([Theme::Dark])
+    {
         let previous = Theme::current();
         let mut dirty = false;
         assert!(matches!(settings_display(tap, &mut dirty), Nav::Stay));
@@ -772,5 +777,38 @@ fn settings_adjustment_pages_show_the_live_values_in_seconds() {
             "{page:?} must paint the live timeout in seconds"
         );
         assert_eq!(ui.shown, None);
+    }
+}
+
+#[test]
+fn custom_theme_is_opt_in_and_an_invalid_slot_cannot_blank_the_panel() {
+    use rsk_fido::display_theme::EF_THEME;
+    use rsk_ui::theme::{self, Theme};
+    let env = Env::new();
+    let slot = [
+        1, 21, 22, 36, 27, 29, 45, 37, 39, 57, 214, 218, 241, 130, 180, 246,
+    ];
+    env.fs.borrow_mut().put(EF_THEME, &slot).unwrap();
+    let mut ui = env.ui(Pad::idle());
+    assert_eq!(Theme::current(), Theme::Dark);
+    assert_eq!(Theme::Tomorrow.next_theme(), Theme::Custom);
+    Theme::Tomorrow.apply();
+    let mut dirty = false;
+    assert!(matches!(
+        settings_display(center(rsk_ui::settings_row_rect(3)), &mut dirty),
+        Nav::Stay
+    ));
+    assert_eq!(Theme::current(), Theme::Custom);
+    env.local(&mut ui).persist_settings(dirty, false);
+    let _reboot = env.ui(Pad::idle());
+    assert_eq!(Theme::current(), Theme::Custom);
+    assert_ne!(theme::color(theme::BG), theme::BG);
+    assert_eq!(theme::color(theme::DANGER), theme::DANGER);
+    assert_eq!(Theme::Custom.next_theme(), Theme::Dark);
+    for invalid in [&[0; 16][..], &[1; 15][..], &[1; 17][..]] {
+        env.fs.borrow_mut().put(EF_THEME, invalid).unwrap();
+        let _fallback = env.ui(Pad::idle());
+        assert_eq!(Theme::current(), Theme::Dark);
+        assert_eq!(Theme::Tomorrow.next_theme(), Theme::Dark);
     }
 }
