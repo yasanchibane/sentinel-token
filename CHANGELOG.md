@@ -38,13 +38,49 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ## [Unreleased]
 
-### Development tools
+<!-- Add changes for the next release here. -->
 
-- Run firmware integration tests against the separate [RS-Key Emulator](https://github.com/RS-Key/rsk-emu).
-  Desktop downloads and the emulator manual now live in that repository.
-  Firmware releases include only firmware and its verification files.
+## [0.5.1] - 2026-12-27
+
+> **Upgrading a 16 MB key provisioned before 0.4.8 wipes its credentials.**
+> The storage location changed in 0.4.8. Before upgrading, register a
+> [second key](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/guides/backup-key.md)
+> and check your [FIDO seed backup](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/guides/seed-backup.md).
+> The seed cannot restore resident passkeys, PIV or OpenPGP keys, OATH
+> accounts or OTP slots. This layout change does not affect 2 MB or 4 MB keys.
+
+### TL;DR
+
+- **KeePassXC** no longer asks for an extra touch during discovery with
+  the affected YubiKey USB presets. Protected slots still require a touch
+  to unlock the database ([#175](https://github.com/RS-Key/RS-Key/issues/175)).
+- **Touchscreen owners** can set up PIV and OpenPGP on USB power alone.
+  The key remembers the theme you pick under **Settings → Display → Theme**.
+- **Token2 Pico** has its own image, `rs-key-v0.5.1-token2-pico.uf2`,
+  with PIN+ rules, the white status LED and BOOTSEL for confirmation.
+- **FIDO registrations** now use the credential key for most packed
+  attestations. Enterprise attestation and U2F keep their previous behavior.
+- **PIV administrators** can provision an attestation issuer in slot F9.
+  The slot survives a factory reset. Revoke or rotate the issuer before
+  handing the key to another user.
+- **Downloads** include 16 firmware images and their verification files.
+  Get the desktop app from [RS-Key Emulator releases](https://github.com/RS-Key/rsk-emu/releases).
+  The [emulator manual](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/emulator/overview.md)
+  stays with the firmware documentation.
 
 ### Firmware
+
+- Use the YubiKey NEO or 5 USB strings during discovery if the saved
+  profile still has the stock RS-Key name. Custom labels and stored
+  profiles stay intact (#175, bcdDevice 0x0C0E).
+- Record each USB SETUP before the controller driver consumes it. A late
+  `SET_CONFIGURATION` could otherwise leave a configured key silent on
+  the first HID INIT. **bcdDevice → 0x0C07**
+- Publish separate Secure and Non-secure software bills of materials
+  alongside the reproducible UF2 images. The signed `SHA256SUMS` covers
+  all 16 images and both inventories.
+
+#### Trusted display
 
 - Open **Settings → Display → Theme** to compare color samples and pick
   a theme by name. **RS-Key Dark** and **RS-Key Light** come first,
@@ -55,11 +91,7 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 - Refresh the Home passkey count and device PIN status after a host
   command changes them. The card updates as soon as the key is idle
   (#186, bcdDevice 0x0C0F).
-- Avoid an extra touch during KeePassXC discovery when switching to the
-  YubiKey NEO or 5 USB identity left the stock RS-Key name in the profile.
-  Unlocking still requires a touch on protected slots (#175, bcdDevice 0x0C0E).
-- Choose **Dark** or **Light** on the key under **Settings → Display → Theme**.
-  The panel defaults to dark and remembers the selection across boots.
+- The panel defaults to **Dark** and remembers the selection across boots.
   Blend icons and circular controls against the active background
   (bcdDevice 0x0C0D).
 - Set up PIV and OpenPGP from the trusted display with USB power alone.
@@ -81,17 +113,136 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   mark the active tab with a blue line.
   Give the back button a round face while keeping its full touch area.
   Hold buttons keep their dark labels as the progress bar advances.
-- Keep the reproducible UF2 builds and the separate Secure and Non-secure
-  dependency inventories in the same release as the emulator.
+- Keep the tab and applet rendering stacks separate so opening Apps fits
+  the display board's stack budget. **bcdDevice → 0x0C02**.
+- Poll touch more frequently on the idle Home screen. When switching tabs,
+  repaint the body and changed navigation items while keeping the status bar.
+  **bcdDevice → 0x0C01**.
+- Render clipped display bands directly from runs of RGB565 pixels.
+  Keep the row position between runs to reduce work during screen changes.
+  **bcdDevice → 0x0C00**.
+
+#### FIDO and PIV
+
+- **FIDO credentials self-attest by default.** Ordinary packed registrations
+  return `{alg, sig}` signed by the credential key, with the exact selected COSE
+  identifier. This extends the ES256 fix for Keeper (`0x0C03`) to other ECDSA
+  curves, ML-DSA-44, ML-DSA-65 and their composites. Standalone Ed25519 keeps
+  the device certificate for Windows Hello (#26), as do both ML-DSA-87 variants
+  to fit CTAPHID. Enterprise attestation, explicit `none` and U2F are unchanged.
+  The metadata statements include `basic_surrogate`. **bcdDevice → 0x0C04**.
+- **bcdDevice → 0x0C05** for a refactor of the self-attestation signature
+  length check. No behavior change. An empty signature still aborts registration
+  before the credential is stored.
+- **Opt-in self-attestation for both ML-DSA-87 variants.**
+  With `pqc-self-attestation`, ordinary `-50` and `-57` credentials also
+  sign their own registration. A response that cannot fit a standard HID
+  message fails before storage. Enterprise requests retain their certificates.
+- **Experimental ML-DSA-44 enterprise enrollment.** With `pqc-attestation`,
+  `rsk fido attestation pq` requests a key, installs a directly issued
+  certificate, reports its presence or clears it. The separate
+  `pqc-long-attestation` experiment requires a matching test client.
+  Offboarding checks for active or pending PQ records before wiping and
+  after the FIDO reset. Both emulator backends accept these build features. **bcdDevice → 0x0C06**
+- The opt-in `composite-pqc` feature enables and advertises five draft composite
+  ML-DSA/ECDSA and ML-DSA/Ed25519 algorithms. Released `-pqc` builds exclude them.
+  Builds without the feature keep composite credentials in storage and skip
+  them during sign-in and per-RP credential enumeration. **bcdDevice → 0x0BFF**.
+- **[PIV attestation provisioning](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/guides/piv.md#attestation).**
+  Management authentication now allows importing or generating F9 and
+  replacing its certificate independently. ATTEST uses the current issuer,
+  including corporate chains, and encodes the device serial as a DER INTEGER.
+  **PIV reset, factory reset and offboarding retain F9.** Revoke or rotate
+  the issuer before reassignment. Existing self-signed identities load in
+  place. Avoid downgrading after provisioning. `rsk offboard` warns before
+  confirmation. **bcdDevice → 0x0BFD**, rsk 0.3.60.
+
+#### Token2 Pico and PIN policy
+
+- **Token2 Pico release image.** `rs-key-v0.5.1-token2-pico.uf2` combines
+  the 16 MiB board preset with `pinplus`. It keeps the RS-Key AAGUID and
+  USB identity. `strict-up` and `advertise-pqc` stay off.
+- **Token2 Pico board preset.** `BOARD=token2-pico` selects 16 MiB flash
+  and BOOTSEL for user presence. The initial preset used GPIO22
+  (bcdDevice 0x0BF8). The release image uses GPIO25.
+- **Status LED.** The white LED on GPIO25 flashes for 100 ms every
+  3 seconds when idle. It alternates on and off every 50 ms for a touch
+  request and every 200 ms during processing. GPIO22 stays unused
+  (bcdDevice 0x0BF9).
+- **Custom LED timing.** Set `LED_IDLE_MS`, `LED_PROCESSING_MS`,
+  `LED_TOUCH_MS` and `LED_BOOT_MS` as `ON,OFF` pairs in milliseconds
+  (1–10,000 each), or use the matching `[led]` fields in the board file.
+  The `gpio` backend and `legacy` effect keep their previous defaults.
+  The build rejects touch timings identical to idle or processing so
+  users can tell the prompts apart on a single-color LED.
+- **Token2 PIN+ policy.** The opt-in `pinplus` feature follows the rules
+  of Token2's PIN+ keys, ported from their published applet
+  ([token2/pin_plus_firmware](https://github.com/token2/pin_plus_firmware),
+  `CustomFunction.java`). The floor is six code points, as in `strong-pin`. An
+  all-digit PIN is refused if every step between neighbours is the same
+  (`123456`, `654321`, `000000`, `1357`), if it is a palindrome (`123321`), or if
+  a digit appears more than three times in a row (`901111`). Any other PIN needs
+  at least ten code points from two of upper case, lower case, digits and
+  symbols. Non-ASCII characters count as symbols. Control characters are
+  refused. A higher `setMinPINLength` still applies to both kinds of PIN.
+  The host `setPIN`/`changePIN` commands and the trusted-display keypad
+  enforce the same policy. GetInfo reports `pinComplexityPolicy` (`0x1B`)
+  as `true`. With both features enabled, `pinplus` takes precedence over
+  the `strong-pin` shape rule. The default build is unchanged (bcdDevice 0x0BF7).
+
+#### Diagnostics and dependencies
+
+- **Rollback and storage diagnostics (#158).** The firmware and
+  `rsk secure-boot status` now read the highest set rollback bit after
+  majority voting, including skipped versions. Rescue READ `1E/07` and
+  `1E/09` distinguish storage recovery (`0020`) from an unreadable fused
+  key (`FFFE`). `rsk otp status` explains the ambiguity on older firmware.
+  **bcdDevice → 0x0BFC**, rsk 0.3.59.
+- **Secure Boot status (#161).** `rsk status`, `rsk inventory list` and
+  `rsk-tui` show page 1 and 2 lock completeness separately from hardening.
+  Rescue READ `1E/03` with P2 `01` adds those details. P2 `00` retains
+  the three-byte reply. `rsk secure-boot status` warns when page 1 already
+  blocks further hardening through BOOTSEL. The `LOCKED` requirements are
+  unchanged. **bcdDevice → 0x0BFB**, rsk 0.3.58, rsk-tui 0.3.26.
+- Update `p521` to 0.14.1 for RUSTSEC-2026-0662 in the firmware, emulator, and
+  fuzz builds. **bcdDevice → 0x0BFA.**
 
 ### Host tools
 
+- Run firmware integration tests against the standalone
+  [RS-Key Emulator](https://github.com/RS-Key/rsk-emu) on Native and Picoem.
 - Move the CLI, dashboard and both emulator SDKs out of `tools/` and pin them in
   `flake.lock`. The `rsk`, `rsk-tui` and `rs-key-sdk` outputs keep their
   names. Build the npm archive with `nix build '.#typescript-rs-key-sdk^dist'`.
+- `rsk` 0.3.62 checks the packed certificate subject and validity period
+  before starting an ML-DSA-44 enterprise attestation rotation.
+- **TUI dependencies.** rsk-tui 0.3.27 updates `ecdsa` to 0.17.1
+  (RUSTSEC-2026-0675) and `elliptic-curve` to 0.14.3, matching the
+  firmware and emulator.
+- Updated the TUI's test-only `serde_json` dependency to 1.0.157 to resolve three
+  RustSec advisories.
+- Repository scripts are [grouped by task](https://github.com/RS-Key/RS-Key/blob/v0.5.1/scripts/README.md).
+  The five top-level commands keep their paths. Emulator utilities moved
+  to [rsk-emu](https://github.com/RS-Key/rsk-emu). The firmware compatibility
+  suite stays in `tests/compat/`.
+- Betterleaks scans staged changes in the pre-commit hook and Git history
+  in `check.sh` and CI. Re-enter `nix develop` to pick up the new scanner.
+- Run compatibility tests through the installed emulator and SDK. Retire
+  the Lab test runner and use `RSK_TEST_*` inside the private guest fixtures.
+  Reject inconsistent guest results and links in exported artifacts.
+- Retire the `rsk-emu` container image. Linux CI checks the installed
+  emulator and SDK on x86-64 and ARM64.
 
 ### Emulator
 
+- [RS-Key Emulator](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/emulator/overview.md) now uses one Rust
+  executable for the desktop and command line. A new key uses manual
+  presence. Choose native or picoem, save a profile, reconnect a key or
+  restore an independent snapshot. Protocol scripts now use `rsk-emu raw`.
+- Package RS-Key Emulator for Linux x86-64 and ARM64, Apple silicon and
+  Windows x64. The emulator release tag must match the version in
+  `Cargo.toml`. Verify downloads against the emulator's own signed
+  checksums and build provenance.
 - Correct the RP2350-One rear view. The side row now starts at GND above
   GPIO25 and ends at GPIO17. The edge labels appear on the front only.
 - Fix the Token2 Pico rear labels for the white LED (GPIO25) and RGB
@@ -111,14 +262,12 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   The window theme only affects the desktop interface.
 - Reduce touch latency by keeping the last preview until the panel changes.
   Skip empty display clocks between Picoem DMA transfers.
-
 - Keep Hold to approve active as the progress bar crosses its label.
   Show progress on the button and stop a hold when the pointer leaves it.
 - Publish complete display previews during startup and skip redundant
   panel reads. Remove overlapping board material inside plated holes.
 - Reconstruct selected Timeline screens from recognized tab and prompt
   events, with account and site details hidden.
-
 - Send touchscreen input on pointer down. Renew only an active contact
   during a hold. Skip unchanged preview transfers and accelerate bundled
   Picoem display writes with the byte shifter from revision `bf7a66e`.
@@ -147,98 +296,43 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   Inspect the board in 3D while using PICOBOOT and mass storage over
   USB/IP, then restart from virtual flash.
 
-- Package RS-Key Emulator for Linux x86-64 and ARM64, Apple silicon and
-  Windows x64. The release tag sets the application version. Verify each
-  download against the common Sigstore checksum bundle and build provenance.
-
-### Detailed changes
-
-- Retire the `rsk-emu` container image. Linux CI checks the installed
-  emulator and SDK on x86-64 and ARM64.
-- Record each USB SETUP before the controller driver consumes it. A late
-  `SET_CONFIGURATION` could otherwise leave a configured key silent on
-  the first HID INIT. **bcdDevice → 0x0C07**
-- The emulator inspector pairs extended enterprise MakeCredential replies
-  with their requests, including replies above 7,609 bytes.
-- `rsk` 0.3.62 checks the packed certificate subject and validity period
-  before starting an ML-DSA-44 enterprise attestation rotation.
-
-- **FIDO credentials self-attest by default.** Ordinary packed registrations
-  return `{alg, sig}` signed by the credential key, with the exact selected COSE
-  identifier. This extends the ES256 fix for Keeper (`0x0C03`) to other ECDSA
-  curves, ML-DSA-44, ML-DSA-65 and their composites. Standalone Ed25519 keeps
-  the device certificate for Windows Hello (#26), as do both ML-DSA-87 variants
-  to fit CTAPHID. Enterprise attestation, explicit `none` and U2F are unchanged.
-  The metadata statements include `basic_surrogate`. **bcdDevice → 0x0C04**.
-- **bcdDevice → 0x0C05** for a refactor of the self-attestation signature
-  length check. No behavior change. An empty signature still aborts registration
-  before the credential is stored.
-
-- Update the picoem backend to reduce the cost of memory access checks
-  and DMA transfers when running display firmware.
-
-- Release the matching SDK breakpoint when cancellation arrives before
-  the pause reply, including on Windows named pipes.
-
-- Explain how to attach multiple clients to a running key and run isolated
-  attempts from one snapshot in the CLI and both SDKs. Show the library
-  and snapshot commands in emulator help.
-
-- Create private temporary SDK libraries on Windows even when the system
-  temporary directory grants access to other accounts.
-
-- Run compatibility tests through the installed emulator and SDK. Retire
-  the Lab test runner and use `RSK_TEST_*` inside the private guest fixtures.
-  Reject inconsistent guest results and links in exported artifacts.
-
-- Link pytest and Playwright attempts to Inspector events. Show changes
-  in control ownership and backend health alongside pending requests.
+#### Profiles, snapshots and control
 
 - Create a stopped device or start it immediately in the desktop app.
   Validate saved profiles and configure new devices from them. Resolve
   device features against the selected sources and pin their dependencies
   in the build cache. Require a build ID for a local checkout in the GUI.
-
 - Fix snapshots of live devices by excluding the owner marker. Report a
   successful save separately from a worker restart failure. Verify build
   identity, flash geometry and OTP before publishing a copy. Restrict
   Windows libraries and exported state archives to private access.
-
 - Resolve saved and live names consistently across filesystems. Reserve
   Windows device names and object IDs. List a starting key without waiting
   for firmware boot and report the current state in status and list.
-
 - Bind desktop takeovers and breakpoint cleanup to the controller and
   pause that the client observed. Show Events when a test pauses. Report
   uncertain input delivery across the CLI and SDKs without replaying it.
-
 - Restrict the emulator control pipe to the current Windows user. Reject
   invalid message IDs, leases and event deadlines before changing state.
   Document the local Control API v1 for third-party clients.
-
 - Detach the key's own MacUSBIP client when its owner dies, including
   during attachment. On Windows, wait for Plug and Play to finish
   removing an interrupted key. Native flash writes now update only the affected
   bytes so an interrupted write cannot truncate the entire image.
-
 - Keep OTP keystrokes disabled on host attachment, even with an inherited
   test setting. Report the actual keyboard permission on isolated exports.
   Time Picoem button pulses on the virtual board clock.
-
 - List stopped and running saved keys separately from temporary keys in
   the sidebar. Reopen the last saved selection without starting the key
   and filter snapshots by their source device.
-
 - Show interrupted saved keys in the library and report the previous
   interruption on restart. A dead owner's address no longer prevents
   selecting the remaining live key or saving a recovery snapshot.
 - Release pending screen contacts on control handoff, lease expiry and
   yield. Late input carrying an old lease returns `stale`.
-
 - Give USB identity, credential, firmware revision and filename fields
   room for full values in the desktop profile editor. The save row is
   visible when the editor opens at 1024 × 768.
-
 - Manage persistent virtual keys, imported profiles and independent named
   snapshots from the desktop, `rsk-emu` and the Python and TypeScript SDKs.
   Restore a saved key with a backup or start a disposable copy for a test.
@@ -250,15 +344,67 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 - Choose firmware features in the profile editor and provision LED brightness,
   HOTP slots and enabled applications. Keep the owner available for restart
   if its worker exits unexpectedly.
+- Configure USB, presence timeout, PIN policy and board in the desktop
+  profile editor. Reuse an unmodified branch build offline by commit ID.
+- Select a device revision in an emulator profile. Build a native worker
+  or a firmware ELF from bundled or local sources, check prerequisites
+  with `doctor --build` and reuse a verified build by ID.
+- Run native USB devices behind a private process boundary. The owner
+  exports USB and verifies the worker before a host can attach.
+- Group emulator commands in the CLI help and reject conflicting USB modes and incompatible provisioning settings before opening a key store.
+- Picoem can prepare a `Yubikey5` profile using the firmware's persistent
+  USB settings. Only the native worker receives the `--yubico` switch.
+- Interrupting an emulator build with Ctrl+C on Unix cleans up its
+  temporary sources and skips the remaining backend.
 
-- Keep the tab and applet rendering stacks separate so opening Apps fits
-  the display board's stack budget. **bcdDevice → 0x0C02**.
-- Poll touch more frequently on the idle Home screen. When switching tabs,
-  repaint the body and changed navigation items while keeping the status bar.
-  **bcdDevice → 0x0C01**.
-- Render clipped display bands directly from runs of RGB565 pixels.
-  Keep the row position between runs to reduce work during screen changes.
-  **bcdDevice → 0x0C00**.
+#### Recordings and SDKs
+
+- [Device recordings](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/emulator/recordings.md)
+  include a local timeline, JSON statistics and a portable archive.
+  Recordings omit credentials and snapshots. Reproduction requires the
+  original inputs and starts a separate disposable key.
+- The [RS-Key SDK](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/emulator/sdk.md) exposes `Emulator` and `Device`
+  in Python and TypeScript. The optional pytest and Playwright fixtures
+  link event intervals to each attempt and retain device reports on
+  unexpected failures, including failed cleanup. Application processes
+  and test results belong to the caller.
+- The emulator inspector pairs extended enterprise MakeCredential replies
+  with their requests, including replies above 7,609 bytes.
+- Release the matching SDK breakpoint when cancellation arrives before
+  the pause reply, including on Windows named pipes.
+- Explain how to attach multiple clients to a running key and run isolated
+  attempts from one snapshot in the CLI and both SDKs. Show the library
+  and snapshot commands in emulator help.
+- Create private temporary SDK libraries on Windows even when the system
+  temporary directory grants access to other accounts.
+- Link pytest and Playwright attempts to Inspector events. Show changes
+  in control ownership and backend health alongside pending requests.
+- Let the Node SDK wait for the display during the first USB connection.
+  Prompts from an earlier connection or session still fail as stale.
+  A locator action keeps its requested timeout while waiting for a prompt.
+- Allow 420 seconds by default to start a picoem key, including first
+  boot and profile setup. The Node SDK accepts `timeoutSeconds` and
+  preserves launcher errors when a failed start leaves a control socket.
+- Keep SDK event intervals on skipped pytest setup and label an
+  unobserved final event in pytest and Playwright diagnostics.
+- Inspect recorded sessions in the emulator window. Report missing events,
+  unfinished prompts, host USB timings and the first reconnect error.
+  Reconnects past the deadline no longer count as successful samples.
+- Start keys from the Python and Node SDKs on Windows without waiting for
+  the owner to exit. Handle busy Python control pipes and an empty PC/SC
+  reader list in Windows service sessions.
+- Preview device reproduction with `reproduce --check-only`. Use `step`
+  to mark application actions and `follow` to check a live repeat.
+- Check build prerequisites, select a device version and start cached
+  builds through the Python and TypeScript SDKs.
+- CCID-only keys report their automatically selected reader to both SDKs.
+  Readiness follows the configured interfaces. Python rejects a wait for
+  an unavailable OTP keyboard immediately.
+
+#### Display and input
+
+- Update the picoem backend to reduce the cost of memory access checks
+  and DMA transfers when running display firmware.
 - Start locally attached picoem display keys with a single firmware boot.
   Batch idle waits and queued LCD transfers on the bundled image. The
   panel still samples every pixel bit, and unplugging still cuts power.
@@ -272,174 +418,38 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 - Organize the emulator window around individual keys. Inspect the live
   framebuffer, follow event changes, compare build metadata and run
   reconnect tests. Open recordings in a separate read-only view.
-
 - Keep desktop and SDK display reads responsive when the native board
   takes a full polling interval to produce a frame.
 - Wait for a denied display prompt to close before returning from
   `deny`. A second identical request can now get its own request ID.
-- Let the Node SDK wait for the display during the first USB connection.
-  Prompts from an earlier connection or session still fail as stale.
-  A locator action keeps its requested timeout while waiting for a prompt.
-- Allow 420 seconds by default to start a picoem key, including first
-  boot and profile setup. The Node SDK accepts `timeoutSeconds` and
-  preserves launcher errors when a failed start leaves a control socket.
+- Wait for a stable screen before issuing an input request so a keypad
+  still being drawn cannot receive a PIN for a different prompt.
+
+#### USB and platform fixes
+
 - Keep the running virtual key available if restoring its initial
   snapshot fails during the copy.
-- Configure USB, presence timeout, PIN policy and board in the desktop
-  profile editor. Reuse an unmodified branch build offline by commit ID.
-- Keep SDK event intervals on skipped pytest setup and label an
-  unobserved final event in pytest and Playwright diagnostics.
-- Inspect recorded sessions in the emulator window. Report missing events,
-  unfinished prompts, host USB timings and the first reconnect error.
-  Reconnects past the deadline no longer count as successful samples.
 - Keep the Windows control pipe open for the final `stop` reply when a
   key shuts down faster than the client reads.
 - Recognize the MSVC linker help response in Windows build checks and
   point out a conflicting MSYS `link.exe` on PATH.
-- Wait for a stable screen before issuing an input request so a keypad
-  still being drawn cannot receive a PIN for a different prompt.
 - On Linux, `--sudo-usbip` checks port inventory access before attaching
   and reads the controller records as the importing account.
 - Keep Windows screen input responsive while checking the USB controller,
   HID interfaces and PC/SC reader in the background.
 - Keep picoem USB deadlines on host time during display rendering while
   preserving the board clock for touch and screen updates.
-- Start keys from the Python and Node SDKs on Windows without waiting for
-  the owner to exit. Handle busy Python control pipes and an empty PC/SC
-  reader list in Windows service sessions.
 - Keep Linux virtual keys connected across temporary USB/IP inventory
   failures. Report the client error if the controller stays unavailable.
-
 - Check offline Cargo dependencies for each device build and preserve
   the original revision for a pinned build when a branch moves.
-
 - Wait for a virtual PC/SC reader to leave the system before reconnecting.
   Set `RSK_EMU_MACUSBIP` for a nonstandard MacUSBIP installation.
-
-- Preview device reproduction with `reproduce --check-only`. Use `step`
-  to mark application actions and `follow` to check a live repeat.
-
-- Check build prerequisites, select a device version and start cached
-  builds through the Python and TypeScript SDKs.
-
-- Select a device revision in an emulator profile. Build a native worker
-  or a firmware ELF from bundled or local sources, check prerequisites
-  with `doctor --build` and reuse a verified build by ID.
-
-- Run native USB devices behind a private process boundary. The owner
-  exports USB and verifies the worker before a host can attach.
-
-- Group emulator commands in the CLI help and reject conflicting USB modes and incompatible provisioning settings before opening a key store.
-
-- Repository scripts are [grouped by task](scripts/README.md). The five
-  top-level commands keep their paths. Emulator utilities now live in
-  `tools/emu/scripts/` and the RS-Key compatibility suite in `tests/compat/`.
-
-- [RS-Key Emulator](docs/emulator/overview.md) now uses one Rust
-  executable for the desktop and command line. A new key uses manual
-  presence. Choose native or picoem, save a profile, reconnect a key or
-  restore an independent snapshot. Protocol scripts now use `rsk-emu raw`.
-- [Device recordings](docs/emulator/control.md#record-a-device-session)
-  include a local timeline, JSON statistics and a portable archive.
-  Recordings omit credentials and snapshots. Reproduction requires the
-  original inputs and starts a separate disposable key.
-- The [RS-Key SDK](docs/emulator/sdk.md) exposes `Emulator` and `Device`
-  in Python and TypeScript. The optional pytest and Playwright fixtures
-  link event intervals to each attempt and retain device reports on
-  unexpected failures, including failed cleanup. Application processes
-  and test results belong to the caller. The former Lab runner is now
-  confined to the repository's Linux guest regression fixtures.
-- CCID-only keys report their automatically selected reader to both SDKs.
-  Readiness follows the configured interfaces. Python rejects a wait for
-  an unavailable OTP keyboard immediately.
-- Picoem can prepare a `Yubikey5` profile using the firmware's persistent
-  USB settings. Only the native worker receives the `--yubico` switch.
-- Interrupting an emulator build with Ctrl+C on Unix cleans up its
-  temporary sources and skips the remaining backend.
 - Both emulator backends handle QEMU bus reset over usbredir, clear
   transport state and retain flash. The display accepts panel requests
   over inherited pipes. The Windows build uses the native executable.
-
 - The picoem USB host controller now limits IN replies to the requested
   transfer length, matching the native emulator for short PC/SC reads.
-
-- Betterleaks scans staged changes in the pre-commit hook and Git history
-  in `check.sh` and CI. Re-enter `nix develop` to pick up the new scanner.
-
-- **Experimental ML-DSA-44 enterprise enrollment.** With `pqc-attestation`,
-  `rsk fido attestation pq` requests a key, installs a directly issued
-  certificate, reports its presence or clears it. The separate
-  `pqc-long-attestation` experiment requires a matching test client.
-  Offboarding checks for active or pending PQ records before wiping and
-  after the FIDO reset. Both emulator backends accept these build features. **bcdDevice → 0x0C06**
-
-- **Opt-in self-attestation for both ML-DSA-87 variants.**
-  With `pqc-self-attestation`, ordinary `-50` and `-57` credentials also
-  sign their own registration. A response that cannot fit a standard HID
-  message fails before storage. Enterprise requests retain their certificates.
-
-- The opt-in `composite-pqc` feature enables and advertises five draft composite
-  ML-DSA/ECDSA and ML-DSA/Ed25519 algorithms. Released `-pqc` builds exclude them.
-  Builds without the feature keep composite credentials in storage and skip
-  them during sign-in and per-RP credential enumeration. **bcdDevice → 0x0BFF**.
-
-- **Token2 Pico release image.** `rs-key-<tag>-token2-pico.uf2` combines
-  the 16 MiB board preset with `pinplus`. It keeps the RS-Key AAGUID and
-  USB identity. `strict-up` and `advertise-pqc` stay off.
-- **[PIV attestation provisioning](docs/guides/piv.md#attestation).**
-  Management authentication now allows importing or generating F9 and
-  replacing its certificate independently. ATTEST uses the current issuer,
-  including corporate chains, and encodes the device serial as a DER INTEGER.
-  **PIV reset, factory reset and offboarding retain F9.** Revoke or rotate
-  the issuer before reassignment. Existing self-signed identities load in
-  place. Avoid downgrading after provisioning. `rsk offboard` warns before
-  confirmation. **bcdDevice → 0x0BFD**, rsk 0.3.60.
-
-- **Rollback and storage diagnostics (#158).** The firmware and
-  `rsk secure-boot status` now read the highest set rollback bit after
-  majority voting, including skipped versions. Rescue READ `1E/07` and
-  `1E/09` distinguish storage recovery (`0020`) from an unreadable fused
-  key (`FFFE`). `rsk otp status` explains the ambiguity on older firmware.
-  **bcdDevice → 0x0BFC**, rsk 0.3.59.
-- **Secure Boot status (#161).** `rsk status`, `rsk inventory list` and
-  `rsk-tui` show page 1 and 2 lock completeness separately from hardening.
-  Rescue READ `1E/03` with P2 `01` adds those details. P2 `00` retains
-  the three-byte reply. `rsk secure-boot status` warns when page 1 already
-  blocks further hardening through BOOTSEL. The `LOCKED` requirements are
-  unchanged. **bcdDevice → 0x0BFB**, rsk 0.3.58, rsk-tui 0.3.26.
-- **TUI dependencies.** rsk-tui 0.3.27 updates `ecdsa` to 0.17.1
-  (RUSTSEC-2026-0675) and `elliptic-curve` to 0.14.3, matching the
-  firmware and emulator.
-- Update `p521` to 0.14.1 for RUSTSEC-2026-0662 in the firmware, emulator, and
-  fuzz builds. **bcdDevice → 0x0BFA.**
-- **Build-time LED blink timing, and the Token2 Pico's status LED.** Four knobs,
-  `LED_IDLE_MS`, `LED_PROCESSING_MS`, `LED_TOUCH_MS` and `LED_BOOT_MS` (`ON,OFF`
-  in milliseconds, each `1..=10000`; board files: `[led] idle_ms` and so on), set
-  the on/off blink of the `gpio` backend and the `legacy` effect. The defaults are
-  the old fixed table, so other builds are unchanged. The build refuses a touch
-  timing equal to idle or processing, since on a single-colour LED the timing is
-  all that marks the touch prompt. `token2-pico` now drives the board's white LED
-  on GPIO25 (the WS2812-footprint part on GPIO22 does not light) with Token2's
-  shipped pattern: one 100 ms blink every 3 s when idle, 50/50 ms for touch, and
-  200/200 ms for processing. **bcdDevice → 0x0BF9.**
-- **Token2 Pico board preset.** `BOARD=token2-pico` selects 16 MiB flash, the
-  WS2812 LED on GPIO22, and BOOTSEL for user presence. **bcdDevice → 0x0BF8.**
-- Updated the TUI's test-only `serde_json` dependency to 1.0.157 to resolve three
-  RustSec advisories.
-- **`pinplus` build: Token2 PIN+ PIN complexity.** An opt-in Cargo feature that
-  enforces the rule of Token2's PIN+ keys, ported from their published applet
-  ([token2/pin_plus_firmware](https://github.com/token2/pin_plus_firmware),
-  `CustomFunction.java`). The floor is six code points, as in `strong-pin`. An
-  all-digit PIN is refused if every step between neighbours is the same
-  (`123456`, `654321`, `000000`, `1357`), if it is a palindrome (`123321`), or if
-  a digit appears more than three times in a row (`901111`). Any other PIN needs
-  at least ten code points from two of upper case, lower case, digits and
-  symbols; a non-ASCII code point counts as a symbol, and control characters are
-  refused. A higher `setMinPINLength` still applies to both. The rule runs on the
-  host `setPIN`/`changePIN` path and the trusted-display pad, getInfo
-  `pinComplexityPolicy` (`0x1B`) answers `true`, and it takes precedence over the
-  `strong-pin` shape rule when both features are on. The default build is
-  unchanged. **bcdDevice → 0x0BF7.**
 
 ## [0.5.0] - 2026-12-03
 
@@ -17174,7 +17184,8 @@ family that keeps the "enterprise" features in the open tree.
   signature of it, and a CycloneDX SBOM. See
   [docs/releases.md](docs/releases.md) to verify a download.
 
-[Unreleased]: https://github.com/TheMaxMur/RS-Key/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/RS-Key/RS-Key/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/RS-Key/RS-Key/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.11...v0.5.0
 [0.4.11]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.10...v0.4.11
 [0.4.10]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.9...v0.4.10
