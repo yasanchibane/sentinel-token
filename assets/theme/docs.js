@@ -15,8 +15,27 @@
     if (element.textContent.trimStart().startsWith('⚠')) element.classList.add('warning')
   }
 
+  const darkSources = document.querySelectorAll('main picture source[media="(prefers-color-scheme: dark)"]')
+  // print.html rebases img src but leaves sibling srcset paths relative to their chapters.
+  const printBook = document.body.classList.contains('print-book')
+  if (printBook) {
+    for (const source of darkSources) source.srcset = source.srcset.replace(/^(?:\.\.\/)+/, '')
+  }
+  // Use the example itself so downloaded files match this version of the book.
+  for (const link of document.querySelectorAll('main a[data-example]')) {
+    const code = document.getElementById(link.dataset.example)?.querySelector('pre code')
+    if (!code || printBook) continue
+    link.download = link.textContent
+    link.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(code.textContent)
+  }
+
   function reflectTheme() {
-    appearance.setAttribute('aria-pressed', root.classList.contains('ayu'))
+    const dark = root.classList.contains('ayu')
+    appearance.setAttribute('aria-pressed', dark)
+    // GitHub follows the system. The book can override it with a saved theme.
+    for (const source of darkSources) {
+      source.media = dark ? 'all' : 'not all'
+    }
   }
   appearance.addEventListener('click', () => {
     const theme = root.classList.contains('ayu') ? 'light' : 'ayu'
@@ -129,65 +148,16 @@
     }
   }
 
-  // Keep the original Markdown diagram available when scripts are disabled.
-  const original = document.querySelector('main img[src="images/what-it-is.svg"]')
   const overview = document.querySelector('#board-overview')
-  if (original && overview) {
-    const table = original.closest('p')?.previousElementSibling
-    if (table?.matches('.table-wrapper')) {
-      table.classList.add('facts')
-      table.before(overview.content)
-      original.closest('p').remove()
-    }
+  if (overview) {
+    document.querySelector('main img[src="images/rp2350-one.webp"]')?.closest('p')?.replaceWith(overview.content)
   }
-
-  const viewer = document.querySelector('.diagram-view')
-  const canvas = viewer.querySelector('div')
-  viewer.addEventListener('click', () => viewer.close())
-  // Keep mdBook's chapter shortcuts out of the dialog, including Escape and arrows.
-  viewer.addEventListener('keydown', event => event.stopPropagation())
-  viewer.addEventListener('touchstart', event => event.stopPropagation(), { passive: true })
-
-  function enlarge(event) {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-    const diagram = event.currentTarget.querySelector('svg, img')
-    if (!diagram) return
-    event.preventDefault()
-    // Move the SVG so Mermaid's marker IDs stay unique and the page keeps its height.
-    const space = document.createElement('span')
-    space.style.display = 'block'
-    space.style.height = diagram.getBoundingClientRect().height + 'px'
-    diagram.replaceWith(space)
-    canvas.classList.toggle('mermaid', diagram.matches('svg'))
-    if (diagram.viewBox) {
-      const { width, height } = diagram.viewBox.baseVal
-      canvas.style.setProperty('--diagram-width', width + 'px')
-      canvas.style.setProperty('--diagram-ratio', width / height)
-    }
-    canvas.append(diagram)
-    viewer.addEventListener('close', () => {
-      canvas.classList.remove('mermaid')
-      space.replaceWith(diagram)
-    }, { once: true })
-    viewer.showModal()
-    canvas.scrollTo(0, 0)
-  }
-
-  for (const chart of document.querySelectorAll('main pre.mermaid')) {
-    chart.tabIndex = 0
-    chart.setAttribute('role', 'button')
-    chart.setAttribute('aria-label', 'Enlarge diagram')
-    chart.addEventListener('click', enlarge)
-    chart.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') enlarge(event)
-    })
-  }
-  for (const image of document.querySelectorAll('main img[src$=".svg"], main img[src^="data:image/svg+xml"]')) {
-    const trigger = image.parentElement
-    if (trigger.matches('label.checkbox-label') || trigger.href === image.src) {
-      trigger.classList.add('diagram-link')
-      trigger.addEventListener('click', enlarge)
-    }
+  const board = document.querySelector('main [data-board]')
+  if (board && location.protocol !== 'file:' && !navigator.connection?.saveData &&
+      window.WebGL2RenderingContext && window.DecompressionStream && window.ResizeObserver &&
+      window.IntersectionObserver && !printBook) {
+    const module = new URL('images/boards/viewer.js', document.baseURI)
+    import(module).catch(error => console.warn('Using still board renders', error))
   }
 
   document.addEventListener('DOMContentLoaded', () => {

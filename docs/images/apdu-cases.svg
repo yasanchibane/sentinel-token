@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Copyright (C) 2026 RS-Key contributors -->
-<svg viewBox="0 0 780 603" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ttl dsc" font-family="Geist, system-ui, sans-serif">
+<svg viewBox="0 0 780 603" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ttl dsc" font-family="Geist, Arial, sans-serif">
   <title id="ttl">ISO-7816 short-APDU cases</title>
   <desc id="dsc">The four ISO-7816 short-APDU command structures RS-Key's CCID applets use. Every command starts with the four-byte header CLA INS P1 P2. Case 1 is header only; Case 2 adds a one-byte Le (expected response length); Case 3 adds Lc plus Lc bytes of command data; Case 4 adds Lc, data, and Le. Header and the Lc/Le length bytes are shown in blue, the command data payload in teal.</desc>
   <defs>
@@ -8,44 +8,43 @@
       :root {
         --paper: #f8fbff; --surface: #fff; --ink: #101a2b;
         --text: #455369; --muted: #596980; --line: #dce4ed;
-        --edge: #cdd7e3; --blue: #0069e5; --guide: #a2b5cc;
-        --outline: #87b4ec; --active: #eaf3ff; --aqua: #e5f5f6;
-        --teal-edge: #82b7bd;
+        --edge: #cdd7e3; --edge-hover: #b6c4d6; --action: #0069e5;
+        --blue: #0079fa; --active: #eaf3ff; --success: #13734c;
+        --tint: color-mix(in srgb, var(--success) 10%, var(--surface));
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --paper: #202121; --surface: #1b1c1c; --ink: #e7e8e5;
-          --text: #c5c9c6; --muted: #a9adaa; --line: #393b3b;
-          --edge: #484c4e; --blue: #8db9dc; --guide: #61717d;
-          --outline: #507799; --active: #253441; --aqua: #203535;
-          --teal-edge: #4c7978;
+          --text: #c5c9c6; --muted: #a9adaa; --line: #343535;
+          --edge: #444745; --edge-hover: #909590; --action: #8db9dc;
+          --blue: #8db9dc; --active: #253441; --success: #88d8aa;
         }
       }
 
-      .h1{font-size:22px;font-weight:630;letter-spacing:-.7px;fill:var(--ink)}
+      .h1{font-size:22px;font-weight:550;letter-spacing:-.7px;fill:var(--ink)}
       .sub{font-size:13px;fill:var(--text)}
       .lg{font-size:12.5px;fill:var(--text)}
       .rowlab{font-size:13.5px;font-weight:600;fill:var(--ink)}
       .rowsub{font-size:11px;fill:var(--muted)}
       .cell{font-size:12.5px;font-weight:600;fill:var(--ink)}
-      .cellL{font-size:11.5px;font-weight:600;fill:var(--blue)}
+      .cellL{font-size:11.5px;font-weight:600;fill:var(--action)}
       .blab{font-size:11.5px;fill:var(--muted);font-family:'Geist Mono',ui-monospace,monospace}
       .co{font-size:11.5px;fill:var(--text)}
-      .mono{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--blue);font-weight:600}
+      .mono{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--action);font-weight:600}
       .foot{font-size:11px;fill:var(--muted)}
     </style>
   </defs>
-  <rect x="1" y="1" width="778" height="601" rx="12" fill="var(--paper)" stroke="var(--line)" stroke-width="1.25"/>
-  <path transform="translate(29 26.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <rect x="1" y="1" width="778" height="601" rx="12" fill="var(--paper)" stroke="var(--line)"/>
+  <path transform="translate(29 26.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="h1" x="61" y="44">ISO-7816 short-APDU cases</text>
   <text class="sub" x="32" y="68">CCID applets · the command a selected applet receives · §1.1</text>
 
   <!-- legend -->
-  <rect x="470" y="34" width="13" height="13" rx="3" fill="var(--active)" stroke="var(--outline)"/>
+  <rect x="470" y="34" width="13" height="13" rx="3" fill="var(--active)" stroke="var(--blue)"/>
   <text class="lg" x="490" y="45">header</text>
-  <rect x="556" y="34" width="13" height="13" rx="3" fill="var(--surface)" stroke="var(--guide)"/>
+  <rect x="556" y="34" width="13" height="13" rx="3" fill="var(--surface)" stroke="var(--edge-hover)"/>
   <text class="lg" x="576" y="45">Lc / Le length</text>
-  <rect x="678" y="34" width="13" height="13" rx="3" fill="var(--aqua)" stroke="var(--teal-edge)"/>
+  <rect x="678" y="34" width="13" height="13" rx="3" fill="var(--tint)" stroke="var(--success)"/>
   <text class="lg" x="698" y="45">data</text>
   <path d="M32 86H748" stroke="var(--line)"/>
 
@@ -54,10 +53,10 @@
     <text class="rowlab" x="40" y="98">Case 1</text>
     <text class="rowsub" x="104" y="98">command only — no data, no response body</text>
     <g>
-      <rect x="40"  y="108" width="66" height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="106" y="108" width="66" height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="172" y="108" width="66" height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="238" y="108" width="66" height="44" fill="var(--active)" stroke="var(--outline)"/>
+      <rect x="40"  y="108" width="66" height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="106" y="108" width="66" height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="172" y="108" width="66" height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="238" y="108" width="66" height="44" fill="var(--active)" stroke="var(--blue)"/>
       <g stroke="var(--edge)" stroke-width="1"><line x1="106" y1="108" x2="106" y2="152"/><line x1="172" y1="108" x2="172" y2="152"/><line x1="238" y1="108" x2="238" y2="152"/></g>
       <text class="cell" x="73"  y="135" text-anchor="middle">CLA</text>
       <text class="cell" x="139" y="135" text-anchor="middle">INS</text>
@@ -70,11 +69,11 @@
     <text class="rowlab" x="40" y="196">Case 2</text>
     <text class="rowsub" x="104" y="196">expects a response — Le = max bytes back (<tspan class="mono">00</tspan> = up to 256)</text>
     <g>
-      <rect x="40"  y="206" width="66" height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="106" y="206" width="66" height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="172" y="206" width="66" height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="238" y="206" width="66" height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="304" y="206" width="60" height="44" fill="var(--surface)" stroke="var(--guide)"/>
+      <rect x="40"  y="206" width="66" height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="106" y="206" width="66" height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="172" y="206" width="66" height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="238" y="206" width="66" height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="304" y="206" width="60" height="44" fill="var(--surface)" stroke="var(--edge-hover)"/>
       <g stroke="var(--edge)" stroke-width="1"><line x1="106" y1="206" x2="106" y2="250"/><line x1="172" y1="206" x2="172" y2="250"/><line x1="238" y1="206" x2="238" y2="250"/></g>
       <text class="cell"  x="73"  y="233" text-anchor="middle">CLA</text>
       <text class="cell"  x="139" y="233" text-anchor="middle">INS</text>
@@ -88,12 +87,12 @@
     <text class="rowlab" x="40" y="294">Case 3</text>
     <text class="rowsub" x="104" y="294">sends data — no response body</text>
     <g>
-      <rect x="40"  y="304" width="66"  height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="106" y="304" width="66"  height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="172" y="304" width="66"  height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="238" y="304" width="66"  height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="304" y="304" width="54"  height="44" fill="var(--surface)" stroke="var(--guide)"/>
-      <rect x="358" y="304" width="360" height="44" fill="var(--aqua)" stroke="var(--teal-edge)"/>
+      <rect x="40"  y="304" width="66"  height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="106" y="304" width="66"  height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="172" y="304" width="66"  height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="238" y="304" width="66"  height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="304" y="304" width="54"  height="44" fill="var(--surface)" stroke="var(--edge-hover)"/>
+      <rect x="358" y="304" width="360" height="44" fill="var(--tint)" stroke="var(--success)"/>
       <g stroke="var(--edge)" stroke-width="1"><line x1="106" y1="304" x2="106" y2="348"/><line x1="172" y1="304" x2="172" y2="348"/><line x1="238" y1="304" x2="238" y2="348"/></g>
       <text class="cell"  x="73"  y="331" text-anchor="middle">CLA</text>
       <text class="cell"  x="139" y="331" text-anchor="middle">INS</text>
@@ -108,13 +107,13 @@
     <text class="rowlab" x="40" y="392">Case 4</text>
     <text class="rowsub" x="104" y="392">sends data and expects a response</text>
     <g>
-      <rect x="40"  y="402" width="66"  height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="106" y="402" width="66"  height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="172" y="402" width="66"  height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="238" y="402" width="66"  height="44" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="304" y="402" width="54"  height="44" fill="var(--surface)" stroke="var(--guide)"/>
-      <rect x="358" y="402" width="300" height="44" fill="var(--aqua)" stroke="var(--teal-edge)"/>
-      <rect x="658" y="402" width="60"  height="44" fill="var(--surface)" stroke="var(--guide)"/>
+      <rect x="40"  y="402" width="66"  height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="106" y="402" width="66"  height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="172" y="402" width="66"  height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="238" y="402" width="66"  height="44" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="304" y="402" width="54"  height="44" fill="var(--surface)" stroke="var(--edge-hover)"/>
+      <rect x="358" y="402" width="300" height="44" fill="var(--tint)" stroke="var(--success)"/>
+      <rect x="658" y="402" width="60"  height="44" fill="var(--surface)" stroke="var(--edge-hover)"/>
       <g stroke="var(--edge)" stroke-width="1"><line x1="106" y1="402" x2="106" y2="446"/><line x1="172" y1="402" x2="172" y2="446"/><line x1="238" y1="402" x2="238" y2="446"/></g>
       <text class="cell"  x="73"  y="429" text-anchor="middle">CLA</text>
       <text class="cell"  x="139" y="429" text-anchor="middle">INS</text>

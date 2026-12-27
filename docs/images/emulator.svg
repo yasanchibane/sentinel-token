@@ -8,20 +8,23 @@
       :root {
         --paper: #f8fbff; --surface: #fff; --ink: #101a2b;
         --text: #455369; --line: #dce4ed; --edge: #cdd7e3;
-        --dots: #c8d8ea; --blue: #0069e5; --wire: #497cb6;
+        --edge-hover: #b6c4d6; --dots: #c8d8ea; --action: #0069e5;
+        --blue: #0079fa;
+        --wire: color-mix(in srgb, var(--blue) 48%, var(--edge-hover));
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --paper: #202121; --surface: #1b1c1c; --ink: #e7e8e5;
-          --text: #c5c9c6; --line: #393b3b; --edge: #484c4e;
-          --dots: #444745; --blue: #8db9dc; --wire: #80abc9;
+          --text: #c5c9c6; --line: #343535; --edge: #444745;
+          --edge-hover: #909590; --dots: #444745; --action: #8db9dc;
+          --blue: #8db9dc;
         }
       }
-      text{text-anchor:middle;letter-spacing:-.3px;font:570 20px Geist, system-ui, sans-serif;fill:var(--ink)}
+      text{text-anchor:middle;letter-spacing:-.3px;font:570 20px Geist, Arial, sans-serif;fill:var(--ink)}
       .node{fill:var(--surface);stroke:var(--edge);stroke-width:1.4}
       .note{font-size:18px;font-weight:400;fill:var(--text);letter-spacing:0}
-      .section{text-anchor:start;font-size:21px;fill:var(--blue)}
-      .divider{fill:none;stroke:var(--edge);stroke-width:1.2}
+      .section{text-anchor:start;font-size:22px;font-weight:550;letter-spacing:-.7px;fill:var(--action)}
+      .divider{fill:none;stroke:var(--line)}
       .both{marker-start:url(#arrow)}
       .both{fill:none;stroke:var(--wire);stroke-width:1.7;marker-end:url(#arrow);stroke-linejoin:round}
     </style>
@@ -32,7 +35,7 @@
       <circle cx="10" cy="10" r="1" fill="var(--dots)" opacity=".55"/>
     </pattern>
   </defs>
-  <rect x="1" y="1" width="1118" height="492" rx="12" fill="var(--paper)" stroke="var(--line)" stroke-width="1.25"/>
+  <rect x="1" y="1" width="1118" height="492" rx="12" fill="var(--paper)" stroke="var(--line)"/>
   <rect x="1" y="1" width="1118" height="492" rx="12" fill="url(#grid)"/>
   <path class="divider" d="M28 296h1064"/>
 
@@ -47,38 +50,38 @@
   <text x="820" y="52">Python SDK</text>
   <rect class="node" x="915" y="21" width="186" height="50" rx="8"/>
   <text x="1008" y="52">TypeScript SDK</text>
-  <path d="M171 72V85Q171 93 163 93H102Q94 93 94 101V118" class="both"/>
-  <path d="M258 72V118" class="both"/>
-  <path d="M345 72V85Q345 93 353 93H414Q422 93 422 101V118" class="both"/>
+  <path d="M171 79V87Q171 95 163 95H102Q94 95 94 103V111" class="both"/>
+  <path d="M258 79V111" class="both"/>
+  <path d="M345 79V87Q345 95 353 95H414Q422 95 422 103V111" class="both"/>
   <rect class="node" x="24.5" y="119" width="139" height="50" rx="8"/>
   <text x="94" y="150">FIDO HID</text>
   <rect class="node" x="190" y="119" width="136" height="50" rx="8"/>
   <text x="258" y="150">PC/SC</text>
   <rect class="node" x="354" y="119" width="136" height="50" rx="8"/>
   <text x="422" y="150">OTP HID</text>
-  <path d="M94 170V186Q94 194 102 194H163Q171 194 171 202V216" class="both"/>
-  <path d="M258 170V216" class="both"/>
-  <path d="M422 170V186Q422 194 414 194H353Q345 194 345 202V216" class="both"/>
+  <path d="M94 177V185Q94 193 102 193H163Q171 193 171 201V209" class="both"/>
+  <path d="M258 177V209" class="both"/>
+  <path d="M422 177V185Q422 193 414 193H353Q345 193 345 201V209" class="both"/>
   <rect class="node" x="72.5" y="217" width="371" height="50" rx="8"/>
   <text x="258" y="248">Operating system USB stack</text>
-  <path d="M565 72V127Q565 135 573 135H695Q703 135 703 143V216" class="both"/>
-  <path d="M690 72V96Q690 104 698 104H756Q764 104 764 112V216" class="both"/>
-  <path d="M820 72V216" class="both"/>
-  <path d="M1008 72V127Q1008 135 1000 135H910Q902 135 902 143V216" class="both"/>
+  <path d="M565 79V127Q565 135 573 135H695Q703 135 703 143V209" class="both"/>
+  <path d="M690 79V96Q690 104 698 104H756Q764 104 764 112V209" class="both"/>
+  <path d="M820 79V209" class="both"/>
+  <path d="M1008 79V127Q1008 135 1000 135H910Q902 135 902 143V209" class="both"/>
   <rect class="node" x="623" y="217" width="360" height="50" rx="8"/>
   <text x="803" y="248">Unix socket or named pipe</text>
 
   <!-- One key accepts both USB traffic and user input -->
-  <path transform="translate(453 312.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(453 312.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="section" x="486" y="330">RS-Key Emulator</text>
-  <path d="M258 268V327" class="both"/>
-  <path d="M803 268V327" class="both"/>
+  <path d="M258 275V320" class="both"/>
+  <path d="M803 275V320" class="both"/>
   <rect class="node" x="135" y="328" width="246" height="50" rx="8"/>
   <text x="258" y="359">USB/IP on loopback</text>
   <rect class="node" x="680" y="328" width="246" height="50" rx="8"/>
   <text x="803" y="359">Control API v1</text>
-  <path d="M258 379V423Q258 431 266 431H385" class="both"/>
-  <path d="M803 379V423Q803 431 795 431H735" class="both"/>
+  <path d="M258 386V423Q258 431 266 431H378.5" class="both"/>
+  <path d="M803 386V423Q803 431 795 431H741.5" class="both"/>
   <rect class="node" x="386.5" y="396" width="347" height="70" rx="8"/>
   <text x="560" y="425.5">One virtual key</text>
   <text class="note" x="560" y="448.5">Native or Picoem</text>

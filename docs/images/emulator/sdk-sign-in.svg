@@ -8,21 +8,24 @@
       :root {
         --paper: #f8fbff; --surface: #fff; --ink: #101a2b;
         --text: #455369; --line: #dce4ed; --edge: #cdd7e3;
-        --dots: #c8d8ea; --blue: #0069e5; --wire: #497cb6;
+        --edge-hover: #b6c4d6; --dots: #c8d8ea; --action: #0069e5;
+        --blue: #0079fa;
+        --wire: color-mix(in srgb, var(--blue) 48%, var(--edge-hover));
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --paper: #202121; --surface: #1b1c1c; --ink: #e7e8e5;
-          --text: #c5c9c6; --line: #393b3b; --edge: #484c4e;
-          --dots: #444745; --blue: #8db9dc; --wire: #80abc9;
+          --text: #c5c9c6; --line: #343535; --edge: #444745;
+          --edge-hover: #909590; --dots: #444745; --action: #8db9dc;
+          --blue: #8db9dc;
         }
       }
-      text{text-anchor:middle;letter-spacing:-.3px;font:570 21px Geist, system-ui, sans-serif;fill:var(--ink)}
+      text{text-anchor:middle;letter-spacing:-.3px;font:570 21px Geist, Arial, sans-serif;fill:var(--ink)}
       .node{fill:var(--surface);stroke:var(--edge);stroke-width:1.4}
       .note{font-size:18px;font-weight:400;fill:var(--text);letter-spacing:0}
       .caption{font-size:18px;font-weight:450;fill:var(--text);letter-spacing:0}
-      .section{text-anchor:start;font-size:21px;fill:var(--blue)}
-      .divider{fill:none;stroke:var(--edge);stroke-width:1.2}
+      .section{text-anchor:start;font-size:22px;font-weight:550;letter-spacing:-.7px;fill:var(--action)}
+      .divider{fill:none;stroke:var(--line)}
       .flow{fill:none;stroke:var(--wire);stroke-width:1.7;marker-end:url(#arrow);stroke-linejoin:round}
     </style>
     <marker id="arrow" markerWidth="10" markerHeight="12" markerUnits="userSpaceOnUse" refX="8" refY="6" orient="auto-start-reverse">
@@ -32,14 +35,14 @@
       <circle cx="10" cy="10" r="1" fill="var(--dots)" opacity=".55"/>
     </pattern>
   </defs>
-  <rect x="1" y="1" width="958" height="654" rx="12" fill="var(--paper)" stroke="var(--line)" stroke-width="1.25"/>
+  <rect x="1" y="1" width="958" height="654" rx="12" fill="var(--paper)" stroke="var(--line)"/>
   <rect x="1" y="1" width="958" height="654" rx="12" fill="url(#grid)"/>
   <path class="divider" d="M315.5 14v624M644.5 14v624"/>
-  <path transform="translate(26 22.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(26 22.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="section" x="59" y="40">FIDO client</text>
-  <path transform="translate(355 22.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(355 22.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="section" x="388" y="40">Virtual key</text>
-  <path transform="translate(684 22.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(684 22.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="section" x="717" y="40">SDK test</text>
   <rect class="node" x="21" y="65" width="260" height="78" rx="8"/>
   <text x="151" y="97">Register</text>
@@ -77,17 +80,17 @@
   <rect class="node" x="21" y="509" width="260" height="78" rx="8"/>
   <text x="151" y="541">Verify signature</text>
   <text class="note" x="151" y="568">Use the public key</text>
-  <path class="flow" d="M281 104 H348"/>
-  <path class="flow" d="M610 104 H677"/>
-  <path class="flow" d="M809 143 V211"/>
-  <path class="flow" d="M679 252 H612"/>
-  <path class="flow" d="M350 252 H283"/>
-  <path class="flow" d="M281 400 H348"/>
-  <path class="flow" d="M610 400 H677"/>
-  <path class="flow" d="M809 439 V507"/>
-  <path class="flow" d="M679 548 H612"/>
-  <path class="flow" d="M350 548 H283"/>
-  <path class="flow" d="M151 291 V359"/>
+  <path class="flow" d="M288 104 H342"/>
+  <path class="flow" d="M617 104 H671"/>
+  <path class="flow" d="M809 150 V205"/>
+  <path class="flow" d="M672 252 H618"/>
+  <path class="flow" d="M343 252 H289"/>
+  <path class="flow" d="M288 400 H342"/>
+  <path class="flow" d="M617 400 H671"/>
+  <path class="flow" d="M809 446 V501"/>
+  <path class="flow" d="M672 548 H618"/>
+  <path class="flow" d="M343 548 H289"/>
+  <path class="flow" d="M151 298 V353"/>
   <text class="caption" x="480" y="335">Same key and USB attachment</text>
   <text class="caption" x="151" y="624">Exit with the result</text>
   <text class="caption" x="480" y="624">USB / FIDO HID</text>

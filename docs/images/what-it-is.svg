@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Copyright (C) 2026 RS-Key contributors -->
-<svg viewBox="0 0 900 374" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ttl dsc" font-family="Geist, system-ui, sans-serif">
+<svg viewBox="0 0 900 374" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ttl dsc" font-family="Geist, Arial, sans-serif">
   <title id="ttl">What RS-Key is</title>
   <desc id="dsc">Three columns. Left: any RP2350 board, from about five dollars, such as a Pico 2, a Waveshare stick or a Seeed XIAO. An arrow labelled "flash one .uf2" leads to the middle: RS-Key, open-source firmware written in Rust. A second arrow labelled USB leads to what the board then does: passkey and WebAuthn logins, ssh and git signing, an OpenPGP card for gpg, a PIV smart card, and TOTP or HOTP codes. RS-Key is firmware, not a product for sale and not a mod for an existing key.</desc>
   <defs>
@@ -8,19 +8,20 @@
       :root {
         --paper: #f8fbff; --surface: #fff; --ink: #101a2b;
         --text: #455369; --muted: #596980; --line: #dce4ed;
-        --dots: #c8d8ea; --blue: #0069e5; --wire: #497cb6;
-        --outline: #87b4ec; --active: #eaf3ff; --teal: #086a78;
+        --edge-hover: #b6c4d6; --dots: #c8d8ea; --action: #0069e5;
+        --blue: #0079fa; --active: #eaf3ff; --success: #13734c;
+        --wire: color-mix(in srgb, var(--blue) 48%, var(--edge-hover));
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --paper: #202121; --surface: #1b1c1c; --ink: #e7e8e5;
-          --text: #c5c9c6; --muted: #a9adaa; --line: #393b3b;
-          --dots: #444745; --blue: #8db9dc; --wire: #80abc9;
-          --outline: #507799; --active: #253441; --teal: #87c8c0;
+          --text: #c5c9c6; --muted: #a9adaa; --line: #343535;
+          --edge-hover: #909590; --dots: #444745; --action: #8db9dc;
+          --blue: #8db9dc; --active: #253441; --success: #88d8aa;
         }
       }
 
-      .hd{font:500 14px 'Geist Mono', ui-monospace, monospace;fill:var(--blue);letter-spacing:.5px}
+      .hd{font:500 14px 'Geist Mono', ui-monospace, monospace;fill:var(--action);letter-spacing:.5px}
       .big{font-size:15px;font-weight:600;fill:var(--ink)}
       .sub{font-size:12px;fill:var(--text)}
       .dim{font-size:11px;fill:var(--muted)}
@@ -38,13 +39,13 @@
       <circle cx="10" cy="10" r="1" fill="var(--dots)" opacity=".55"/>
     </pattern>
   </defs>
-  <rect x="1" y="1" width="898" height="372" rx="12" fill="var(--paper)" stroke="var(--line)" stroke-width="1.25"/>
+  <rect x="1" y="1" width="898" height="372" rx="12" fill="var(--paper)" stroke="var(--line)"/>
   <rect x="1" y="1" width="898" height="372" rx="12" fill="url(#grid)"/>
-  <path transform="translate(36 29.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(36 29.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="hd" x="66" y="44">A BOARD YOU BUY</text>
-  <path transform="translate(350 29.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(350 29.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="hd" x="380" y="44">THIS REPOSITORY</text>
-  <path transform="translate(640 29.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(640 29.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="hd" x="670" y="44">WHAT IT THEN DOES</text>
   <path d="M32 64H868" stroke="var(--line)"/>
 
@@ -52,9 +53,9 @@
     <!-- left: the board -->
     <rect x="36" y="62" width="200" height="160" rx="12" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/>
     <rect x="66" y="104" width="22" height="18" rx="2" fill="var(--surface)" stroke="var(--muted)"/>
-    <rect x="86" y="96" width="100" height="34" rx="6" fill="var(--active)" stroke="var(--outline)"/>
+    <rect x="86" y="96" width="100" height="34" rx="6" fill="var(--active)" stroke="var(--blue)"/>
     <path d="M92 101h88M92 125h88" stroke="var(--blue)" stroke-width="2" stroke-dasharray="3 5"/>
-    <circle cx="170" cy="113" r="4" fill="var(--teal)"/>
+    <circle cx="170" cy="113" r="4" fill="var(--success)"/>
     <rect x="98" y="106" width="30" height="14" rx="3" fill="var(--text)"/>
     <text class="big" x="136" y="164" text-anchor="middle">Any RP2350 board</text>
     <text class="sub" x="136" y="184" text-anchor="middle">Pico 2 · Waveshare · XIAO</text>
@@ -66,7 +67,7 @@
     <text class="dim" x="296" y="170" text-anchor="middle">drag and drop</text>
 
     <!-- middle: the firmware -->
-    <rect x="350" y="62" width="200" height="160" rx="12" fill="var(--active)" stroke="var(--outline)"/>
+    <rect x="350" y="62" width="200" height="160" rx="12" fill="var(--active)" stroke="var(--blue)"/>
     <text class="brand" x="450" y="124" text-anchor="middle">RS-Key</text>
     <text class="bsub" x="450" y="148" text-anchor="middle">open-source firmware</text>
     <text class="bmono" x="450" y="182" text-anchor="middle">Rust · no_std · AGPL-3.0</text>
@@ -77,7 +78,7 @@
 
     <!-- right: the capabilities -->
     <path d="M640 91h224M640 123h224M640 155h224M640 187h224" stroke="var(--line)"/>
-    <g fill="var(--blue)">
+    <g fill="var(--action)">
       <circle cx="659" cy="75"  r="4"/>
       <circle cx="659" cy="107" r="4"/>
       <circle cx="659" cy="139" r="4"/>
@@ -96,5 +97,5 @@
   <path d="M32 301H868" stroke="var(--line)"/>
   <text class="foot" x="36" y="322">Firmware, not a product for sale, and not a mod for an existing key.</text>
   <text class="foot" x="36" y="340">Experimental: no external audit, and the RP2350 is not a secure element. Read the threat model first.</text>
-  <text class="foot" x="864" y="322" text-anchor="end">github.com/TheMaxMur/RS-Key</text>
+  <text class="foot" x="864" y="322" text-anchor="end">github.com/RS-Key/RS-Key</text>
 </svg>

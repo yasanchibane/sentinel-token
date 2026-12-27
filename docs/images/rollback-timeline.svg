@@ -9,33 +9,33 @@
     <style>
       :root {
         --paper: #f8fbff; --ink: #101a2b; --text: #455369;
-        --line: #dce4ed; --edge: #cdd7e3; --blue: #0069e5;
-        --bad: #af3b32;
+        --line: #dce4ed; --edge: #cdd7e3; --action: #0069e5;
+        --danger: #c51636;
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --paper: #202121; --ink: #e7e8e5; --text: #c5c9c6;
-          --line: #393b3b; --edge: #484c4e; --blue: #8db9dc;
-          --bad: #fda59b;
+          --line: #343535; --edge: #444745; --action: #8db9dc;
+          --danger: #ff9790;
         }
       }
-      text{font:16px Geist, system-ui, sans-serif;fill:var(--ink)}
-      .title{font-size:22px;font-weight:630;letter-spacing:-.7px;fill:var(--ink)}
+      text{font:16px Geist, Arial, sans-serif;fill:var(--ink)}
+      .title{font-size:22px;font-weight:550;letter-spacing:-.7px;fill:var(--ink)}
       .label{font-weight:580;fill:var(--ink)}
       .sub{font-size:14px;fill:var(--text)}
-      .cap{font:500 14px 'Geist Mono', ui-monospace, monospace;fill:var(--blue)}
+      .cap{font:500 14px 'Geist Mono', ui-monospace, monospace;fill:var(--action)}
       .rule{stroke:var(--line);fill:none}
-      .reject{font-size:14px;fill:var(--bad)}
+      .reject{font-size:14px;fill:var(--danger)}
     </style>
   </defs>
-  <rect x="1" y="1" width="798" height="373" rx="12" fill="var(--paper)" stroke="var(--line)" stroke-width="1.25"/>
-  <path transform="translate(29 26.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <rect x="1" y="1" width="798" height="373" rx="12" fill="var(--paper)" stroke="var(--line)"/>
+  <path transform="translate(29 26.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="title" x="61" y="44">OTP floor 3</text>
   <path class="rule" d="M30 66H770"/>
   <g fill="var(--edge)">
-    <rect x="42" y="94" width="10" height="29" rx="2" fill="var(--blue)"/>
-    <rect x="57" y="94" width="10" height="29" rx="2" fill="var(--blue)"/>
-    <rect x="72" y="94" width="10" height="29" rx="2" fill="var(--blue)"/>
+    <rect x="42" y="94" width="10" height="29" rx="2" fill="var(--action)"/>
+    <rect x="57" y="94" width="10" height="29" rx="2" fill="var(--action)"/>
+    <rect x="72" y="94" width="10" height="29" rx="2" fill="var(--action)"/>
     <rect x="87" y="94" width="10" height="29" rx="2"/>
     <rect x="102" y="94" width="10" height="29" rx="2"/>
     <rect x="117" y="94" width="10" height="29" rx="2"/>

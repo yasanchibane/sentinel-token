@@ -20,10 +20,14 @@ theme = "assets/theme"
 default-theme = "light"
 preferred-dark-theme = "ayu"
 site-url = "/"
-git-repository-url = "https://github.com/TheMaxMur/RS-Key"
-edit-url-template = "https://github.com/TheMaxMur/RS-Key/edit/main/{path}"
+git-repository-url = "https://github.com/RS-Key/RS-Key"
+edit-url-template = "https://github.com/RS-Key/RS-Key/edit/main/{path}"
 additional-css = ["assets/theme/docs.css"]
-additional-js = ["assets/theme/docs.js", "mermaid.min.js", "docs/mermaid-init.js"]
+additional-js = ["assets/theme/docs.js", "assets/theme/image-viewer.js", "mermaid.min.js", "docs/mermaid-init.js"]
+
+# The Rust examples use firmware symbols unavailable in the Playground.
+[output.html.playground]
+runnable = false
 
 [output.html.fold]
 enable = true

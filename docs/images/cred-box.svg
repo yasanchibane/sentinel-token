@@ -1,26 +1,27 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Copyright (C) 2026 RS-Key contributors -->
-<svg viewBox="0 0 780 582" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ttl dsc" font-family="Geist, system-ui, sans-serif">
+<svg viewBox="0 0 780 582" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ttl dsc" font-family="Geist, Arial, sans-serif">
   <title id="ttl">FIDO credential box (credential ID)</title>
   <desc id="dsc">The credential ID is a self-contained ChaCha20-Poly1305 box: proto(4) iv(12) then a variable CBOR ciphertext, poly1305 tag(16) and silent tag(16). The four framing pieces total 48 bytes; with a maximal CBOR body the box is at most 748 bytes. Resident credentials also derive a 42-byte resident id returned to the relying party. Envelope pieces are blue, the sealed CBOR is teal.</desc>
   <defs>
     <style>
       :root {
-        --paper: #f8fbff; --ink: #101a2b; --text: #455369;
-        --muted: #596980; --line: #dce4ed; --edge: #cdd7e3;
-        --blue: #0069e5; --outline: #87b4ec; --active: #eaf3ff;
-        --teal: #086a78; --aqua: #e5f5f6; --teal-edge: #82b7bd;
+        --paper: #f8fbff; --surface: #fff; --ink: #101a2b;
+        --text: #455369; --muted: #596980; --line: #dce4ed;
+        --edge: #cdd7e3; --action: #0069e5; --blue: #0079fa;
+        --active: #eaf3ff; --success: #13734c;
+        --tint: color-mix(in srgb, var(--success) 10%, var(--surface));
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --paper: #202121; --ink: #e7e8e5; --text: #c5c9c6;
-          --muted: #a9adaa; --line: #393b3b; --edge: #484c4e;
-          --blue: #8db9dc; --outline: #507799; --active: #253441;
-          --teal: #87c8c0; --aqua: #203535; --teal-edge: #4c7978;
+          --paper: #202121; --surface: #1b1c1c; --ink: #e7e8e5;
+          --text: #c5c9c6; --muted: #a9adaa; --line: #343535;
+          --edge: #444745; --action: #8db9dc; --blue: #8db9dc;
+          --active: #253441; --success: #88d8aa;
         }
       }
 
-      .h1{font-size:22px;font-weight:630;letter-spacing:-.7px;fill:var(--ink)}
+      .h1{font-size:22px;font-weight:550;letter-spacing:-.7px;fill:var(--ink)}
       .sub{font-size:13px;fill:var(--text)}
       .lg{font-size:12.5px;fill:var(--text)}
       .seclab{font-size:13.5px;font-weight:600;fill:var(--ink)}
@@ -28,34 +29,34 @@
       .cellsm{font-size:10px;font-weight:600;fill:var(--ink)}
       .blab{font-size:11.5px;fill:var(--muted);font-family:'Geist Mono',ui-monospace,monospace}
       .summ{font-size:12px;fill:var(--text)}
-      .mono{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--blue);font-weight:600}
-      .panelt{font-size:11.5px;font-weight:600;fill:var(--teal)}
+      .mono{font-family:'Geist Mono',ui-monospace,monospace;fill:var(--action);font-weight:600}
+      .panelt{font-size:11.5px;font-weight:600;fill:var(--success)}
       .frow{font-size:11.5px;fill:var(--text)}
-      .fkey{font-family:'Geist Mono',ui-monospace,monospace;font-weight:600;fill:var(--teal)}
+      .fkey{font-family:'Geist Mono',ui-monospace,monospace;font-weight:600;fill:var(--success)}
       .co{font-size:12px;fill:var(--text)}
       .foot{fill:var(--muted)}
     </style>
   </defs>
-  <rect x="1" y="1" width="778" height="580" rx="12" fill="var(--paper)" stroke="var(--line)" stroke-width="1.25"/>
-  <path transform="translate(29 26.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <rect x="1" y="1" width="778" height="580" rx="12" fill="var(--paper)" stroke="var(--line)"/>
+  <path transform="translate(29 26.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="h1" x="61" y="44">FIDO credential box <tspan font-size="14" font-weight="400" fill="var(--muted)">(the credential ID)</tspan></text>
   <text class="sub" x="32" y="68">ChaCha20-Poly1305 · key from the device seed · rpIdHash as AAD · proto 0x02</text>
 
   <!-- legend -->
-  <rect x="470" y="34" width="13" height="13" rx="3" fill="var(--active)" stroke="var(--outline)"/>
+  <rect x="470" y="34" width="13" height="13" rx="3" fill="var(--active)" stroke="var(--blue)"/>
   <text class="lg" x="490" y="45">envelope</text>
-  <rect x="592" y="34" width="13" height="13" rx="3" fill="var(--aqua)" stroke="var(--teal-edge)"/>
+  <rect x="592" y="34" width="13" height="13" rx="3" fill="var(--tint)" stroke="var(--success)"/>
   <text class="lg" x="612" y="45">sealed CBOR</text>
   <path d="M32 86H748" stroke="var(--line)"/>
 
   <g transform="translate(0 24)">
     <!-- box strip -->
     <g>
-      <rect x="40"  y="96" width="60"  height="46" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="100" y="96" width="108" height="46" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="208" y="96" width="336" height="46" fill="var(--aqua)" stroke="var(--teal-edge)"/>
-      <rect x="544" y="96" width="96"  height="46" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="640" y="96" width="96"  height="46" fill="var(--active)" stroke="var(--outline)"/>
+      <rect x="40"  y="96" width="60"  height="46" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="100" y="96" width="108" height="46" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="208" y="96" width="336" height="46" fill="var(--tint)" stroke="var(--success)"/>
+      <rect x="544" y="96" width="96"  height="46" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="640" y="96" width="96"  height="46" fill="var(--active)" stroke="var(--blue)"/>
       <g stroke="var(--edge)" stroke-width="1">
         <line x1="100" y1="96" x2="100" y2="142"/>
         <line x1="208" y1="96" x2="208" y2="142"/>
@@ -81,7 +82,7 @@
     <text class="summ" x="40" y="180"><tspan class="mono">proto = f1d00202</tspan>  ·  envelope 48 B (WRAP_LEN_22 = proto+iv+poly+silent)  ·  body variable<tspan x="40" dy="17">  →  box ≤ <tspan class="mono">748</tspan> B (CRED_BOX_MAX = getInfo maxCredentialIdLength)</tspan></text>
 
     <!-- sealed CBOR sub-panel -->
-    <rect x="40" y="210" width="696" height="140" rx="10" fill="var(--aqua)" stroke="var(--teal-edge)"/>
+    <rect x="40" y="210" width="696" height="140" rx="10" fill="var(--tint)" stroke="var(--success)"/>
     <text class="panelt" x="56" y="230">Sealed CBOR body — key · type ≤ cap</text>
     <g class="frow">
       <text x="56" y="252"><tspan class="fkey">1</tspan> · rpId — str ≤ 253</text>
@@ -98,10 +99,10 @@
     <!-- resident id -->
     <text class="seclab" x="40" y="380">Resident id <tspan font-weight="400" fill="var(--muted)">— what the RP receives for a discoverable credential (42 B)</tspan></text>
     <g>
-      <rect x="40"  y="390" width="116" height="42" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="156" y="390" width="116" height="42" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="272" y="390" width="68"  height="42" fill="var(--active)" stroke="var(--outline)"/>
-      <rect x="340" y="390" width="396" height="42" fill="var(--aqua)" stroke="var(--teal-edge)"/>
+      <rect x="40"  y="390" width="116" height="42" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="156" y="390" width="116" height="42" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="272" y="390" width="68"  height="42" fill="var(--active)" stroke="var(--blue)"/>
+      <rect x="340" y="390" width="396" height="42" fill="var(--tint)" stroke="var(--success)"/>
       <g stroke="var(--edge)" stroke-width="1">
         <line x1="156" y1="390" x2="156" y2="432"/>
         <line x1="272" y1="390" x2="272" y2="432"/>
@@ -120,7 +121,7 @@
     </g>
 
     <!-- notes -->
-    <text class="co" x="40" y="474"><tspan class="fkey" fill="var(--blue)">silent_tag</tspan> binds the box to this device + rp <tspan font-weight="700">without decrypting it</tspan>;<tspan x="40" dy="18"> the ChaCha key derives from the seed, so boxes verify by decrypting.</tspan></text>
+    <text class="co" x="40" y="474"><tspan class="fkey" fill="var(--action)">silent_tag</tspan> binds the box to this device + rp <tspan font-weight="700">without decrypting it</tspan>;<tspan x="40" dy="18"> the ChaCha key derives from the seed, so boxes verify by decrypting.</tspan></text>
     <text class="co" x="40" y="516">The full box stays in flash — <tspan class="mono">EF_CRED = rpIdHash(32) ‖ resident_id(42) ‖ box</tspan>.<tspan class="foot" x="40" dy="20"> Source: crates/rsk-fido/src/credential.rs.</tspan></text>
   </g>
 </svg>

@@ -14,34 +14,35 @@
       :root {
         --paper: #f8fbff; --surface: #fff; --ink: #101a2b;
         --text: #455369; --line: #dce4ed; --edge: #cdd7e3;
-        --dots: #c8d8ea; --blue: #0069e5; --wire: #497cb6;
-        --outline: #87b4ec; --active: #eaf3ff; --bad: #af3b32;
-        --ok: #177454;
+        --edge-hover: #b6c4d6; --dots: #c8d8ea; --action: #0069e5;
+        --blue: #0079fa; --active: #eaf3ff; --success: #13734c;
+        --danger: #c51636;
+        --wire: color-mix(in srgb, var(--blue) 48%, var(--edge-hover));
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --paper: #202121; --surface: #1b1c1c; --ink: #e7e8e5;
-          --text: #c5c9c6; --line: #393b3b; --edge: #484c4e;
-          --dots: #444745; --blue: #8db9dc; --wire: #80abc9;
-          --outline: #507799; --active: #253441; --bad: #fda59b;
-          --ok: #87d1b3;
+          --text: #c5c9c6; --line: #343535; --edge: #444745;
+          --edge-hover: #909590; --dots: #444745; --action: #8db9dc;
+          --blue: #8db9dc; --active: #253441; --success: #88d8aa;
+          --danger: #ff9790;
         }
       }
-      text{font:16px Geist, system-ui, sans-serif;fill:var(--ink)}
-      .title{font-size:22px;font-weight:630;letter-spacing:-.7px;fill:var(--ink)}
-      .section{font-weight:600;fill:var(--blue)}
+      text{font:16px Geist, Arial, sans-serif;fill:var(--ink)}
+      .title{font-size:22px;font-weight:550;letter-spacing:-.7px;fill:var(--ink)}
+      .section{font-weight:600;fill:var(--action)}
       .label{font-weight:580;fill:var(--ink)}
       .sub{font-size:14px;fill:var(--text)}
-      .cap{font:500 14px 'Geist Mono', ui-monospace, monospace;fill:var(--blue)}
+      .cap{font:500 14px 'Geist Mono', ui-monospace, monospace;fill:var(--action)}
       .code{font:14px 'Geist Mono', ui-monospace, monospace;fill:var(--text)}
       .rule{stroke:var(--line);fill:none}
-      .flow{fill:none;stroke:var(--wire);stroke-width:1.55;stroke-linejoin:round;marker-end:url(#arrow)}
+      .flow{fill:none;stroke:var(--wire);stroke-width:1.7;stroke-linejoin:round;marker-end:url(#arrow)}
       .node{fill:var(--surface);stroke:var(--edge);stroke-width:1.25}
-      .command{fill:var(--active);stroke:var(--outline);stroke-width:1.25}
+      .command{fill:var(--active);stroke:var(--blue);stroke-width:1.25}
       .pin{fill:var(--paper);stroke:var(--blue);stroke-width:2}
-      .icon{fill:none;stroke:var(--blue);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-      .ok{font-weight:600;fill:var(--ok)}
-      .bad{font-weight:600;fill:var(--bad)}
+      .icon{fill:none;stroke:var(--blue);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+      .ok{font-weight:600;fill:var(--success)}
+      .bad{font-weight:600;fill:var(--danger)}
     </style>
     <marker id="arrow" markerWidth="10" markerHeight="12" markerUnits="userSpaceOnUse" refX="8" refY="6" orient="auto-start-reverse">
       <polyline points="2,1.5 8,6 2,10.5" fill="none" stroke="var(--wire)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
@@ -50,18 +51,18 @@
       <circle cx="10" cy="10" r="1" fill="var(--dots)" opacity=".55"/>
     </pattern>
   </defs>
-  <rect x="1" y="1" width="798" height="1116" rx="12" fill="var(--paper)" stroke="var(--line)" stroke-width="1.25"/>
+  <rect x="1" y="1" width="798" height="1116" rx="12" fill="var(--paper)" stroke="var(--line)"/>
   <rect x="1" y="1" width="798" height="1116" rx="12" fill="url(#grid)"/>
-  <path transform="translate(29 26.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(29 26.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="title" x="61" y="44">RS-Key production provisioning</text>
   <path class="rule" d="M30 66H770"/>
   <path class="icon" transform="translate(30 84)" d="M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM12 18v3m-5 0h10M7 9l2 2-2 2m5 0h4"/>
   <text class="cap" x="66" y="103">HOST</text>
   <text class="sub" x="172" y="103">Prepare signed firmware and rsk-wipe</text>
-  <path class="flow" d="M194 192V210H336V224"/>
-  <path class="flow" d="M606 192V210H464V224"/>
-  <path class="flow" d="M400 268V286H194V302"/>
-  <path class="flow" d="M400 268V286H606V302"/>
+  <path class="flow" d="M194 199V207H336V217"/>
+  <path class="flow" d="M606 199V207H464V217"/>
+  <path class="flow" d="M400 275V283H194V295"/>
+  <path class="flow" d="M400 275V283H606V295"/>
   <rect class="node" x="31" y="126" width="326" height="66" rx="8"/>
   <text class="label" x="194" y="153" text-anchor="middle">Combined TrustZone ELF</text>
   <text class="sub" x="194" y="175" text-anchor="middle">Secure + NS + partition table</text>
@@ -80,31 +81,31 @@
   <path class="icon" transform="translate(30 401)" d="M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>
   <text class="code" x="400" y="419" text-anchor="middle">rsk secure-boot · BOOTSEL</text>
   <path class="rule" d="M226 413h45M529 413h45"/>
-  <path class="flow" d="M194 369V456"/>
-  <path class="flow" d="M606 369V456"/>
-  <path class="flow" d="M357 490H442"/>
+  <path class="flow" d="M194 376V449"/>
+  <path class="flow" d="M606 376V449"/>
+  <path class="flow" d="M364 490H435"/>
   <rect class="node" x="31" y="457" width="326" height="66" rx="8"/>
   <text class="label" x="194" y="484" text-anchor="middle">Load signed UF2</text>
   <text class="sub" x="194" y="506" text-anchor="middle">BOOTSEL → prove it boots</text>
   <rect class="node" x="443" y="457" width="326" height="66" rx="8"/>
   <text class="label" x="606" y="484" text-anchor="middle">A · load-key</text>
   <text class="sub" x="606" y="506" text-anchor="middle">Write fingerprint to OTP page 2</text>
-  <path class="flow" d="M606 523V541H48V567"/>
+  <path class="flow" d="M606 530V541H48V564"/>
   <circle class="pin" cx="48" cy="577" r="5"/>
   <text class="section" x="70" y="582">B · harden</text>
   <text class="label" x="282" y="582">Disable debug and enable glitch detection</text>
   <text class="sub" x="282" y="604">Cold-boot and verify debug denial</text>
-  <path class="flow" d="M48 586V641"/>
+  <path class="flow" d="M48 589V638"/>
   <circle class="pin" cx="48" cy="651" r="5"/>
   <text class="section" x="70" y="656">C · enable</text>
   <text class="code" x="282" y="656">Set SECURE_BOOT_ENABLE</text>
   <text class="sub" x="282" y="678">Reboot into the signed firmware</text>
-  <path class="flow" d="M48 660V690H400V705"/>
+  <path class="flow" d="M48 663V687H400V698"/>
   <rect class="command" x="31" y="706" width="738" height="69" rx="8"/>
   <text class="label" x="400" y="734" text-anchor="middle">Boot ROM checks key, signature and rollback</text>
   <text class="sub" x="400" y="757" text-anchor="middle">First versioned flash boot can set ROLLBACK_REQUIRED</text>
-  <path class="flow" d="M400 775V792H194V808"/>
-  <path class="flow" d="M400 775V792H606V808"/>
+  <path class="flow" d="M400 782V790H194V801"/>
+  <path class="flow" d="M400 782V790H606V801"/>
   <rect class="node" x="31" y="809" width="326" height="66" rx="8"/>
   <rect class="node" x="443" y="809" width="326" height="66" rx="8"/>
   <path class="icon" transform="translate(72 821)" d="M4 12l5 5L20 6"/>
@@ -112,12 +113,12 @@
   <text class="sub" x="194" y="858" text-anchor="middle">Check flags and rollback floor</text>
   <text class="bad" x="606" y="836" text-anchor="middle">Image rejected</text>
   <text class="sub" x="606" y="858" text-anchor="middle">Restore through BOOTSEL</text>
-  <path class="flow" d="M194 875V893H48V914"/>
+  <path class="flow" d="M194 882V893H48V911"/>
   <circle class="pin" cx="48" cy="924" r="5"/>
   <text class="section" x="70" y="929">D · lock (optional)</text>
   <text class="label" x="282" y="929">Fix the trusted key and lock pages 1–2</text>
   <text class="sub" x="282" y="951">Skip to retain rotation. After a lock, verify another signed boot.</text>
-  <path class="flow" d="M48 933V984"/>
+  <path class="flow" d="M48 936V981"/>
   <circle class="pin" cx="48" cy="994" r="5"/>
   <text class="section" x="70" y="999">Provision page 58</text>
   <text class="code" x="282" y="999">rsk otp burn</text>

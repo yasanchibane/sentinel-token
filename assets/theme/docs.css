@@ -16,10 +16,12 @@
   --action: #0069e5;
   --active: #eaf3ff;
   --shadow: #15293820;
-  --wire: #497cb6;
-  --guide: #a2b5cc;
-  --outline: #87b4ec;
+  --edge-hover: #b6c4d6;
+  --wire: color-mix(in srgb, var(--blue) 48%, var(--edge-hover));
+  --guide: var(--edge-hover);
+  --outline: var(--blue);
   --dots: #c8d8ea;
+  --selection: #cce5ff;
   --mono: "Geist Mono", ui-monospace, monospace;
   --bar: 72px;
   --gap: clamp(32px, 4vw, 72px);
@@ -47,10 +49,9 @@
   --action: var(--blue);
   --active: #253441;
   --shadow: #0006;
-  --wire: #80abc9;
-  --guide: #61717d;
-  --outline: #507799;
+  --edge-hover: #909590;
   --dots: #444745;
+  --selection: #35526a;
 }
 
 * { box-sizing: border-box }
@@ -61,7 +62,7 @@ button, select { cursor: pointer }
 button { padding: 0; border: 0; background: none }
 a:hover, button:hover { color: var(--action) }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 4px }
-::selection { color: var(--ink); background: color-mix(in srgb, var(--blue) 23%, transparent) }
+::selection { color: var(--ink); background: var(--selection) }
 [hidden], .hidden, .hide-boring .boring, .ayu .moon, .light .sun { display: none !important }
 .skip { position: fixed; top: -80px; left: 12px; z-index: 20; background: var(--surface); padding: 10px }
 .skip:focus { top: 12px }
@@ -365,6 +366,17 @@ main li + li { margin-top: 6px }
 main li::marker { color: var(--action) }
 main li > ul, main li > ol, main li > pre { margin-block: 10px }
 main img, main video, main svg:not(.traces) { max-width: 100%; height: auto }
+main picture:has(img[width="1440"]), main button.diagram-link:has(img[width="1440"]) {
+  display: block;
+  width: 100%;
+}
+main :is(details, picture) img:not([height="320"]) {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+main details:has(a > img:only-child) { padding: 8px 0; border: 0 }
+main details:has(a > img:only-child) summary { font-size: 15px; color: var(--action); font-weight: 500 }
 blockquote {
   position: relative;
   padding: 16px 21px 16px 49px;
@@ -389,9 +401,12 @@ blockquote::before {
 }
 blockquote p + p { margin-top: 12px }
 :root.light :is(blockquote, td).warning { color: var(--ink); background: #fff7dd }
-:root.light blockquote.warning { border-left-color: #946000; padding-left: 16px }
-:root.light blockquote.warning::before { content: none }
-:root.light blockquote.warning > :first-child { margin-top: 0 }
+:root.light blockquote.warning { border-left-color: #946000 }
+:root.ayu :is(blockquote, td).warning { color: var(--ink); background: #332d23 }
+:root.ayu blockquote.warning { border-left-color: #eab969 }
+blockquote.warning { padding-left: 16px }
+blockquote.warning::before { content: none }
+blockquote.warning > :first-child { margin-top: 0 }
 :root.light blockquote.warning > h3 { color: #946000 }
 details { border-block: 1px solid var(--line); padding: 14px 0 }
 summary { color: var(--ink); cursor: pointer; font-weight: 560 }
@@ -403,12 +418,6 @@ table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14p
 th, td { padding: 12px 15px; vertical-align: top; min-width: 6em }
 th { background: var(--paper); color: var(--ink); font-weight: 600 }
 td { border-top: 1px solid var(--line) }
-.facts { border: 0; border-radius: 0 }
-.facts thead { display: none }
-.facts table { font-size: 15px }
-.facts td { padding: 14px 0 }
-.facts td:first-child { white-space: nowrap; padding-right: 22px }
-.facts tbody tr:last-child { border-bottom: 1px solid var(--line) }
 code, pre { font-family: var(--mono) }
 code { font-size: .88em }
 :not(pre) > code, :not(pre) > code.hljs { display: inline; color: var(--ink); background: var(--hover); padding: .1em .32em; border: 1px solid var(--line); border-radius: 4px }
@@ -443,8 +452,8 @@ pre code, pre code.hljs {
 .nav-chapters { color: var(--action); overflow-wrap: anywhere }
 
 /* Hardware overview and diagrams */
-.overview, .mermaid {
-  background: radial-gradient(var(--dots) .85px, transparent 1px) center / 18px 18px, var(--paper);
+.overview, .boards, .mermaid {
+  background: radial-gradient(var(--dots) .85px, transparent 1px) center / 20px 20px, var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
   margin-block: 27px;
@@ -456,14 +465,47 @@ pre code, pre code.hljs {
   align-items: center;
   padding: 22px 4%;
   background-image: linear-gradient(90deg, transparent 38%, var(--paper) 80%), radial-gradient(var(--dots) .85px, transparent 1px);
-  background-size: auto, 18px 18px;
+  background-size: auto, 20px 20px;
 }
 .overview a:not(.header) { color: var(--ink); text-decoration: none }
 .overview a:not(.header):hover { color: var(--action) }
-.device { display: grid; justify-items: center; position: relative; z-index: 1 }
-.device span { font: 13px/1.5 var(--mono); color: var(--muted) }
-.device img { width: 100%; margin-top: -6px; transition: transform .18s ease-out }
-.device:hover img { transform: translateY(-4px) }
+/* Keep the poster visible without WebGL and when printing. */
+.boards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 16px 8px; gap: 8px }
+[data-board] {
+  display: grid;
+  position: relative;
+  z-index: 1;
+  grid-template-rows: 1fr auto;
+  place-items: center;
+  text-align: center;
+}
+[data-board] :is(img, picture, button) { grid-area: 1 / 1; width: 100%; display: block }
+[data-board="token2"] { --ratio: 5 / 3 }
+[data-board="lcd"] { --ratio: 5 / 6 }
+[data-board="lcd"] :is(button, picture) { width: 62.5% }
+[data-board] figcaption { font: 13px/1.5 var(--mono); color: var(--muted); margin-top: 8px }
+.turn-board { cursor: grab; touch-action: pan-y pinch-zoom; user-select: none }
+.turn-board:active { cursor: grabbing }
+.turn-board::before { content: ''; position: absolute; inset: 0 }
+.overview figcaption a { position: relative }
+.turn-board canvas { display: block; width: 100%; height: auto; aspect-ratio: var(--ratio, 4 / 3) }
+[data-board] .diagram-link picture { width: 100% }
+.turn-board ~ :is(img, picture, .diagram-link) { visibility: hidden }
+.turn-board ~ figcaption::after {
+  content: '↻';
+  display: inline-block;
+  margin-left: 6px;
+  font: 18px/1 system-ui, sans-serif;
+  color: var(--action);
+  vertical-align: middle;
+}
+.panels { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-block: 24px }
+.panels picture, .panels button { margin-inline: 0; display: block; min-width: 0; max-width: 100% }
+.panels img { display: block; border-radius: 8px; outline: 1px solid var(--line); outline-offset: -1px }
+@media print {
+  .turn-board, .turn-board ~ figcaption::after { display: none }
+  .turn-board ~ :is(img, picture, .diagram-link) { visibility: visible }
+}
 .overview .traces { width: 121%; height: 200px; margin-left: -30%; stroke: var(--blue); stroke-width: 1.15; opacity: .7 }
 .traces circle { fill: var(--blue) }
 .overview nav a { display: flex; align-items: center; height: 40px; gap: 12px; font-size: 15px; font-weight: 530; line-height: 1.25 }
@@ -483,39 +525,79 @@ pre code, pre code.hljs {
 .mermaid .cluster-label { font-weight: 600 }
 .mermaid .flowchart-link { stroke-linejoin: round }
 .mermaid .actor-line { stroke-dasharray: 5 5 }
-pre.mermaid[data-processed], .diagram-link { cursor: zoom-in }
+.diagram-link { display: block; max-width: 100%; cursor: zoom-in; margin-inline: auto }
+.diagram-link:has(> img[src$=".svg"], > img[src^="data:image/svg+xml"]) { width: 100% }
+.diagram-link img { display: block }
 html:has(.diagram-view[open]) { overflow: hidden }
+.diagram-view:not([open]) { display: none }
 .diagram-view {
-  border: none;
+  --gap: clamp(8px, 2.5vmin, 28px);
+  --bar: 56px;
+  --room: calc(100dvh - 2 * var(--gap) - var(--bar));
   padding: 0;
-  max-width: 96vw;
-  max-height: 96dvh;
-  background: transparent;
+  border: 0;
+  border-radius: 12px;
+  width: max-content;
+  min-width: min(384px, 100% - 2 * var(--gap));
+  max-width: calc(100% - 2 * var(--gap));
+  max-height: none;
+  overflow: hidden;
   color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 16px 70px #0005;
 }
-.diagram-view::backdrop { background: #070e1cd9 }
-.diagram-view button {
+.diagram-view::backdrop {
+  background: rgb(7 14 25 / 72%);
+  backdrop-filter: blur(6px);
+}
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  height: var(--bar);
+  padding: 0 6px 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.viewer-bar > svg { width: 16px; height: 16px; color: var(--action); margin-right: 10px }
+#viewer-title {
+  flex: 1;
+  width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.25;
+}
+.viewer-bar button {
   display: grid;
   place-items: center;
-  margin: 4px 4px 10px auto;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: var(--surface);
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  outline-offset: -3px;
+  transition: color 160ms ease-out, background 160ms ease-out;
 }
-.diagram-view > div {
-  margin: 0;
-  max-height: calc(96dvh - 60px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  cursor: zoom-out;
+.viewer-bar button:hover { color: var(--action); background: var(--hover) }
+.viewer-image { max-height: var(--room); overflow: auto; overscroll-behavior: contain; outline-offset: -3px }
+.viewer-image img {
+  display: block;
+  margin: auto;
+  max-width: 100%;
+  max-height: var(--room);
+  object-fit: contain;
+  cursor: zoom-in;
 }
-.diagram-view > div:focus-visible { outline-offset: -2px }
-.diagram-view img { display: block; width: clamp(800px, 91vw, 1120px) }
-.diagram-view .mermaid svg {
-  width: clamp(min(760px, var(--diagram-width)), min(96vw - 54px, (96dvh - 116px) * var(--diagram-ratio)), var(--diagram-width) * 1.25);
-  max-width: none !important;
+.viewer-image .vector { width: min(1120px, var(--room) * var(--ratio, 1)) }
+.diagram-view.zoomed img { max-width: none; max-height: none; cursor: zoom-out }
+.diagram-view.zoomed .plus { display: none }
+@media (max-width: 420px) {
+  .viewer-bar { padding-inline: 10px 4px }
+  .viewer-bar > svg { display: none }
+  #viewer-title { font-size: 14px }
 }
+
 .checkbox-label { display: block; cursor: zoom-in }
 .checkbox-img { position: absolute; opacity: 0 }
 .checkbox-img:focus-visible + img { outline: 2px solid var(--blue) }
@@ -624,8 +706,25 @@ html:has(.diagram-view[open]) { overflow: hidden }
   .overview { padding: 16px 3%; grid-template-columns: minmax(0, 1fr) 12% 43% }
   .overview nav a { font-size: 14px; gap: 8px }
   .mermaid { padding: 16px 10px }
-  .facts td { display: block; padding: 0 0 12px; border: 0 }
-  .facts td:first-child { border-top: 1px solid var(--line); padding: 12px 0 4px }
+}
+@media (max-width: 560px) {
+  .panels:has(button + button) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+  .panels button img { width: 100% }
+  main th, main td { min-width: 5em; padding: 9px 10px }
+  main .table-wrapper { margin-block: 18px }
+  main .table-wrapper:not(:has(th:nth-child(3))) td :is(a, code) { overflow-wrap: anywhere }
+  main .table-wrapper:where(:has(th:nth-child(3))) td { min-width: 7em }
+  main .boards ~ .table-wrapper :is(th, td) { min-width: 0; padding: 8px }
+  #tested-boards + p + .table-wrapper :is(th, td):not(:first-child) { white-space: nowrap }
+  #tested-boards + p + .table-wrapper td:first-child { overflow-wrap: break-word }
+  #board-settings ~ .table-wrapper tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 92px;
+    overflow-wrap: anywhere;
+  }
+  #board-settings ~ .table-wrapper td:last-child { grid-column: 1 / -1; border: 0; padding-top: 0 }
+  #board-settings ~ .table-wrapper th:last-child { position: absolute; clip-path: inset(50%) }
+  #board-settings ~ .table-wrapper code { white-space: normal }
 }
 @media (max-width: 500px) {
   .topbar, .utilities { gap: 2px }
@@ -633,7 +732,10 @@ html:has(.diagram-view[open]) { overflow: hidden }
   #mdbook-sidebar-toggle { margin: 0 6px 0 -7px }
   .overview { display: block; padding: 12px 16px }
   .overview .traces { display: none }
-  .device img { width: min(100%, 240px) }
+  .overview [data-board] { width: min(100%, 240px); margin-inline: auto }
+  .boards { gap: 4px; padding: 12px 4px }
+  .boards figcaption { font-size: 11px }
+  .turn-board ~ figcaption::after { display: block; margin: 4px auto 0; font-size: 16px }
   .overview nav { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line) }
   .overview nav a { justify-content: start; gap: 14px; height: 37px; padding-left: 10px }
   .overview nav a::after { content: "→"; color: var(--action); margin-left: auto; padding-right: 10px }

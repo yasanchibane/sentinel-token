@@ -8,20 +8,23 @@
       :root {
         --paper: #f8fbff; --surface: #fff; --ink: #101a2b;
         --text: #455369; --line: #dce4ed; --edge: #cdd7e3;
-        --dots: #c8d8ea; --blue: #0069e5; --wire: #497cb6;
+        --edge-hover: #b6c4d6; --dots: #c8d8ea; --action: #0069e5;
+        --blue: #0079fa;
+        --wire: color-mix(in srgb, var(--blue) 48%, var(--edge-hover));
       }
       @media (prefers-color-scheme: dark) {
         :root {
           --paper: #202121; --surface: #1b1c1c; --ink: #e7e8e5;
-          --text: #c5c9c6; --line: #393b3b; --edge: #484c4e;
-          --dots: #444745; --blue: #8db9dc; --wire: #80abc9;
+          --text: #c5c9c6; --line: #343535; --edge: #444745;
+          --edge-hover: #909590; --dots: #444745; --action: #8db9dc;
+          --blue: #8db9dc;
         }
       }
-      text{text-anchor:middle;letter-spacing:-.3px;font:570 21px Geist, system-ui, sans-serif;fill:var(--ink)}
+      text{text-anchor:middle;letter-spacing:-.3px;font:570 21px Geist, Arial, sans-serif;fill:var(--ink)}
       .node{fill:var(--surface);stroke:var(--edge);stroke-width:1.4}
       .note{font-size:18px;font-weight:400;fill:var(--text);letter-spacing:0}
-      .section{text-anchor:start;font-size:21px;fill:var(--blue)}
-      .divider{fill:none;stroke:var(--edge);stroke-width:1.2}
+      .section{text-anchor:start;font-size:22px;font-weight:550;letter-spacing:-.7px;fill:var(--action)}
+      .divider{fill:none;stroke:var(--line)}
       .flow{fill:none;stroke:var(--wire);stroke-width:1.7;marker-end:url(#arrow);stroke-linejoin:round}
     </style>
     <marker id="arrow" markerWidth="10" markerHeight="12" markerUnits="userSpaceOnUse" refX="8" refY="6" orient="auto-start-reverse">
@@ -31,21 +34,21 @@
       <circle cx="10" cy="10" r="1" fill="var(--dots)" opacity=".55"/>
     </pattern>
   </defs>
-  <rect x="1" y="1" width="958" height="561" rx="12" fill="var(--paper)" stroke="var(--line)" stroke-width="1.25"/>
+  <rect x="1" y="1" width="958" height="561" rx="12" fill="var(--paper)" stroke="var(--line)"/>
   <rect x="1" y="1" width="958" height="561" rx="12" fill="url(#grid)"/>
   <path class="divider" d="M328 157v384M632 157v384"/>
   <rect class="node" x="306" y="16" width="348" height="78" rx="8"/>
   <text x="480" y="48">rsk-emu list</text>
   <text class="note" x="480" y="75">Identify the saved key by ID</text>
-  <path transform="translate(48 165.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(48 165.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="section" x="81" y="183">In use</text>
-  <path transform="translate(352 165.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(352 165.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="section" x="385" y="183">Unavailable</text>
-  <path transform="translate(656 165.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--blue)" stroke-width="5" stroke-linecap="round"/>
+  <path transform="translate(656 165.8) scale(0.85)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
   <text class="section" x="689" y="183">Interrupted</text>
-  <path class="flow" d="M380 94V121H176V151"/>
-  <path class="flow" d="M480 94V151"/>
-  <path class="flow" d="M580 94V121H784V151"/>
+  <path class="flow" d="M380 101V121H176V151"/>
+  <path class="flow" d="M480 101V151"/>
+  <path class="flow" d="M580 101V121H784V151"/>
   <rect class="node" x="45" y="210" width="262" height="78" rx="8"/>
   <text x="176" y="242">Reserved</text>
   <text class="note" x="176" y="269">Owner has the lock</text>
@@ -55,12 +58,12 @@
   <rect class="node" x="653" y="210" width="262" height="78" rx="8"/>
   <text x="784" y="242">Owner exited</text>
   <text class="note" x="784" y="269">Session marker remains</text>
-  <path class="flow" d="M176 288V331"/>
-  <path class="flow" d="M176 409V452"/>
-  <path class="flow" d="M480 288V331"/>
-  <path class="flow" d="M480 409V452"/>
-  <path class="flow" d="M784 288V331"/>
-  <path class="flow" d="M784 409V452"/>
+  <path class="flow" d="M176 295V323"/>
+  <path class="flow" d="M176 416V444"/>
+  <path class="flow" d="M480 295V323"/>
+  <path class="flow" d="M480 416V444"/>
+  <path class="flow" d="M784 295V323"/>
+  <path class="flow" d="M784 416V444"/>
   <rect class="node" x="45" y="331" width="262" height="78" rx="8"/>
   <text x="176" y="363">Find the owner</text>
   <text class="note" x="176" y="390">Check private --control</text>
