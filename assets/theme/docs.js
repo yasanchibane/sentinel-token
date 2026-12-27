@@ -15,7 +15,14 @@
   }
   appearance.addEventListener('click', () => {
     const theme = root.classList.contains('ayu') ? 'light' : 'ayu'
-    document.getElementById('mdbook-theme-' + theme).click()
+    const change = () => document.getElementById('mdbook-theme-' + theme).click()
+    if (document.startViewTransition && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      const box = appearance.getBoundingClientRect()
+      root.style.setProperty('--theme-origin', `${box.left + box.width / 2}px ${box.top + box.height / 2}px`)
+      document.startViewTransition(change)
+    } else {
+      change()
+    }
   })
   new MutationObserver(reflectTheme).observe(root, { attributes: true, attributeFilter: ['class'] })
   reflectTheme()

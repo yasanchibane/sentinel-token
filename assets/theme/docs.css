@@ -85,6 +85,19 @@ kbd, #mdbook-searchbar-outer button {
   text-align: center;
 }
 
+/* The diagonal of the viewport is 141.42% of the reference radius for circle(). */
+::view-transition-old(root), ::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: reveal-theme 460ms cubic-bezier(.25, .65, .25, 1) both;
+}
+@keyframes reveal-theme {
+  from { clip-path: circle(0 at var(--theme-origin)) }
+  to { clip-path: circle(142% at var(--theme-origin)) }
+}
+
 /* mdBook adjusts the top position on scroll. Keep navigation fixed. */
 .menu-bar {
   position: sticky;
@@ -104,8 +117,9 @@ kbd, #mdbook-searchbar-outer button {
 .menu-title::before { content: "/"; margin-right: 14px; color: var(--edge); font-size: 21px; font-weight: 400 }
 .brand .rsk-version { margin: 0 }
 .brand .rsk-version select {
+  min-height: 32px;
   border-color: var(--line);
-  color: var(--muted);
+  color: var(--text);
   opacity: 1;
   background: var(--paper);
   font: 13px/1.5 var(--mono);
@@ -551,13 +565,13 @@ html:has(.diagram-view[open]) { overflow: hidden }
   .overview nav { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line) }
   .overview nav a { justify-content: start; gap: 14px; height: 37px; padding-left: 10px }
   .overview nav a::after { content: "→"; color: var(--action); margin-left: auto; padding-right: 10px }
-  .brand .rsk-version select { font-size: 11px; padding: 3px 1px }
+  .brand .rsk-version select { font-size: 12px; padding: 3px 2px }
 }
-@media (max-width: 410px) {
+@media (max-width: 420px) {
   .utilities .github { display: none }
   .brand { gap: 6px }
 }
-@media (max-width: 350px) {
+@media (max-width: 365px) {
   .menu-title { display: none }
 }
 
