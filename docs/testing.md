@@ -6,9 +6,9 @@
 Choose a test by the question you need to answer.
 
 - Does a command clear the PIN token on USB reset? Start with [host tests](#host-tests).
-- Does the same protocol work through a client? [Run the emulator](https://docs.rskey.dev/emulator/overview.html).
+- Does the same protocol work through a client? [Run the emulator](emulator/overview.md).
 - Does Secure firmware see a reset that Non-secure code ignores? Boot the
-  combined ELF on [picoem's RP2350 model](https://docs.rskey.dev/emulator/backends.html).
+  combined ELF on [picoem's RP2350 model](emulator/backends.md).
 - Does the USB timing match the hardware? Use [on-device tests](#on-device-tests).
 
 ## The two commands
@@ -80,9 +80,9 @@ client path.
 
 ## Without a board — the emulator
 
-For your own application, [start a virtual key](https://docs.rskey.dev/emulator/overview.html)
+For your own application, [start a virtual key](emulator/overview.md)
 with [rsk-emu](https://github.com/RS-Key/rsk-emu). For a display UF2,
-[run the board in a browser](https://docs.rskey.dev/emulator/web.html).
+[run the board in a browser](emulator/web.md).
 
 ### Test a local firmware checkout
 
@@ -105,7 +105,7 @@ python3 scripts/emu-cargo.py build --locked --release --target "$host"
 The [build script](https://github.com/RS-Key/RS-Key/blob/main/scripts/emu-cargo.py)
 checks that the firmware crates and their four patched dependencies
 come from your working tree. It keeps its lockfile and build outputs
-under `target/emu`. For Picoem, [build the combined ELF](https://docs.rskey.dev/emulator/protocol-tests.html#boot-a-combined-elf)
+under `target/emu`. For Picoem, [build the combined ELF](emulator/protocol-tests.md#boot-a-combined-elf)
 from the same firmware tree.
 
 ### Run the applet suites
@@ -125,10 +125,10 @@ nix develop -c ./scripts/testing/emu-suites.sh
 That runner starts clean stores for separate sessions, runs applicable
 numbered suites, runs upstream card tests, and compares selected public
 descriptors and capabilities against the checked-in YubiKey baseline.
-See [RS-Key Emulator](https://docs.rskey.dev/emulator/overview.html) for desktop and OS tests,
-[protocol tests](https://docs.rskey.dev/emulator/protocol-tests.html) for individual sockets and
-image inspection, [USB export](https://docs.rskey.dev/emulator/external-usb.html) for external
-hosts and [firmware builds](https://docs.rskey.dev/emulator/firmware-tests.html) for attestation.
+See [RS-Key Emulator](emulator/overview.md) for desktop and OS tests,
+[protocol tests](emulator/protocol-tests.md) for individual sockets and
+image inspection, [USB export](emulator/external-usb.md) for external
+hosts and [firmware builds](emulator/firmware-tests.md) for attestation.
 
 ### picoem model tests
 

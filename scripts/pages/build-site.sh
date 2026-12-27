@@ -63,10 +63,16 @@ build_version() {
     echo "build: $name ($ref) -> ${sub:-<root>}  site-url=$url"
     (
       cd "$wt"
-      # Each version resolves its own manual from that version's flake.lock.
-      unset RSK_EMU_PIN RSK_EMU_SOURCE
       export MDBOOK_OUTPUT__HTML__SITE_URL="$url"
       if [ -f scripts/pages/assurance.py ]; then
+        # The assurance report checks emulator code at the revision of each
+        # book. Older versions carry that code in the firmware tree.
+        if [ -f scripts/checks/emu_source.py ]; then
+          unset RSK_EMU_SOURCE
+          RSK_EMU_PIN=$(nix eval --raw --impure --no-write-lock-file --expr \
+            '(builtins.getFlake (toString ./.)).inputs.rsk-emu.outPath')
+          export RSK_EMU_PIN
+        fi
         ./scripts/docs.sh build >/dev/null
       else
         mdbook-mermaid install . >/dev/null

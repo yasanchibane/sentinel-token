@@ -558,7 +558,7 @@ exported over CTAP. Existing host Rust tests check that private counter. Audit
 PIN-unset consent cases require the `unset` profile. Neither declaration
 authorizes changing a PIN, and no wallet interface is used.
 
-Start [an isolated socket server](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#socket-tests) with
+Start [an isolated socket server](../../docs/emulator/protocol-tests.md#socket-tests) with
 `rsk-emu raw`. In a second terminal, select both loopback endpoints.
 
 ```sh

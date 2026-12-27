@@ -240,6 +240,9 @@ flash layout, and device identity.
   ([rsk-cli](https://github.com/RS-Key/rsk-cli)), and add a `CHANGELOG.md` `[Unreleased]` entry. A
   persistent-flash change must keep an already-provisioned device working across
   the upgrade — say how, and load older record layouts forward-compatibly.
+- **One manual.** All product documentation lives here in `docs/`, including
+  [emulator guides](docs/emulator/overview.md) and screenshots. Link to the
+  published pages from other repositories. Keep the book self-contained.
 - **User-visible behaviour** → the matching `docs/guides/*.md` and a CHANGELOG
   `[Unreleased]` entry.
 - **A host client change** belongs in its [own repository](CONTRIBUTING.md#host-clients).

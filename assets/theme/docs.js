@@ -9,10 +9,6 @@
   const checkbox = document.querySelector('#mdbook-sidebar-toggle-anchor')
   const desktop = matchMedia('(min-width: 960px)')
   const jump = document.querySelector('.jump')
-  const edit = document.querySelector('a[rel="edit"]')
-  if (edit?.pathname.includes('/docs/emulator/')) {
-    edit.href = edit.href.replace('/RS-Key/RS-Key/', '/RS-Key/rsk-emu/')
-  }
 
   // Markdown uses the same warning marker in paragraphs, headings and table cells.
   for (const element of document.querySelectorAll('main blockquote, main td')) {

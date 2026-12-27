@@ -98,9 +98,9 @@ repository's release workflow. The second matches each file to the manifest.
 
 ### Check one desktop package
 
-Choose the package for [Linux](https://docs.rskey.dev/emulator/install/linux.html),
-[macOS](https://docs.rskey.dev/emulator/install/macos.html) or [Windows](https://docs.rskey.dev/emulator/install/windows.html).
-Use the [emulator verifier](https://docs.rskey.dev/emulator/install/source.html#verify-a-release-package)
+Choose the package for [Linux](emulator/install/linux.md),
+[macOS](emulator/install/macos.md) or [Windows](emulator/install/windows.md).
+Use the [emulator verifier](emulator/install/source.md#verify-a-release-package)
 with the tag, commit and signed manifest from
 [rsk-emu releases](https://github.com/RS-Key/rsk-emu/releases).
 The platform SBOM identifies the firmware revision inside the app.

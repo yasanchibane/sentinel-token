@@ -47,13 +47,13 @@ then **Authenticate**. The inspector shows what the key signed.
 
 ## Test your application
 
-[Run a display firmware file in a browser](https://docs.rskey.dev/emulator/web.html) to try the
+[Run a display firmware file in a browser](emulator/web.md) to try the
 touchscreen. To use a key with your own app, connect the
-[desktop emulator](https://docs.rskey.dev/emulator/overview.html) over USB/IP.
+[desktop emulator](emulator/overview.md) over USB/IP.
 Download [rsk-emu](https://github.com/RS-Key/rsk-emu/releases) or
-[build it from source](https://docs.rskey.dev/emulator/install/source.html). Then [try a local sign-in](https://docs.rskey.dev/emulator/first-key.html),
-[run an existing test suite](https://docs.rskey.dev/emulator/existing-tests.html) or
-[control the key from Python or TypeScript](https://docs.rskey.dev/emulator/sdk.html).
+[build it from source](emulator/install/source.md). Then [try a local sign-in](emulator/first-key.md),
+[run an existing test suite](emulator/existing-tests.md) or
+[control the key from Python or TypeScript](emulator/sdk.md).
 
 <span id="what-it-is-plainly"></span>
 

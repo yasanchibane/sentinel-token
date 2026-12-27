@@ -63,7 +63,7 @@ for other boards and [release verification](docs/releases.md) to reproduce a bui
   or [terminal dashboard](https://github.com/RS-Key/rsk-tui).
   [PicoForge](https://github.com/librekeys/picoforge) offers a graphical interface.
 - Test an application with [rsk-emu](https://github.com/RS-Key/rsk-emu).
-  [Start a virtual key](https://docs.rskey.dev/emulator/overview.html) or [run display firmware in a browser](https://docs.rskey.dev/emulator/web.html).
+  [Start a virtual key](docs/emulator/overview.md) or [run display firmware in a browser](docs/emulator/web.md).
   Automate it with the [Python](https://github.com/RS-Key/python-rs-key-sdk)
   or [TypeScript](https://github.com/RS-Key/typescript-rs-key-sdk) SDK.
 - Find the [web flasher](https://github.com/RS-Key/flasher),

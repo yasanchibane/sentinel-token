@@ -110,7 +110,7 @@ The table covers the commands in
 [release-build.yml](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/release-build.yml)
 and the firmware build. For the desktop application, see the
 [emulator package workflow](https://github.com/RS-Key/rsk-emu/blob/main/.github/workflows/release-packages.yml)
-and [download checks](https://docs.rskey.dev/emulator/install/source.html#verify-a-release-package).
+and [download checks](emulator/install/source.md#verify-a-release-package).
 
 **Workflow checks.** Commands alone do not specify when a job runs,
 which runner executes it or which permissions it has. The original check

@@ -125,8 +125,8 @@
           <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13M8 12h10M8 19h8M3 5h.2M3 12h.2M3 19h.2"/></svg>On this page</h2>
         </nav>
         <div class="tools">
-          {{#if path}}
-          <a href="{{git_repository_url}}/edit/main/docs/{{path}}" rel="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L21 7a2.83 2.83 0 0 0-4-4L5 15z"/></svg>Edit this page</a>
+          {{#if git_repository_edit_url}}
+          <a href="{{git_repository_edit_url}}" rel="edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L21 7a2.83 2.83 0 0 0-4-4L5 15z"/></svg>Edit this page</a>
           {{/if}}
           {{#if print_enable}}
           <a href="{{path_to_root}}print.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17.5 11.5h.1"/></svg>Print book</a>

@@ -1256,7 +1256,7 @@ OpenPGP through `opensc-pkcs11.so`, as ssh and a browser do, and diffs each resu
 against the reference beside it. A YubiKey 5.8.0 provisioned the same way answers PIV
 identically; its OpenPGP differs only where RS-Key keeps RSA-1024 and MSE. Needs
 Linux and root; the emulator itself can stay on a Mac, because USB/IP is
-network-transparent. See [USB tests](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#usb-tests).
+network-transparent. See [USB tests](../../docs/emulator/protocol-tests.md#usb-tests).
 
 `scripts/testing/usbip-suites.sh` is that run in one command, and it is what CI calls:
 
@@ -1283,7 +1283,7 @@ about enumeration or interface order. The applet wiring
 *is* shared (`crates/rsk-device`), so a routing or gating bug does show up here;
 what is still written twice is the worker's sequencing and the board's own
 `firmware/src/{main,worker,presence,led}.rs`
-(see [emulator limitations](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/limits.md)). A green emulator run is a protocol result, not a device result.
+(see [emulator limitations](../../docs/emulator/limits.md)). A green emulator run is a protocol result, not a device result.
 
 ### The image itself — `--image`
 
@@ -1318,7 +1318,7 @@ window and the keepalives keep their meaning; one busy core runs at about the
 board's speed, two slower (an RSA-2048 keygen: 13.6 s, the board's ~4.3 s). Presence and identity are the image's own: a no-touch build, and a
 `VIDPID=Yubikey5` build for the Yubico session. `--store` is the whole flash, with
 the OTP beside it. What it still is not is silicon: every model goes as deep as
-the bootrom and the image reach, no deeper. See [combined images](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#boot-a-combined-elf).
+the bootrom and the image reach, no deeper. See [combined images](../../docs/emulator/protocol-tests.md#boot-a-combined-elf).
 
 Neither backend models XIP-cache misses. Measure getInfo latency on an idle
 board with `nix develop -c python tests/105_fido_getinfo_latency.py`.
@@ -1332,7 +1332,7 @@ touches through I2C1. It drives registration, sign-in, cancellation and PIN
 entry over the firmware's USB endpoints. Its shuffled-keypad tests read the
 visible digits, and its SRAM checks include a planted-PIN control. Each run
 retains the ELF, emulator, frame captures, stack and transport samples.
-See the [image laboratory instructions](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#image-laboratory).
+See the [image laboratory instructions](../../docs/emulator/protocol-tests.md#image-laboratory).
 These results cover the modelled board; electrical and optical measurements
 still need hardware.
 
@@ -1370,7 +1370,7 @@ of the Secure core0 stack and checked by the same operation runner.
 Core1's tail remains inside the stack measurement; its timeout follows emulated
 time, with a separate host progress bound. Every RSA size has a planted-factor
 control and independent verification of a signature from the generated key.
-The [image laboratory instructions](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#image-laboratory)
+The [image laboratory instructions](../../docs/emulator/protocol-tests.md#image-laboratory)
 describe the commands and limits, including why stack paint alone lies when
 the firmware sweeps its dead stack. `scripts/testing/image-suites.sh` builds a partitioned
 no-touch image and runs the basic, stack, operations and power-cut scenarios;
@@ -1393,7 +1393,7 @@ refused bit clearing. It selects only its owned `vhci_hcd` device and unbinds
 that device's mass-storage driver during the session. Host regressions hold
 control and data completions until the final ACK, preserve BOOTSEL during
 transport handover, and exercise metadata refresh after each boot mode.
-See [the PICOBOOT runner](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#picoboot-through-usbip) for
+See [the PICOBOOT runner](../../docs/emulator/protocol-tests.md#picoboot-through-usbip) for
 setup and retained evidence. The emulator workflow's `usb` job runs PICOBOOT
 and MSC in its isolated NixOS guest, with a host-built partitioned no-touch
 image and picoem's hash-checked A4 ROM. `scripts/testing/usbip-suites.sh` runs the same
@@ -1417,7 +1417,7 @@ Secure buffer-validation counters.
 ## Host tools
 
 The 2026-10-15 results below use the original directory layout. The [current
-emulator tests](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md) run against a separate checkout.
+emulator tests](../../docs/emulator/protocol-tests.md) run against a separate checkout.
 
 The three host tools were measured in their **own** workspaces, apart from the
 crate workspace above. `tools/tui` and `tools/emu` are detached Cargo workspaces

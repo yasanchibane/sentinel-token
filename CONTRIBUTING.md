@@ -219,7 +219,7 @@ stage 3.
   CI runs this suite for PRs that affect the emulator. Against a board, flash
   the **no-touch test build** first (otherwise every makeCredential waits for
   a finger that never comes). See [docs/testing.md](docs/testing.md) and
-  [the emulator guide](https://docs.rskey.dev/emulator/overview.html).
+  [the emulator guide](docs/emulator/overview.md).
 - **Fuzzing**: every external-facing parser has a target —
   `nix develop .#fuzz -c cargo fuzz run <target>`. New parser, new target;
   a fuzz target that found nothing is still evidence.
@@ -239,12 +239,11 @@ are Mermaid code blocks. Preview and check them from the dev shell:
 ./scripts/docs.sh check     # build + offline broken-link check (run before a docs PR)
 ```
 
-Edit the [emulator chapters and illustrations](https://github.com/RS-Key/rsk-emu/tree/main/docs)
-in `rsk-emu`. The book uses the version in `flake.lock`. To preview
-local changes, run `RSK_EMU_SOURCE=../rsk-emu ./scripts/docs.sh serve`.
-For links between projects, use `https://docs.rskey.dev/` URLs ending
-in `.html`. The build resolves them within the selected book version.
-Restart the preview after changing the navigation, images or file list.
+Keep all RS-Key product documentation in this repository. Edit the
+[emulator manual](docs/emulator/overview.md) in `docs/emulator/` and its
+illustrations in `docs/images/emulator/`. Use relative links between
+chapters. Other repositories link to the published pages on
+[docs.rskey.dev](https://docs.rskey.dev/).
 
 Keep the README short — it's the entry point; put detail in `docs/` and link to
 it. The site deploys on push to `main` via `.github/workflows/pages.yml`.
