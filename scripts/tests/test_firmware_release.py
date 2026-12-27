@@ -128,9 +128,9 @@ def test_verification_pins_the_tag_repository_and_workflow(artifacts, tmp_path, 
     monkeypatch.setattr(subprocess, "run", command)
     release.verify_download(file, VERSION, REVISION)
     cosign, gh = calls
-    assert "https://github.com/TheMaxMur/RS-Key/.github/workflows/release-build.yml@refs/tags/v0.0.0" in cosign
+    assert "https://github.com/RS-Key/RS-Key/.github/workflows/release-build.yml@refs/tags/v0.0.0" in cosign
     for args in calls:
-        assert "TheMaxMur/RS-Key" in args and "refs/tags/v0.0.0" in args
+        assert "RS-Key/RS-Key" in args and "refs/tags/v0.0.0" in args
     assert gh[gh.index("--source-digest") + 1] == REVISION
     assert gh[gh.index("--signer-workflow") + 1] == release.WORKFLOW
     file.write_bytes(b"changed")

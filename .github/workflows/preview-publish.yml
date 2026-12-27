@@ -20,7 +20,11 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.repository == 'RS-Key/RS-Key' &&
+      github.repository_id == '1266469959' &&
+      github.repository_owner_id == '293686327'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

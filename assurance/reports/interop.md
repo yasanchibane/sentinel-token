@@ -4,7 +4,7 @@
 # Interop — does it actually work with the real tools?
 
 RS-Key has three test layers below this one (`tests/`, the vendored
-[`third_party/`](https://github.com/TheMaxMur/RS-Key/tree/main/third_party)
+[`third_party/`](https://github.com/RS-Key/RS-Key/tree/main/third_party)
 suites, and the host `cargo test` / fuzz / Kani stack, see
 [testing.md](testing-evidence.md)). All of them drive the device at the **protocol**
 level: APDUs, CBOR, CTAPHID frames. They prove the wire format is correct
@@ -155,7 +155,7 @@ The matrix above proves each RS-Key cell works. This layer asks a sharper
 question: run the same reads against RS-Key **and** a genuine YubiKey with the
 same fill, then diff every field. Anything that is not a documented, expected
 divergence is a fidelity gap. The harness lives in
-[`tests/interop/`](https://github.com/TheMaxMur/RS-Key/tree/main/tests/interop)
+[`tests/interop/`](https://github.com/RS-Key/RS-Key/tree/main/tests/interop)
 (`capture.py` → snapshot, `diff.py` → classify against the `divergences.py`
 allow-list, `parity.py` → OATH crypto known-answer); see its README to run it.
 
@@ -177,17 +177,17 @@ expected-divergence, 0 rule-violations, 0 unexpected.**
 Every difference either harness tolerates is declared in one of two files, and
 nowhere else:
 
-- [`tests/interop/divergences.py`](https://github.com/TheMaxMur/RS-Key/blob/main/tests/interop/divergences.py)
+- [`tests/interop/divergences.py`](https://github.com/RS-Key/RS-Key/blob/main/tests/interop/divergences.py)
   — the field rules for the snapshot diff. `Ignore` (per-device randomness),
   `Tolerance` (a live counter), `ExpectDiff` (both sides pinned to a pattern) and
   `Superset` (RS-Key may add, never lack), each with the reason it is allowed. A
   divergence that drifts off its pattern is a `RULE_VIOLATION`, not a pass.
   Every emulator run holds the getInfo, ATR and DeviceInfo rules against a
   YubiKey 5.8.0 frozen in
-  [`tests/interop/baseline/`](https://github.com/TheMaxMur/RS-Key/tree/main/tests/interop/baseline),
+  [`tests/interop/baseline/`](https://github.com/RS-Key/RS-Key/tree/main/tests/interop/baseline),
   so one that stops describing the reference fails there, not at the next
   two-key sweep.
-- [`tests/third_party.py`](https://github.com/TheMaxMur/RS-Key/blob/main/tests/third_party.py)
+- [`tests/third_party.py`](https://github.com/RS-Key/RS-Key/blob/main/tests/third_party.py)
   — `DIVERGENCES` for the three vendored suites, as strict `xfail`, so one that
   gets fixed *fails* the run; and `INAPPLICABLE` for what RS-Key does not
   implement or the socket harness cannot serve.

@@ -1149,7 +1149,7 @@ corpus directories from it. Each adaptation and source revision is recorded in
 `third_party/corpus/README.md`. These inputs carry no expected response codes.
 
 Three other ecosystems' own conformance suites live in
-[third_party/](https://github.com/TheMaxMur/RS-Key/tree/main/third_party) —
+[third_party/](https://github.com/RS-Key/RS-Key/tree/main/third_party) —
 pico-fido's, pico-openpgp/Gnuk's and Yubico's `ykman` and `python-fido2` device tests — and
 `tests/third_party.py` runs them against RS-Key:
 
@@ -1184,7 +1184,7 @@ one that upstream had corrected.
 The one thing repaired in place is a suite's own harness: a test that raises in
 its own Python before a byte reaches the device measures nothing, so listing it
 would record only that it is broken. Those edits are marked at the site and in
-[third_party/README.md](https://github.com/TheMaxMur/RS-Key/blob/main/third_party/README.md).
+[third_party/README.md](https://github.com/RS-Key/RS-Key/blob/main/third_party/README.md).
 
 Running an upstream corpus shows conformance on the cases it covers; it is not a
 security audit.

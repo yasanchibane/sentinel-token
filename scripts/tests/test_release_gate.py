@@ -1887,6 +1887,9 @@ def test_signing_is_separate_from_compilation_and_publication(tree, old, new, fi
     ("TAG", "v0.0.0"),
     ("TAG", "v1.2.3-beta"),
     ("TAG", "v1.02.3"),
+    ("GITHUB_REPOSITORY", "TheMaxMur/RS-Key"),
+    ("GITHUB_REPOSITORY_ID", "999"),
+    ("GITHUB_REPOSITORY_OWNER_ID", "31189199"),
     ("GITHUB_REF", "refs/heads/main"),
     ("GITHUB_REF_PROTECTED", "false"),
     ("VERIFIED", "false"),
@@ -1900,7 +1903,8 @@ def test_tag_gate_requires_verified_protected_object_on_main(tmp_path, field, va
 
     output = tmp_path / "outputs"
     values = dict(TAG="v1.2.3", GITHUB_REF_PROTECTED="true", GITHUB_SHA="commit",
-                  GITHUB_REPOSITORY="fixture/repo", GITHUB_OUTPUT=str(output),
+                  GITHUB_REPOSITORY="RS-Key/RS-Key", GITHUB_REPOSITORY_ID="1266469959",
+                  GITHUB_REPOSITORY_OWNER_ID="293686327", GITHUB_OUTPUT=str(output),
                   VERIFIED="true", REMOTE="object", HEAD="commit", ON_MAIN="true")
     values[field] = value
     values.setdefault("GITHUB_REF", "refs/tags/" + values["TAG"])
@@ -1920,8 +1924,8 @@ git() {
 }
 gh() {
     case "$*" in
-        'api repos/fixture/repo/git/tags/object --jq .verification.verified') echo "$VERIFIED" ;;
-        'api repos/fixture/repo/git/ref/tags/v1.2.3 --jq .object.sha') echo "$REMOTE" ;;
+        'api repos/RS-Key/RS-Key/git/tags/object --jq .verification.verified') echo "$VERIFIED" ;;
+        'api repos/RS-Key/RS-Key/git/ref/tags/v1.2.3 --jq .object.sha') echo "$REMOTE" ;;
         *) return 2 ;;
     esac
 }
@@ -1933,6 +1937,8 @@ gh() {
         assert output.read_text().splitlines() == ["object=object", "tag=v1.2.3", "version=1.2.3"]
     else:
         assert result.returncode == 1, result.stderr
+        if field.startswith("GITHUB_REPOSITORY"):
+            assert "unexpected release repository" in result.stderr
         assert not output.exists() or "version=" not in output.read_text()
 
 

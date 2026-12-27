@@ -22,7 +22,7 @@ def digest(path):
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = "TheMaxMur/RS-Key"
+REPO = "RS-Key/RS-Key"
 WORKFLOW = f"{REPO}/.github/workflows/release-build.yml"
 RECORD = "build-record.json"
 

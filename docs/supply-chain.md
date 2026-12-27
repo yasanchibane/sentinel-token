@@ -37,9 +37,11 @@ any check fails.
 
 ### 1. Checksum signature (keyless cosign)
 
-These commands pin the publisher to `RS-Key/RS-Key`. For an earlier
-release, use the owner that signed that tag in every repository and
-workflow check. A transfer leaves existing certificates unchanged.
+The commands below use `RS-Key/RS-Key` for releases published by the
+organization. Releases through `v0.5.0` were signed under `TheMaxMur/RS-Key`.
+For an archived release, check the tag and commit against the original
+release first. Use its original publisher in every repository and workflow
+argument. Never retry a failed verification with a different owner.
 
 ```sh
 cosign verify-blob \

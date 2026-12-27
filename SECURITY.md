@@ -5,7 +5,7 @@ issue that could compromise the authenticator's security privately.
 
 ## Reporting a vulnerability
 
-Use GitHub's [private vulnerability reporting](https://github.com/TheMaxMur/RS-Key/security/advisories/new).
+Use GitHub's [private vulnerability reporting](https://github.com/RS-Key/RS-Key/security/advisories/new).
 Do not open a public issue for anything exploitable.
 
 ### What to report

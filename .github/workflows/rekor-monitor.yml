@@ -13,19 +13,10 @@
 # Every legitimate release adds entries from release-build.yml, so a couple of
 # EXPECTED issues per release are normal — confirm and close them.
 #
-# An entry under release-build.yml you do not recognise is NOT by itself a
-# compromise. The watched subject is the certificate's SAN, the workflow that
-# signed, and release-build.yml is a public reusable workflow: a run in ANY
-# repository that calls it signs with exactly our SAN. Read the entry's
-# certificate (`openssl x509 -noout -text` prints the extensions by OID):
-#   - repository 1.3.6.1.4.1.57264.1.5 (also .1.12, as a URL) and ref .1.6:
-#     TheMaxMur/RS-Key at a release tag you pushed is a release, expected;
-#   - TheMaxMur/RS-Key at any other ref is the alarm: a run of ours nobody
-#     meant to sign, or a leaked GitHub-OIDC token, repo access or runner;
-#   - any other repository is someone else calling the builder. It verifies as
-#     none of our releases, because rsk flash and the published verify commands
-#     pin the repository and the tag, so there is nothing to rotate.
-#
+# Check the repository and ref in the certificate. For the organization,
+# expect release-build.yml only at a known release tag. Investigate every
+# new signature under the previous namespace, including tag signatures.
+# The workflow path alone does not identify the calling repository.
 # We watch the WHOLE …/RS-Key/.github/workflows/ namespace, not just
 # release-build.yml: only release-build.yml ever signs legitimately, and it is
 # the only workflow here another repository can call, so a signature from any
@@ -101,6 +92,6 @@ jobs:
       config: |
         monitoredValues:
           certIdentities:
-            - certSubject: '^https://github\.com/TheMaxMur/RS-Key/\.github/workflows/.*$'
+            - certSubject: '^https://github\.com/(RS-Key|TheMaxMur)/RS-Key/\.github/workflows/.*$'
               issuers:
                 - '^https://token\.actions\.githubusercontent\.com$'

@@ -1650,7 +1650,7 @@ def body(root, job, packages, flavors, built, published) -> list[str]:
         f"- **`{FRONTIER}`** — the emitted machine code does what the source"
         " says. A property of the compiler, established by nothing here."
         f" `{FRONTIER_ROW}` in"
-        " [`assurance/platform.toml`](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/platform.toml)"
+        " [`assurance/platform.toml`](https://github.com/RS-Key/RS-Key/blob/main/assurance/platform.toml)"
         f" owns it and is `{FRONTIER_STATUS}`; it writes the same gap"
         " `source-to-binary` in prose.",
         "",

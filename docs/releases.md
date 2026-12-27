@@ -70,9 +70,11 @@ Download the files, `SHA256SUMS` and its signature. Use
 `SHA256SUMS.sigstore.json` or, through v0.4.10, `SHA256SUMS.cosign.bundle`.
 Substitute the downloaded filename and replace `<tag>` with the release tag.
 
-These commands pin the publisher to `RS-Key/RS-Key`. For an earlier
-release, use the owner that signed that tag in every repository and
-workflow check. A transfer leaves existing certificates unchanged.
+The commands below use `RS-Key/RS-Key` for releases published by the
+organization. Releases through `v0.5.0` were signed under `TheMaxMur/RS-Key`.
+For an archived release, check the tag and commit against the original
+release first. Use its original publisher in every repository and workflow
+argument. Never retry a failed verification with a different owner.
 
 ```sh
 # 1. the checksums file is authentic (keyless cosign — needs cosign >= 2.0)

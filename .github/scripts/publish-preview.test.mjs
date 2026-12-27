@@ -61,17 +61,17 @@ test("a fork pull request is resolved from the run head commit", async () => {
     return Response.json([{
       number: 94,
       title: "Fork firmware change",
-      html_url: "https://github.com/TheMaxMur/RS-Key/pull/94",
+      html_url: "https://github.com/RS-Key/RS-Key/pull/94",
       head: { sha },
       base: { ref: "main" },
     }]);
   };
 
-  const pullRequests = await relatedPullRequests("TheMaxMur/RS-Key", { head_sha: sha, pull_requests: [] });
+  const pullRequests = await relatedPullRequests("RS-Key/RS-Key", { head_sha: sha, pull_requests: [] });
   assert.deepEqual(pullRequests, [{
     number: 94,
     title: "Fork firmware change",
-    url: "https://github.com/TheMaxMur/RS-Key/pull/94",
+    url: "https://github.com/RS-Key/RS-Key/pull/94",
     baseBranch: "main",
   }]);
 });
@@ -87,13 +87,13 @@ test("a fork pull request is resolved from its head when the commit lookup is em
     return Response.json([{
       number: 99,
       title: "Fork firmware change",
-      html_url: "https://github.com/TheMaxMur/RS-Key/pull/99",
+      html_url: "https://github.com/RS-Key/RS-Key/pull/99",
       head: { sha },
       base: { ref: "main" },
     }]);
   };
 
-  const pullRequests = await relatedPullRequests("TheMaxMur/RS-Key", {
+  const pullRequests = await relatedPullRequests("RS-Key/RS-Key", {
     head_sha: sha,
     head_branch: "feature/preview",
     head_repository: { full_name: "contributor/RS-Key" },
@@ -102,7 +102,7 @@ test("a fork pull request is resolved from its head when the commit lookup is em
   assert.deepEqual(pullRequests, [{
     number: 99,
     title: "Fork firmware change",
-    url: "https://github.com/TheMaxMur/RS-Key/pull/99",
+    url: "https://github.com/RS-Key/RS-Key/pull/99",
     baseBranch: "main",
   }]);
   assert.equal(calls.length, 2);
@@ -120,7 +120,7 @@ test("an existing marker makes the PR comment idempotent", async () => {
     }]);
   };
 
-  await addCommentOnce("TheMaxMur/RS-Key", { number: 16 });
+  await addCommentOnce("RS-Key/RS-Key", { number: 16 });
   assert.deepEqual(calls.map((call) => call.method), ["GET"]);
 });
 
@@ -129,7 +129,7 @@ test("metadata contains the GitHub run ID, attempt, and link", () => {
     event: "pull_request",
     id: 7788,
     run_attempt: 3,
-    html_url: "https://github.com/TheMaxMur/RS-Key/actions/runs/7788",
+    html_url: "https://github.com/RS-Key/RS-Key/actions/runs/7788",
     head_sha: "c".repeat(40),
     head_branch: "preview-test",
     actor: { login: "contributor" },
@@ -137,7 +137,7 @@ test("metadata contains the GitHub run ID, attempt, and link", () => {
     created_at: "2026-08-28T12:00:00Z",
   };
   const metadata = buildMetadata(
-    { repository: { full_name: "TheMaxMur/RS-Key", id: 1266469959 } },
+    { repository: { full_name: "RS-Key/RS-Key", id: 1266469959 } },
     workflowRun,
     [],
     [{ variant: "default", filename: "firmware-default.uf2", size: 512, sha256: "d".repeat(64), bytes: new Uint8Array() }],
@@ -222,6 +222,9 @@ test("the publisher requests an audience-scoped GitHub OIDC token", async () => 
 test("the preview workflow grants OIDC and PR comment access with no upload secret", async () => {
   const workflow = await readFile(new URL("../workflows/preview-publish.yml", import.meta.url), "utf8");
   const publisher = await readFile(new URL("publish-preview.mjs", import.meta.url), "utf8");
+  assert.match(workflow, /github\.repository == 'RS-Key\/RS-Key'/);
+  assert.match(workflow, /github\.repository_id == '1266469959'/);
+  assert.match(workflow, /github\.repository_owner_id == '293686327'/);
   assert.match(workflow, /id-token:\s*write/);
   assert.match(workflow, /pull-requests:\s*write/);
   assert.doesNotMatch(workflow, /issues:\s*write/);

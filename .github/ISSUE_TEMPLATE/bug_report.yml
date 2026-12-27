@@ -10,7 +10,7 @@ body:
 
         **Exploitable bugs (PIN/touch bypass, secret extraction, attestation
         forgery, …) do not belong in a public issue** — use
-        [private vulnerability reporting](https://github.com/TheMaxMur/RS-Key/security/advisories/new)
+        [private vulnerability reporting](https://github.com/RS-Key/RS-Key/security/advisories/new)
         instead.
 
   - type: checkboxes

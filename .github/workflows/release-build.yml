@@ -19,7 +19,7 @@
 
 # Because cosign + attest run inside THIS workflow, the Sigstore certificate's
 # identity (SAN) is this file's ref, e.g.
-#   https://github.com/TheMaxMur/RS-Key/.github/workflows/release-build.yml@refs/tags/vX
+#   https://github.com/RS-Key/RS-Key/.github/workflows/release-build.yml@refs/tags/vX
 # — that is the identity to verify against, not release.yml's.
 #
 # The .uf2 images are UNSIGNED for secure boot — cosign + the SLSA provenance
@@ -78,6 +78,12 @@ jobs:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$GITHUB_REPOSITORY" != "RS-Key/RS-Key" ] ||
+             [ "$GITHUB_REPOSITORY_ID" != "1266469959" ] ||
+             [ "$GITHUB_REPOSITORY_OWNER_ID" != "293686327" ]; then
+            echo "refusing: unexpected release repository" >&2
+            exit 1
+          fi
           # Every later step consumes the outputs below, so this is the one gate.
           # `case` (not grep, which is line-oriented and would pass a tag whose
           # FIRST line is well-formed) against the shape, then the charset.
