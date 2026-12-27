@@ -29,7 +29,13 @@ unset FEATURES RSK_TZ_NO_TOUCH RSK_TZ_DISPLAY RSK_TZ_GATEWAY_PROBES RSK_TZ_PROBE
 # substitution appends to a subshell's copy and is lost, so a helper returning a
 # path cannot do the registering for you — the two lines stay at the site.
 GATE_TMP=()
+interop_pid=
+interop_done=
 gate_cleanup() {
+  if [[ -n $interop_pid ]]; then
+    kill -TERM -- "-$interop_pid" 2>/dev/null || true
+    wait "$interop_pid" 2>/dev/null || true
+  fi
   if [ "${#GATE_TMP[@]}" -gt 0 ] && ! rm -rf -- "${GATE_TMP[@]}"; then
     echo "warning: gate temporaries left behind: ${GATE_TMP[*]}" >&2
   fi
@@ -368,6 +374,40 @@ fuzz_targets_are_alive() {
   fi
 }
 
+# The interop allow-list is the only thing that tells an expected RS-Key/YubiKey
+# divergence from a fidelity gap, and it goes stale silently — a firmware change
+# moved maxSerializedLargeBlobArray and nobody noticed until the next two-key run.
+run_interop() {
+  run "pytest (tests/interop)"   python -m pytest tests/interop -q "${GATE_PYTEST_POOL[@]}" \
+    --basetemp="$GATE_PYTEST_TMP/interop" "${GATE_PYTEST_KEEP[@]}"
+}
+
+host_tests() {
+  # These suites have independent inputs and outputs. Leave at least half the slots
+  # for Rust and keep explicit developer limits on builds and test threads.
+  if [[ $jobs =~ ^[234]$ ]] && (( slots >= 2 * jobs )); then
+    local room=$((slots - jobs)) log status=0
+    local -x CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$room}
+    local -x RUST_TEST_THREADS=${RUST_TEST_THREADS:-$room}
+    log=$(mktemp)
+    GATE_TMP+=("$log")
+    echo "Starting interop alongside host tests ($jobs workers)"
+    # A separate process group lets cleanup stop pytest and its workers.
+    set -m
+    run_interop >"$log" 2>&1 &
+    interop_pid=$!
+    set +m
+  fi
+  run_tests "test (host)"              cargo test --workspace --exclude firmware --exclude firmware-ns --exclude rsk-wipe --target "$HOST"
+  if [[ -n $interop_pid ]]; then
+    wait "$interop_pid" || status=$?
+    interop_pid=
+    interop_done=true
+    cat "$log"
+    return "$status"
+  fi
+}
+
 # First because it is the cheapest row in the file (~0.2 s over every file) and
 # because the class it catches makes a *different* check silently wrong: OpenSSF
 # Scorecard's SAST row parses EVERY file under `.github/workflows` with this same
@@ -474,7 +514,7 @@ run "rustdoc (tui)"            nix develop .#tui -c env RUSTDOCFLAGS="-D warning
 # exits 0 in 0.1 s — a green row over an empty set, the defect this block exists
 # to prevent. The flag overrides `doc = false`; `--all-targets` is not a `doc` flag.
 run "rustdoc (fuzz)"           env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path fuzz/Cargo.toml --bins --no-deps --target "$HOST"
-run_tests "test (host)"              cargo test --workspace --exclude firmware --exclude firmware-ns --exclude rsk-wipe --target "$HOST"
+host_tests
 # Standalone advertisement and draft composite support are independent.
 run_tests "test (advertise-pqc)"     cargo test -p rsk-fido --features advertise-pqc --target "$HOST" getinfo
 run_tests "test (composite-pqc)"     cargo test -p rsk-fido --features composite-pqc --target "$HOST"
@@ -724,11 +764,9 @@ run "docs constants match code" python scripts/checks/docs_constants.py
 export RS_KEY_SOURCE="$PWD"
 run "pytest (rsk-cli contracts)" python -m pytest "$RSK_CLI_SOURCE/rsk"/test_{fido,flash,docs_commands}.py -q -p no:cacheprovider \
   --basetemp="$GATE_PYTEST_TMP/rsk" "${GATE_PYTEST_KEEP[@]}"
-# The interop allow-list is the only thing that tells an expected RS-Key/YubiKey
-# divergence from a fidelity gap, and it goes stale silently — a firmware change
-# moved maxSerializedLargeBlobArray and nobody noticed until the next two-key run.
-run "pytest (tests/interop)"   python -m pytest tests/interop -q "${GATE_PYTEST_POOL[@]}" \
-  --basetemp="$GATE_PYTEST_TMP/interop" "${GATE_PYTEST_KEEP[@]}"
+if [[ -z $interop_done ]]; then
+  run_interop
+fi
 run "pytest (tests/compat/guest)"       python -m pytest tests/compat/guest/tests tests/compat/tests -q -p no:cacheprovider \
   --basetemp="$GATE_PYTEST_TMP/compat" "${GATE_PYTEST_KEEP[@]}"
 run "betterleaks (history)"    betterleaks git --config .betterleaks.toml --redact --no-banner

@@ -35,7 +35,7 @@ GATE_PYTEST_KEEP=(-o tmp_path_retention_policy=failed)
 
 # Leave small hosts in-process. Each worker also starts subprocesses and holds
 # the collected suite in memory. RSK_TEST_JOBS=0 forces the serial path.
-jobs=${RSK_TEST_JOBS:-$(python -c '
+slots=$(python -c '
 import os
 from pathlib import Path
 
@@ -51,9 +51,9 @@ if (root / "memory.max").is_file():
     limit = (root / "memory.max").read_text().strip()
     if limit != "max":
         memory = min(memory, int(limit))
-slots = min(4, cpus, memory // (2 * 1024**3))
-print(slots if slots > 1 else 0)
-')}
+print(min(cpus, memory // (2 * 1024**3)))
+')
+jobs=${RSK_TEST_JOBS:-$((slots < 2 ? 0 : slots > 4 ? 4 : slots))}
 if ! [[ "$jobs" =~ ^[0-9]+$ ]]; then
   echo "RSK_TEST_JOBS must be a non-negative integer" >&2
   exit 2

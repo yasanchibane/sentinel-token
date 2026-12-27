@@ -376,6 +376,67 @@ def test_the_mutation_tables_are_collected():
                    for words in runs), (runner, runs)
 
 
+@pytest.mark.parametrize("slots,workers,fault,expected", [
+    (8, 4, "none", 0), (8, 4, "interop", 47), (8, 4, "host", 42),
+    (8, 4, "cancel", 143), (4, 4, "serial", 0), (8, 0, "serial", 0),
+])
+def test_host_and_interop_verdict(tmp_path, slots, workers, fault, expected):
+    # Drive check.sh itself. The foreground stub must meet the background one,
+    # including when either fails. No other row should build or run anything.
+    probe = r"""
+slots=$SLOTS
+export RSK_CLI_SOURCE=cli RSK_TUI_SOURCE=tui
+await_file() {
+  for i in {1..200}; do
+    if [[ -f $1 ]]; then return 0; fi
+    sleep .01
+  done
+  echo "timeout: $1" >&2
+  exit 91
+}
+run() {
+  if [[ $1 == 'pytest (tests/interop)' ]]; then
+    echo interop >> "$TMPDIR/events"
+    if [[ $FAULT == serial ]]; then test -f "$TMPDIR/host"; return; fi
+    touch "$TMPDIR/started"
+    await_file "$TMPDIR/host"
+    if [[ $FAULT == interop ]]; then return 47; fi
+    if [[ $FAULT == cancel || $FAULT == host ]]; then
+      trap 'touch "$TMPDIR/stopped"; exit 143' TERM
+      touch "$TMPDIR/ready"
+      while true; do sleep .05; done
+    fi
+  fi
+}
+run_tests() {
+  if [[ $1 == 'test (host)' ]]; then
+    echo host >> "$TMPDIR/events"
+    if [[ $FAULT != serial ]]; then await_file "$TMPDIR/started"; fi
+    touch "$TMPDIR/host"
+    if [[ $FAULT == cancel || $FAULT == host ]]; then
+      await_file "$TMPDIR/ready"
+      if [[ $FAULT == cancel ]]; then kill -TERM "$$"; fi
+      return 42
+    fi
+  fi
+}
+"""
+    runner = (ROOT / "scripts/check.sh").read_text()
+    marker = 'run "workflow lint"'
+    assert runner.count(marker) == 1
+    script = runner.replace(marker, probe + marker, 1)
+    env = dict(os.environ, SLOTS=str(slots), RSK_TEST_JOBS=str(workers),
+               FAULT=fault, TMPDIR=str(tmp_path), HOST_TARGET="local-test")
+    result = subprocess.run(["bash", "-c", script, str(ROOT / "scripts/check.sh")],
+                            env=env, text=True, capture_output=True, timeout=12)
+    assert result.returncode == expected, result.stdout + result.stderr
+    assert sorted((tmp_path / "events").read_text().splitlines()) == ["host", "interop"]
+    assert ("ALL CHECKS PASSED" in result.stdout) == (expected == 0)
+    if fault in {"host", "cancel"}:
+        assert (tmp_path / "stopped").is_file()
+    assert not list(tmp_path.glob("tmp.*"))
+
+
 def test_knobs_allows_a_skip_only_when_scope_excludes_firmware():
     workflow = (ROOT / ".github/workflows/ci.yml").read_text()
     job = workflow.split("\n  knobs:\n", 1)[1].split("\n  assurance:\n", 1)[0]

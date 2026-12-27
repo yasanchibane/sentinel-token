@@ -35,6 +35,13 @@ runs in one process. Set `RSK_TEST_JOBS=0` to reproduce that run or pass an
 explicit worker count. A worker crash fails the run. The controller checks
 the selected script tests against calls from all workers and rejects skips.
 
+On hosts with at least eight CPUs and 16 GiB available, the default
+`check.sh` run starts interop and the host Rust tests together. It prints
+the interop log after the host tests and requires both to pass. With an
+explicit pool of two to four workers the two suites can overlap if each
+worker has two CPUs and 4 GiB to share with Rust. Other configurations
+keep the original order, including `RSK_TEST_JOBS=0`.
+
 `check.sh` uses the host reported by `rustc -vV` unless you set `HOST_TARGET`.
 Firmware builds still use the embedded target. CI can reuse downloaded
 dependencies and tools across runs. Each job builds its own project binaries.
