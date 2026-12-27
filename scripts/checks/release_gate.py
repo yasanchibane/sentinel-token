@@ -15,8 +15,8 @@ history — the signature asset was renamed `SHA256SUMS.cosign.bundle` ->
 no longer exists for releases after v0.4.10.
 
 The manifest reads the tag trigger, the builder's ordered steps and the Nix
-firmware flavors. It records file digests for the called package workflow,
-its tools and the firmware build scripts. The package matrix has its own tests.
+firmware flavors. It records file digests for both workflows, the release
+verifier and the firmware build scripts.
 
 ## Recipe, not record — and the half that is open
 
@@ -132,8 +132,6 @@ import gate_lines
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-PACKAGES = pathlib.Path(".github/workflows/release-packages.yml")
-
 WORKFLOW = pathlib.Path(".github/workflows/release-build.yml")
 CALLER = pathlib.Path(".github/workflows/release.yml")
 NIX = pathlib.Path("nix/firmware.nix")
@@ -150,8 +148,8 @@ PAGES = (pathlib.Path("docs/supply-chain.md"), pathlib.Path("docs/releases.md"),
 #: vendored `outputHashes` — and it is one value a downstream verifier can check
 #: with one `sha256sum`. Each moves when its file moves and at no other time,
 #: which is the whole of [`stable`]'s requirement.
-PACKAGE_FILES = (PACKAGES, pathlib.Path("scripts/release.py"))
-PROCEDURE = (CALLER, WORKFLOW, *PACKAGE_FILES, NIX, pathlib.Path("scripts/build.sh"),
+VERIFIER = pathlib.Path("scripts/release.py")
+PROCEDURE = (CALLER, WORKFLOW, VERIFIER, NIX, pathlib.Path("scripts/build.sh"),
              pathlib.Path("scripts/build/host.rs"), pathlib.Path("scripts/build/compose.rs"))
 
 REGION = "release-manifest"
@@ -262,7 +260,32 @@ ENTRIES = (
     {
         "step": "transfer firmware",
         "subject": "none",
-        "statement": "Uploads the firmware and its inventory. The read-only package workflow checks the full firmware inventory.",
+        "statement": "Uploads the firmware and its build record for this run attempt.",
+    },
+    {
+        "step": "fetch inventory source",
+        "subject": "none",
+        "statement": "Checks out the tagged tree for the read-only inventory job.",
+    },
+    {
+        "step": "Fetch this attempt's unsigned inputs",
+        "subject": "none",
+        "statement": "Downloads the firmware artifact from this run attempt.",
+    },
+    {
+        "step": "Verify build records",
+        "subject": "integrity",
+        "statement": "Checks the downloaded build record against the digest from the build job.",
+    },
+    {
+        "step": "Reject a partial or mixed release",
+        "subject": "integrity",
+        "statement": "Checks the release inventory for this version and revision, verifies every checksum and passes the digest of SHA256SUMS to signing and publication.",
+    },
+    {
+        "step": "transfer unsigned inventory",
+        "subject": "none",
+        "statement": "Uploads the checked files and SHA256SUMS for the signer.",
     },
     {
         "step": "fetch signer source",
@@ -277,7 +300,7 @@ ENTRIES = (
     {
         "step": "checksums",
         "subject": "integrity",
-        "statement": "Checks the inventory job’s digest and the hashes of all firmware, packages and SBOMs before signing.",
+        "statement": "Checks the inventory job’s digest and the hashes of all firmware images and SBOMs before signing.",
     },
     {
         "step": "attest build provenance",
@@ -491,13 +514,13 @@ DISARM_SET = re.compile(r"^set\s+(?:\+[A-Za-z]*e|\+o\s+errexit\b)")
 #: `test_regenerating_launders_no_clause` exists to refuse. A refusal cannot be
 #: regenerated away.
 JOB_KEYS = {"runs-on", "timeout-minutes", "permissions", "steps"}
-# Package compilation, signing and publication must not share credentials.
+# Compilation, inventory, signing and publication must not share credentials.
 JOBS = {
     "build": ("ubuntu-latest", None, {"contents": "read"}),
-    "packages": (None, "build", {"actions": "read", "contents": "read"}),
-    "sign": ("ubuntu-24.04", "[build, packages]",
+    "inventory": ("ubuntu-24.04", "build", {"actions": "read", "contents": "read"}),
+    "sign": ("ubuntu-24.04", "[build, inventory]",
              {"actions": "read", "contents": "read", "id-token": "write", "attestations": "write"}),
-    "publish": ("ubuntu-24.04", "[build, packages, sign]",
+    "publish": ("ubuntu-24.04", "[build, inventory, sign]",
                 {"actions": "read", "contents": "write", "attestations": "read"}),
 }
 
@@ -851,13 +874,13 @@ def is_commit(root: pathlib.Path, hexish: str) -> bool:
 
 
 def check_parser_complete(root: pathlib.Path, findings: list[str]) -> None:
-    """Rule 1b: the three jobs with steps must be fully accounted for."""
+    """Rule 1b: all jobs with steps must be fully accounted for."""
     text = (root / WORKFLOW).read_text(encoding="utf-8")
     blocks, items = step_items(text)
-    if blocks != 3:
+    if blocks != len(JOBS):
         findings.append(
             f"{WORKFLOW} carries {blocks} `steps:` block(s) — this manifest reads"
-            " the build, signing and publication jobs. Extra steps are printed"
+            " the build, inventory, signing and publication jobs. Extra steps are printed"
             " nowhere"
         )
     missed = items - len(steps(text))
@@ -897,12 +920,9 @@ def check_job(root: pathlib.Path, findings: list[str]) -> None:
     for name, (runner, needs, required) in JOBS.items():
         block = text.partition(f"\n  {name}:")[2]
         _, keys, scopes = job_block(f"jobs:\n  {name}:" + block)
-        if name == "packages":
-            allowed = {"uses", "with", "permissions", "needs"}
-            if keys.get("uses") != f"./{PACKAGES}":
-                findings.append(f"{WORKFLOW} must use the local {PACKAGES}")
-        else:
-            allowed = JOB_KEYS | ({"outputs"} if name == "build" else {"needs"})
+        allowed = JOB_KEYS | ({"needs"} if needs else set())
+        if name in ("build", "inventory"):
+            allowed = allowed | {"outputs"}
         extra = sorted(set(keys) - allowed)
         if extra:
             findings.append(f"{WORKFLOW}'s {name} job carries {extra}, not one of {sorted(allowed)}")

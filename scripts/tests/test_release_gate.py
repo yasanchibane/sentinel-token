@@ -118,14 +118,30 @@ jobs:
           cp "$sbom" "dist/rs-key-${tag}-sbom.cdx.json"
       - name: transfer firmware
         uses: actions/upload-artifact@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-  packages:
+  inventory:
     needs: build
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/release-packages.yml
+    outputs:
+      digest: ${{ steps.catalog.outputs.digest }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: fetch inventory source
+        uses: actions/checkout@1111111111111111111111111111111111111111
+      - name: Fetch this attempt's unsigned inputs
+        run: gh run download "$GITHUB_RUN_ID" --dir inputs
+      - name: Verify build records
+        run: sha256sum --strict --check -
+      - name: Reject a partial or mixed release
+        id: catalog
+        run: |
+          python3 scripts/release.py assemble --out unsigned inputs/*
+          sha256sum --check SHA256SUMS
+      - name: transfer unsigned inventory
+        uses: actions/upload-artifact@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   sign:
-    needs: [build, packages]
+    needs: [build, inventory]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -153,7 +169,7 @@ jobs:
       - name: transfer signed inventory
         uses: actions/upload-artifact@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   publish:
-    needs: [build, packages, sign]
+    needs: [build, inventory, sign]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -290,8 +306,7 @@ class Tree:
     def __init__(self, root):
         self.root = pathlib.Path(root)
         self.write(WORKFLOW, BUILDER)
-        for file in release_gate.PACKAGE_FILES:
-            self.write(file, (ROOT / file).read_text())
+        self.write(release_gate.VERIFIER, (ROOT / release_gate.VERIFIER).read_text())
         self.write(CALLER, RELEASE)
         self.write(NIX, FIRMWARE_NIX)
         self.write("assurance/platform.toml", PLATFORM)
@@ -849,7 +864,7 @@ def test_a_whole_second_job_is_refused(tree):
                 "  mirror:\n    runs-on: ubuntu-latest\n    steps:\n"
                 "    - name: publish to the mirror\n      run: scp dist/* mirror:/pub\n")
     tree.regenerate()
-    assert only(tree.problems(), "carries 4 `steps:` block(s)")
+    assert only(tree.problems(), "carries 5 `steps:` block(s)")
 
 
 def test_without_rule_1b_the_invisible_step_is_not_found(tree, monkeypatch):
@@ -1378,7 +1393,7 @@ def test_a_self_hosted_runner_is_refused(tree):
 
 
 def test_a_widened_job_scope_is_refused(tree):
-    tree.edit(WORKFLOW, "      id-token: write", "      id-token: write\n      packages: write")
+    tree.edit(WORKFLOW, "      id-token: write", "      id-token: write\n      inventory: write")
     assert only(tree.problems(), "a scope no entry here opens")
 
 
@@ -1854,12 +1869,13 @@ def test_check_assurance_sh_runs_this_row():
 
 
 @pytest.mark.parametrize(("old", "new", "finding"), [
-    ("needs: [build, packages, sign]", "needs: build", "publish needs"),
+    ("needs: [build, inventory, sign]", "needs: build", "publish needs"),
     ("      attestations: read", "      id-token: write", "publish holds"),
     ("      attestations: write", "      attestations: read", "sign holds"),
-    ("      actions: read\n    uses:", "      actions: write\n    uses:", "packages holds"),
-    ("./.github/workflows/release-packages.yml", "./other.yml", "must use the local"),
-    ("    needs: [build, packages]\n", "    needs: [build, packages]\n    if: always()\n", "sign job carries"),
+    ("      actions: read\n    outputs:", "      actions: write\n    outputs:", "inventory holds"),
+    ("  inventory:\n    needs: build", "  inventory:\n    needs: sign", "inventory needs"),
+    ("  inventory:\n", "  inventory:\n    if: always()\n", "inventory job carries"),
+    ("    needs: [build, inventory]\n", "    needs: [build, inventory]\n    if: always()\n", "sign job carries"),
 ])
 def test_signing_is_separate_from_compilation_and_publication(tree, old, new, finding):
     tree.edit(WORKFLOW, old, new)
@@ -1920,11 +1936,23 @@ gh() {
         assert not output.exists() or "version=" not in output.read_text()
 
 
+def test_both_privileged_jobs_use_the_verified_inventory():
+    workflow = (ROOT / WORKFLOW).read_text()
+    inventory, downstream = workflow.split("\n  inventory:\n")[1].split("\n  sign:\n")
+    assert "FIRMWARE: ${{ needs.build.outputs.digest }}" in inventory
+    assert "RSK_RELEASE_VERSION: ${{ needs.build.outputs.version }}" in inventory
+    assert "digest: ${{ steps.catalog.outputs.digest }}" in inventory
+    assert 'echo "digest=$(sha256sum SHA256SUMS' in inventory
+    for job in downstream.split("\n  publish:\n"):
+        assert "EXPECTED: ${{ needs.inventory.outputs.digest }}" in job
+        assert '"$EXPECTED"' in job
+
+
 def test_every_producer_pins_its_inventory_separately(tmp_path):
     import hashlib
     import os
 
-    workflow = (ROOT / release_gate.PACKAGES).read_text()
+    workflow = (ROOT / WORKFLOW).read_text()
     block = next(step["block"] for step in release_gate.steps(workflow)
                  if step["title"] == "Verify build records")
     producers = {"FIRMWARE": "firmware"}
