@@ -29,7 +29,7 @@ FIRMWARE='^(firmware/|crates/|Cargo\.(toml|lock)$|rust-toolchain|nix/(firmware|d
 
 # What the emulator runs, and what it runs against. `crates/` is in because the
 # emulator IS those crates; `tests/` and `third_party/` are the suites themselves.
-EMULATOR='^(tools/emu/|tests/|third_party/|crates/|firmware/|formal/|scripts/(testing/(emu-suites|image-suites|usbip-suites|usbip-guest)|formal/security_trace|check)\.(sh|py)$|nix/|flake\.(nix|lock)$|Cargo\.(toml|lock)$|\.github/workflows/emulator\.yml$)'
+EMULATOR='^(scripts/emu[^/]*|scripts/checks/emu_source\.py$|tests/|third_party/|crates/|firmware/|formal/|scripts/(testing/(emu-suites|image-suites|usbip-suites|usbip-guest)|formal/security_trace|check)\.(sh|py)$|nix/|flake\.(nix|lock)$|Cargo\.(toml|lock)$|\.github/workflows/emulator\.yml$)'
 
 # What the Kani proofs are about: the crate libraries they run over, the manifests
 # that decide what is compiled into them, and the tier script itself. Not
@@ -179,6 +179,7 @@ self_test() {
 crates/rsk-fido/src/getinfo.rs"                              "firmware=true emulator=true docs_only=false"
   check "the firmware"         "firmware/src/main.rs"        "firmware=true docs_only=false"
   check "an on-device test"    "tests/10_fido_getinfo.py"    "firmware=false emulator=true docs_only=false"
+  check "emulator source"      "scripts/checks/emu_source.py"   "firmware=false emulator=true docs_only=false"
   check "the image runner"     "scripts/testing/image-suites.sh"    "firmware=false emulator=true docs_only=false"
   check "the client contracts" "tests/compat/contracts/library.json" "firmware=false emulator=true docs_only=false"
   check "the toolchain pin"    "flake.lock"                  "firmware=true emulator=true docs_only=false"

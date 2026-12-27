@@ -158,7 +158,7 @@ not stamped with a different house style. Then:
   host-testable — not appended to an already-long file. Split an oversized file
   along existing applet/command/screen boundaries only when a task touches it,
   as its own refactor commit; never split just to hit a line count.
-- **UI text is presentation only** (`rsk-ui`, `tools/emu`): map
+- **UI text is presentation only** (`rsk-ui`, `rsk-emu`): map
   typed state to text at the edge, never branch on a display string, and keep
   each domain's status→label/colour mapping in one place.
 
@@ -221,13 +221,13 @@ CONTRIBUTING.md → "Code".
 | `firmware/` | The binary: boot, USB, the worker's sequencing, LED, presence, and the board halves of `rsk-device`'s `Hooks` / `rsk-vendor`'s `Platform`. `no_std`, embedded-only. |
 | `firmware/trustzone/nonsecure/` | `firmware-ns`, the TrustZone USB classes/framing and TIMER1 binary; it shares the root workspace and is built with the Secure half by `scripts/build.sh`. |
 | `crates/rsk-*` | The libraries, and the one thing that separates them from `firmware/`: they are **host-tested**, so host-testable logic belongs here. Which crates exist is [`docs/architecture.md`](docs/architecture.md#crates) — `scripts/checks/crate_graph.py` holds that table to the workspace members, so it is the list that cannot go stale. Naming them here instead is what drifted across four refactors. |
-| `tools/emu/` | The software emulator — **its own workspace**. Runs the applet crates on the host over TCP, so `tests/*.py` need no board; `--image` serves the firmware ELF itself on an emulated RP2350 (picoem) behind the same ports. |
-| `tests/compat/contracts/` | Control API fixtures shared with the Python and TypeScript SDKs. [Host clients](tools/README.md) are separate repositories pinned by `flake.lock`. |
+| `scripts/emu-cargo.py` | Builds the separate rsk-emu workspace against this checkout. Runs the applet crates on the host over TCP, so `tests/*.py` need no board; `--image` serves the firmware ELF itself on an emulated RP2350 (picoem) behind the same ports. |
+| `tests/compat/contracts/` | Control API fixtures shared with the Python and TypeScript SDKs. [Host clients](CONTRIBUTING.md#host-clients) are separate repositories pinned by `flake.lock`. |
 | `tests/compat/` | RS-Key compatibility suites using the public Lab interface. |
 | `scripts/` | [Commands and directory map](scripts/README.md). The Python guards and their tests live in `checks/` and `tests/`. |
 | `docs/` | mdBook (`SUMMARY.md` = nav). [`docs/protocol.md`](docs/protocol.md) is the **third-party / PicoForge wire spec** — keep it in sync when a wire format changes. |
 | `fuzz/` | Fuzz targets (nightly, own workspace): `nix develop .#fuzz -c cargo fuzz run <target>`. |
-| `tests/*.py` | On-device tests, run by hand against a no-touch board — or against `tools/emu` with no board (`python tests/emu.py tests/NN_*.py`). |
+| `tests/*.py` | On-device tests, run by hand against a no-touch board — or against `rsk-emu` with no board (`python tests/emu.py tests/NN_*.py`). |
 
 Read [docs/architecture.md](docs/architecture.md) for the boot flow, crate graph,
 flash layout, and device identity.
@@ -242,7 +242,7 @@ flash layout, and device identity.
   the upgrade — say how, and load older record layouts forward-compatibly.
 - **User-visible behaviour** → the matching `docs/guides/*.md` and a CHANGELOG
   `[Unreleased]` entry.
-- **A host client change** belongs in its [own repository](tools/README.md).
+- **A host client change** belongs in its [own repository](CONTRIBUTING.md#host-clients).
   Follow that project's versioning policy. Update the matching input in
   `flake.lock` once the client commit is available. Use a local input
   override for cross-project testing. Keep firmware and emulator contracts

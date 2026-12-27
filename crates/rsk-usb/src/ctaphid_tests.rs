@@ -935,7 +935,7 @@ fn write_frames_stops_after_an_endpoint_error() {
 }
 
 /// The wire vocabulary, pinned to the protocol bytes (CTAP 2.3 §11.2.9.1.3, plus
-/// the pre-standard U2FHID commands `tools/emu` names). `TYPE_INIT | n` and
+/// the pre-standard U2FHID commands `rsk-emu` names). `TYPE_INIT | n` and
 /// `TYPE_INIT ^ n` agree for every command here by construction — the INIT bit is
 /// disjoint from every command nibble — so an OR→XOR swap is unobservable. An
 /// `&` in that place is not: `TYPE_INIT & 0x11` is 0x00, a command that erases

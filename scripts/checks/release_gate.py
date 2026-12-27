@@ -133,10 +133,6 @@ import gate_lines
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 PACKAGES = pathlib.Path(".github/workflows/release-packages.yml")
-PACKAGING = pathlib.Path("tools/emu/packaging")
-sys.path.insert(0, str(ROOT / PACKAGING))
-import package as desktop
-sys.path.pop(0)
 
 WORKFLOW = pathlib.Path(".github/workflows/release-build.yml")
 CALLER = pathlib.Path(".github/workflows/release.yml")
@@ -154,8 +150,7 @@ PAGES = (pathlib.Path("docs/supply-chain.md"), pathlib.Path("docs/releases.md"),
 #: vendored `outputHashes` — and it is one value a downstream verifier can check
 #: with one `sha256sum`. Each moves when its file moves and at no other time,
 #: which is the whole of [`stable`]'s requirement.
-PACKAGE_FILES = (PACKAGES, PACKAGING / "release.py", PACKAGING / "package.py",
-                 PACKAGING / "smoke.py", pathlib.Path("tools/emu/bundle/src/main.rs"))
+PACKAGE_FILES = (PACKAGES, pathlib.Path("scripts/release.py"))
 PROCEDURE = (CALLER, WORKFLOW, *PACKAGE_FILES, NIX, pathlib.Path("scripts/build.sh"),
              pathlib.Path("scripts/build/host.rs"), pathlib.Path("scripts/build/compose.rs"))
 
@@ -267,7 +262,7 @@ ENTRIES = (
     {
         "step": "transfer firmware",
         "subject": "none",
-        "statement": "Uploads the firmware and its inventory. The read-only package workflow combines them with the four desktop builds.",
+        "statement": "Uploads the firmware and its inventory. The read-only package workflow checks the full firmware inventory.",
     },
     {
         "step": "fetch signer source",
@@ -802,9 +797,6 @@ def assets(job: list[dict], labels: list[str]) -> list[str]:
     out = set()
     if any("check-candidate dist" in step["block"] for step in job):
         out.add("SHA256SUMS")
-        for target in desktop.TARGETS.values():
-            out.update(desktop.package_names("<version>", target).values())
-            out.add(f"rsk-emu-v<version>-{target}.cdx.json")
     for name in found:
         if not name or name == "*":
             continue

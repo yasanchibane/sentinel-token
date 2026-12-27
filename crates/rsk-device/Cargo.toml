@@ -8,7 +8,7 @@ publish = false
 [lints]
 workspace = true
 
-# The applet wiring both the firmware and `tools/emu` run: which applets exist, in
+# The applet wiring both the firmware and `rsk-emu` run: which applets exist, in
 # what order, what gates each, and how a CTAPHID or CCID message reaches one. It
 # was `firmware/src/{handler,ccid_handler}.rs` until the emulator needed a second
 # copy of it — and a second copy of the routing rules is how they drift.

@@ -174,7 +174,7 @@ statement = "The JVM TLC runs on (nix/devshells.nix:70). It was taken from the c
 
 [[not_tcb]]
 input = "nixpkgs-sdl2"
-reason = "SDL2 alone, for the tools/emu --display window (flake.nix:9-15). Nothing from this pin enters a firmware build, a Kani run or a TLC run; it exists because unstable's sdl2-compat emits SDL3 window events the Rust crate aborts on."
+reason = "SDL2 alone, for the rsk-emu raw --display window (flake.nix:9-15). Nothing from this pin enters a firmware build, a Kani run or a TLC run; it exists because unstable's sdl2-compat emits SDL3 window events the Rust crate aborts on."
 
 [[not_tcb]]
 input = "flake-utils"

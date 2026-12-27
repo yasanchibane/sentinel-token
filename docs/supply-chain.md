@@ -8,7 +8,7 @@ board images, CycloneDX dependency lists (SBOMs), a signed checksum
 manifest and a copy of the build provenance.
 
 For [rsk-emu](https://github.com/RS-Key/rsk-emu/releases), use the
-[emulator package verifier](emulator/install/source.md#verify-a-release-package).
+[emulator package verifier](https://docs.rskey.dev/emulator/install/source.html#verify-a-release-package).
 Each project signs its own manifest.
 
 ## Verifying a download

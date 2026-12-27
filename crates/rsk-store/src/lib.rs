@@ -11,7 +11,7 @@
 //! Generic over the flash and the two caches, so the same code runs on the
 //! device's QSPI, on `sequential-storage`'s power-cuttable mock (the `power_cut`
 //! fuzz target, which used to torture a hand-written mirror of this file) and on
-//! a file behind `tools/emu`. A store that only the firmware could instantiate is
+//! a file behind `rsk-emu`. A store that only the firmware could instantiate is
 //! a store nothing could test.
 
 // Host test builds link `std`: the RAM NOR flash the suite runs the store over

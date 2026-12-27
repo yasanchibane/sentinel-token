@@ -385,7 +385,6 @@ def test_model(number):
     runner = next(r for r, expr in SELECTS.items() if selection == expr[3:].strip('"'))
     row, = [body for _, body in gate_lines.logical_lines(runner_sh(runner))
             if body.startswith('run "pytest (') and "pytest scripts " in body]
-    (tmp_path / "tools/emu/tests").mkdir(parents=True)
     script = f'GATE_PYTEST_TMP="$PWD/bt"\nGATE_PYTEST_KEEP=()\nrun() {{ shift; "$@"; }}\n{row} "$@"'
     cmd = ["bash", "-ec", script, "gate"]
 

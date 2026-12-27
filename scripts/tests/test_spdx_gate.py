@@ -95,13 +95,13 @@ def test_an_mjs_file_with_no_header(tree):
 
 
 def test_a_typescript_file_with_no_header(tree):
-    tree.write("tools/emu/web/extra.ts", "export const value = 1;\n")
-    assert only(tree.problems(), "tools/emu/web/extra.ts has no")
+    tree.write("example/web/extra.ts", "export const value = 1;\n")
+    assert only(tree.problems(), "example/web/extra.ts has no")
 
 
 @pytest.mark.parametrize("suffix", ["bash", "desktop", "sudoers", "wxs"])
 def test_packaging_sources_require_a_header(tree, suffix):
-    name = f"tools/emu/packaging/new.{suffix}"
+    name = f"example/packaging/new.{suffix}"
     tree.write(name, "missing notice\n")
     assert only(tree.problems(), f"{name} has no")
 
@@ -257,23 +257,6 @@ def test_a_stray_licensing_note_does_not_excuse_a_vendored_tree(tree):
 def test_an_extension_nobody_has_classified(tree):
     tree.write("tools/web/app.unknown", "export const a = 1;\n")
     assert only(tree.problems(), "is a `.unknown` this guard has never")
-
-
-@pytest.mark.parametrize(("filename", "notice"), [
-    ("Geist.ttf", "geist-LICENSE.txt"),
-    ("Geist-SemiBold.ttf", "geist-LICENSE.txt"),
-    ("GeistMono.ttf", "geist-mono-LICENSE.txt"),
-    ("boards.zip", "README.md"),
-    ("mark.rgba", "README.md"),
-])
-def test_desktop_assets_require_their_own_notice(tree, filename, notice):
-    directory = "tools/emu/src/app/ui/assets/"
-    tree.write(directory + filename, "binary fixture")
-    assert only(tree.problems(), notice)
-    tree.write(directory + notice, HEADER)
-    assert tree.problems() == []
-    tree.write(directory + "other-" + filename, "unknown")
-    assert only(tree.problems(), "this guard has never")
 
 
 def test_the_two_sets_do_not_overlap():

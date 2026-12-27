@@ -76,7 +76,8 @@ requires PROCESSING keepalives throughout that interval and a successful,
 properly framed getInfo reply:
 
 ```sh
-nix develop -c cargo run --locked --release --manifest-path tools/emu/Cargo.toml --target aarch64-apple-darwin -- --image target/trustzone/combined.elf --fido-port 7899 --ccid-port 7900 --inspect-port 7901
+nix develop -c python3 scripts/emu-cargo.py build --locked --release --target "aarch64-apple-darwin"
+"target/emu/aarch64-apple-darwin/release/rsk-emu" raw --image target/trustzone/combined.elf --fido-port 7899 --ccid-port 7900 --inspect-port 7901
 nix develop -c python tests/94_trustzone_keepalive.py --port 7899 --inspect-port 7901
 ```
 
@@ -268,7 +269,7 @@ its MIT OR Apache-2.0 terms; local security changes are AGPL-3.0-only. The ROM
 is BSD-3-Clause, with its licence beside the fixture. The external fork preserves
 the isolation model, the pinned A4 ROM and its integration-test fixtures. RS-Key
 links only `rp2350-emu` and `picoem-common` into the host emulator; neither is a
-firmware dependency. `tools/emu/Cargo.lock` pins the source revision, and the
+firmware dependency. `rsk-emu/Cargo.lock` pins the source revision, and the
 quality gate resolves that same checkout for model formatting, clippy and tests.
 
 The CPU model now checks SAU/IDAU attribution before every byte, halfword and
@@ -290,8 +291,8 @@ getInfo smoke: 32 keepalives, maximum image-time gap 187 ms. ACCESSCTRL, DMA,
 malicious image probes and independent Secure USB revocation are still pending.
 
 ```sh
-# Inside nix develop, resolve the same model checkout as tools/emu:
-model=$(cargo metadata --locked --manifest-path tools/emu/Cargo.toml --format-version 1 |
+# Inside nix develop, resolve the same model checkout as rsk-emu.
+model=$(python3 scripts/emu-cargo.py metadata --locked --format-version 1 |
   python -c 'import json, sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "rp2350-emu"))')
 cargo test --locked --manifest-path "$model" -p rp2350-emu -p picoem-common \
   --target "$(rustc -vV | sed -n 's/^host: //p')" --lib
@@ -568,7 +569,7 @@ RSK_TZ_PROBE_ADDRESS=0x50110000 nix develop -c bash firmware/trustzone/build.sh
 nix develop -c python tests/97_trustzone_isolation.py \
   --image target/trustzone/combined.elf \
   --ns-image target/trustzone/nonsecure/thumbv8m.main-none-eabihf/release/firmware-ns \
-  --emulator tools/emu/target/aarch64-apple-darwin/release/rsk-emu \
+  --emulator target/emu/aarch64-apple-darwin/release/rsk-emu \
   --address 0x50110000
 nix develop -c bash firmware/trustzone/build.sh
 ```

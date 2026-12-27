@@ -17,6 +17,7 @@ import re
 import sys
 from collections import defaultdict
 
+import emu_source
 import gate_lines
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -344,6 +345,12 @@ def audit(root):
         for rel in gate_lines.tree_files(root)
         if rel.suffix.lstrip(".") in EXTS.split("|")
     }
+    # Nix supplies the pinned source without a .git directory. Only expose
+    # the emulator files cited at the host/firmware boundary.
+    emulator = emu_source.checkout(root)
+    external = {f"rsk-emu/src/{name}": emulator / "src" / name
+                for name in ("device.rs", "hid.rs")}
+    tracked.update(rel for rel, path in external.items() if path.is_file())
     sources, problems, total, said, carried = {}, [], 0, set(), set()
 
     def note(key, complaint):
@@ -418,6 +425,10 @@ def audit(root):
                 continue
             if page.name in PATHS_ONLY and "/" not in name:
                 problems.append(f"{where} is a bare name on a page that must write a repo path")
+            # This model is a hashed TLC input. Resolve its original citation
+            # against the same external checkout as the current spelling.
+            if page == pathlib.Path("formal/RSKeySecurityState.tla") and name == "tools/emu/src/device.rs":
+                name = "rsk-emu/src/device.rs"
             rel, complaint = resolve(name, tracked, page)
             if complaint:
                 if complaint not in said:
@@ -428,7 +439,7 @@ def audit(root):
                 problems.append(f"{where}: no such file is in the tree")
                 continue
             if rel not in sources:
-                sources[rel] = Source(rel, (root / rel).read_text(errors="replace"))
+                sources[rel] = Source(rel, external.get(rel, root / rel).read_text(errors="replace"))
             matches = list(sources[rel].spans(owner, quote))
             if not matches:
                 note(written, f"{where} has no match in {rel}")

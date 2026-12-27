@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import sys
 
+from manual import local_links
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "checks"))
 
 import assurance_gate
@@ -66,6 +68,9 @@ def main():
     context, book = json.load(sys.stdin)
     try:
         root = Path(context["root"])
+        for chapter in chapters(book["items"]):
+            if chapter["path"]:
+                chapter["content"] = local_links(chapter["content"], chapter["path"])
         for path in REPORTS:
             insert_report(book, root, path)
         for check in (bundle_gate.audit, claims_gate.audit):

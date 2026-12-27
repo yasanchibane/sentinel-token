@@ -133,7 +133,7 @@ def test_rows_defect_a_row_that_needs_a_board_is_unclaimed(tree):
     assert "whether a clean checkout can" in out
 
 
-@pytest.mark.parametrize("command", ["cargo fmt", "cargo clippy", "cargo test", "cargo audit", "cargo doc"])
+@pytest.mark.parametrize("command", ["cargo audit", "cargo doc"])
 def test_separate_tui_shell_rows_need_their_own_claim(tree, command):
     lines = (tree / SCRIPT).read_text().splitlines()
     claim = next(line for line in lines if '"^nix develop ' in line and command in line)

@@ -4,17 +4,17 @@
 
 # Every suite that needs no board, in one command — the on-device `tests/*.py`,
 # the vendored OpenPGP conformance suite, ykman's device tests and the diff against
-# a frozen YubiKey 5.8.0 (tests/interop/baseline), against `tools/emu`.
+# a frozen YubiKey 5.8.0 (tests/interop/baseline), against `rsk-emu`.
 #
 # One script so CI is a thin caller and the local run is the same thing, the way
 # `check.sh` is for the gate. What is NOT here is the half that wants real USB
 # (`02`, `61`, `65`, `73`, `77`, and pico-fido): those need a Linux host with
-# `vhci_hcd` and `tools/emu --usbip`, and they get their own runner.
+# `vhci_hcd` and `rsk-emu --usbip`, and they get their own runner.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 HOST="${HOST_TARGET:-aarch64-apple-darwin}"
-EMU="tools/emu/target/$HOST/release/rsk-emu"
+EMU="target/emu/$HOST/release/rsk-emu"
 WORK="$(mktemp -d)"
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
@@ -67,7 +67,7 @@ echo "== building the emulator"
 # The suites are the oracle, and a plain release build turns debug_assert! and
 # overflow checks off: a false assertion or a wrapped counter would answer on.
 CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
-  cargo build --release --manifest-path tools/emu/Cargo.toml --target "$HOST" \
+  python3 scripts/emu-cargo.py build --locked --release --target "$HOST" \
   --features security-trace
 
 echo

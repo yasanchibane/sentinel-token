@@ -34,7 +34,7 @@ rsk-secret = { path = "../crates/rsk-secret" }
 rsk-phy = { path = "../crates/rsk-phy" }
 rsk-piv = { path = "../crates/rsk-piv" }
 rsk-rescue = { path = "../crates/rsk-rescue" }
-# The applet wiring the firmware and `tools/emu` both run — registration order,
+# The applet wiring the firmware and `rsk-emu` both run — registration order,
 # the capability gating, reset_card/reset_chaining, the CTAPHID config surface.
 # cross_applet used to hand-roll a five-applet dispatcher of its own, and a second
 # copy of the routing rules is the drift this crate exists to prevent. `display`

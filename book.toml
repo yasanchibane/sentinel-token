@@ -1,12 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
 #
-# mdBook config for the documentation site. The source is the existing docs/
-# tree (so the same files render on GitHub and on the site); the nav is
-# docs/SUMMARY.md. Mermaid diagrams are rendered by the mdbook-mermaid
-# preprocessor — run `mdbook-mermaid install .` once (it writes the gitignored
-# mermaid.min.js / mermaid-init.js) before `mdbook build`. scripts/docs.sh does
-# this for you.
+# scripts/docs.sh combines docs/ with the pinned emulator manual before
+# running mdBook. Run it for local previews and versioned site builds.
 
 [book]
 title = "RS-Key"
@@ -21,7 +17,6 @@ default-theme = "light"
 preferred-dark-theme = "ayu"
 site-url = "/"
 git-repository-url = "https://github.com/RS-Key/RS-Key"
-edit-url-template = "https://github.com/RS-Key/RS-Key/edit/main/{path}"
 additional-css = ["assets/theme/docs.css", "assets/theme/emu-session.css", "assets/theme/emu-guides.css"]
 additional-js = ["assets/theme/docs.js", "assets/theme/image-viewer.js", "assets/theme/emu-session.js", "assets/theme/emu-guides.js", "assets/theme/emu-ci.js", "mermaid.min.js", "docs/mermaid-init.js"]
 

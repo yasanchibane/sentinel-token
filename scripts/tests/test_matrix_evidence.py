@@ -210,6 +210,12 @@ def test_the_compile_only_list_still_has_the_subcommands_in_it():
     assert subcommands.count("doc") == 8, subcommands.count("doc")
 
 
+def test_emulator_wrapper_compiles_outside_the_firmware_workspace():
+    command = "python3 scripts/emu-cargo.py check --locked -p rsk-native"
+    assert matrix_gate.CARGO_SUB.search(command).group(1) == "check"
+    assert matrix_gate.cargo_part(command) == ""
+
+
 @pytest.mark.parametrize("subcommand", ["check", "doc"])
 def test_a_covered_cell_resting_on_check_or_rustdoc_is_refused(tree, capsys, subcommand):
     label = f"{subcommand} (screen)"

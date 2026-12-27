@@ -361,18 +361,18 @@ for the available flows.
 
 ## Without a board
 
-The [RS-Key Emulator](emulator/overview.md) runs a virtual key on
-Linux, macOS or Windows. [Native](emulator/backends.md) runs the shared
+The [RS-Key Emulator](https://docs.rskey.dev/emulator/overview.html) runs a virtual key on
+Linux, macOS or Windows. [Native](https://docs.rskey.dev/emulator/backends.html) runs the shared
 applets, dispatch and store on the host with its own transport and
 board hooks. **Picoem** boots the combined firmware ELF through the
 RP2350 boot ROM. It runs both halves of the firmware against modeled
 USB, flash, OTP and other peripherals, including the touchscreen.
 
 [rsk-emu](https://github.com/RS-Key/rsk-emu) also runs
-[display firmware in a browser](emulator/web.md). The desktop connects
+[display firmware in a browser](https://docs.rskey.dev/emulator/web.html). The desktop connects
 to local applications through USB/IP and to QEMU guests via
-[usbredir](emulator/external-usb.md) on Unix. The firmware suites use
-[`rsk-emu raw`](emulator/protocol-tests.md) to serve CTAPHID and CCID over TCP.
+[usbredir](https://docs.rskey.dev/emulator/external-usb.html) on Unix. The firmware suites use
+[`rsk-emu raw`](https://docs.rskey.dev/emulator/protocol-tests.html) to serve CTAPHID and CCID over TCP.
 See [Testing](testing.md#without-a-board--the-emulator) for coverage.
 
 ## Provenance

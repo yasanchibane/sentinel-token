@@ -6,7 +6,7 @@
 //! partitions; only the NOR chip beneath it is a fake.
 //!
 //! That fake is written here rather than taken from the fork's own `mock_flash`
-//! (as `fuzz/` and `tools/emu` take it) because those are detached workspaces and
+//! (as `fuzz/` and `rsk-emu` take it) because those are detached workspaces and
 //! this crate is a root member: the `_test` feature that carries `mock_flash`
 //! unifies onto the same `sequential-storage` build the firmware links, so
 //! `cargo vet` reads its 16-crate tree as shipped, not as dev-only. See the

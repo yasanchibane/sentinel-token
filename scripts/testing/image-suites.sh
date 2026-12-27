@@ -16,7 +16,7 @@ case "$suite" in
 esac
 
 HOST_TARGET="${HOST_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}"
-EMU="tools/emu/target/$HOST_TARGET/release/rsk-emu"
+EMU="target/emu/$HOST_TARGET/release/rsk-emu"
 TZ_OUT="${RSK_TZ_OUT:-${CARGO_TARGET_DIR:-target}/trustzone}"
 HOSTILE_USBCTRL=0x50110000
 HOSTILE_DMA=0x50000400
@@ -44,11 +44,15 @@ if "$platform"; then
   build_hostile matrix-write 0 write
 fi
 RSK_TZ_PROBE_NAME= RSK_TZ_PROBE_ADDRESS= RSK_TZ_GATEWAY_PROBES=0 bash scripts/build.sh --features no-touch
-cp "$TZ_OUT/combined.elf" "$WORK/firmware-pt.elf"
+image="$TZ_OUT/combined.elf"
+digest=$(shasum -a 256 "$image" | cut -d' ' -f1)
+echo "firmware-pt.elf SHA256 $digest"
+cp "$image" "$WORK/firmware-pt.elf"
 cp "$TZ_OUT/import.elf" "$WORK/import.elf"
 CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
-  cargo build --locked --release --manifest-path tools/emu/Cargo.toml --target "$HOST_TARGET"
+  python3 scripts/emu-cargo.py build --locked --release --target "$HOST_TARGET"
 
+printf '%s  %s\n' "$digest" "$WORK/firmware-pt.elf" | shasum -a 256 -c -
 HOSTILE_PORT=19359
 check_hostile() {
   local name="$1" address="$2" access="$3"
@@ -80,11 +84,11 @@ for scenario in "${scenarios[@]}"; do
   if [[ "$scenario" == basic ]]; then
     args+=(--import-image "$WORK/import.elf" --gateway-image "$WORK/gateway.elf")
   fi
-  python tools/emu/scripts/image_assurance.py "${args[@]}" \
+  python scripts/emu/scripts/image_assurance.py "${args[@]}" \
     --only "$scenario" --work "$WORK/$scenario" 2>&1 | tee "$WORK/$scenario.log"
 done
 if "$platform"; then
-  python tools/emu/scripts/image_otp_seal.py --binary "$EMU" --image "$WORK/firmware-pt.elf" \
+  python scripts/emu/scripts/image_otp_seal.py --binary "$EMU" --image "$WORK/firmware-pt.elf" \
     --out "$WORK/otp-seal" 2>&1 | tee "$WORK/otp-seal.log"
 fi
 echo "IMAGE SUITES PASSED"

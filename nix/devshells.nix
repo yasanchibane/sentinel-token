@@ -103,7 +103,7 @@ rec {
       # coverage data is committed, so neither package enters the firmware.
       pkgs.ibm-plex
 
-      # The emulator's `--display` window (tools/emu): SDL2 is what
+      # The emulator's `--display` window (rsk-emu): SDL2 is what
       # embedded-graphics-simulator opens the panel in, so the trusted-display
       # flow can be driven with a mouse instead of a soldered CST328.
       sdl2
@@ -126,7 +126,7 @@ rec {
       # `rust-lld`, which lives inside the rustc sysroot and is not on PATH.
       export PATH="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin:$PATH"
       # rustc does not read buildInputs, so name SDL2's lib dir for the linker —
-      # without it `tools/emu --display` fails with `ld: library 'SDL2' not found`.
+      # without it `rsk-emu --display` fails with `ld: library 'SDL2' not found`.
       export LIBRARY_PATH="${pkgs.lib.getLib sdl2}/lib''${LIBRARY_PATH:+:$LIBRARY_PATH}"
       # the Gnuk-derived OpenPGP card suite (third_party/) dlopens libgcrypt
       export DYLD_FALLBACK_LIBRARY_PATH="${pkgs.lib.getLib pkgs.libgcrypt}/lib''${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
@@ -134,7 +134,7 @@ rec {
       export IBM_PLEX_MONO_DIR="${pkgs.ibm-plex}/share/fonts/truetype"
       # The emulator needs a runtime loader path as well as LIBRARY_PATH.
       #
-      # SDL2 belongs here even though nothing in CI opens a window: `tools/emu`
+      # SDL2 belongs here even though nothing in CI opens a window: `rsk-emu`
       # links `embedded-graphics-simulator` unconditionally, so EVERY run of the
       # emulator needs the library present. Whether it is depends on the host —
       # a NixOS box gave the binary an RPATH into the store and hid this, while a

@@ -63,7 +63,7 @@ PKG = re.compile(r"(?<![\w-])(?:-p|--package)[=\s]+([\w-]+)(?![\w-])")
 #: `-p <crate>` stays prose.
 PKG_GENERATED = re.compile(r"""(?<![\w-])(?:-p|--package)[=\s]+["']?[$@{%]\S*""")
 #: `--manifest-path <path>`: cargo's OTHER answer to which package, and the one
-#: `scripts/check.sh` uses for the pinned TUI, `tools/emu` and
+#: `scripts/check.sh` uses for the pinned TUI, `rsk-emu` and
 #: `fuzz`. Read here rather than beside each caller for the reason the package
 #: flag is: they had drifted into two answers once already.
 MANIFEST_PATH = re.compile(r"""(?<![\w-])--manifest-path[=\s]+["']?([^\s"']+)""")

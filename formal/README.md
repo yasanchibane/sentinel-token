@@ -387,7 +387,7 @@ workspace each claim covers.
 **Bounds on model state**
 
 - `firmware/src/main.rs::main[// read dies]`
-- `tools/emu/src/device.rs::serve[let seeded]`
+- `rsk-emu/src/device.rs::serve[let seeded]`
 - `vendor.rs::backup_finalize[fn backup_finalize…map_err]`
 - `seed.rs::ensure_seed[if !locked]`
 - `config.rs::aut_disable[delete_key…ctx.state.clear_keydev_dec();]`

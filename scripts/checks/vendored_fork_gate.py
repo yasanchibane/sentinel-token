@@ -14,15 +14,14 @@ copy first and left an older one live for `fetch_item` to return. Both defects
 are one manifest edit away, because the fork reaches a build through
 `[patch.crates-io]` and through nothing else.
 
-That stanza is wired in the root, `fuzz/` and `tools/emu/` manifests, and until
-this row nothing held the three together. A workspace that lost its copy links
+This row checks the root and `fuzz/` manifests. For the external emulator,
+`scripts/emu-cargo.py` checks the resolved fork. A workspace missing the patch links
 upstream 8.0.0 and every host test stays green: driven by putting the
 page-advance defect back into the vendored copy, `rsk-store`'s walk yielded 16 of
 19 items and answered `complete = true`, and `Fs::scan` fills its `decided` bitmap
 from exactly that answer — so each un-yielded FID reads authoritatively absent for
-the rest of the boot. The emulator HAD drifted that way once; the comment over
-`tools/emu`'s stanza is the record of its suites running against a different store
-library from the device's.
+the rest of the boot. The emulator once ran its suites against a different
+store library from the device's. The checks cover both dependency graphs.
 
 The subject is the LOCKFILE, not the stanza. A manifest can carry a
 `[patch.crates-io]` entry that applies to nothing, while what cargo actually

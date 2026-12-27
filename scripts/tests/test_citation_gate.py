@@ -325,3 +325,16 @@ def test_source_extensions(tree, path, clause):
 def test_unknown_option_is_an_error(tree, monkeypatch):
     monkeypatch.setattr(gate.sys, "argv", ["citation_gate.py", "--relock"])
     assert gate.main() != 0
+
+
+@pytest.mark.parametrize("project", ["rsk-emu", "tools/emu"])
+def test_emulator_citation_tracks_the_selected_checkout(tree, monkeypatch, project):
+    checkout = tree / "external"
+    monkeypatch.setenv("RSK_EMU_SOURCE", str(checkout))
+    citation = project + "/src/device.rs::spend[if byte < RETRIES…}]"
+    write(tree, MODEL, f"{GUARD}\n{citation}")
+    problems(tree, citation, "no such file")
+    write(checkout, "src/device.rs", CODE)
+    assert gate.audit(tree)[0] == []
+    write(checkout, "src/device.rs", CODE.replace("RETRIES", "OTHER"))
+    problems(tree, citation, "has no match")

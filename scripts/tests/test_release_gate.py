@@ -138,7 +138,7 @@ jobs:
       - uses: sigstore/cosign-installer@5555555555555555555555555555555555555555 # v4.1.2
       - name: checksums
         run: |
-          python3 tools/emu/packaging/release.py check-candidate dist "$EXPECTED"
+          python3 scripts/release.py check-candidate dist "$EXPECTED"
           (cd dist && sha256sum --check SHA256SUMS)
       - name: attest build provenance
         id: attest
@@ -167,7 +167,7 @@ jobs:
       - name: verify signed inventory
         run: |
           sha256sum dist/SHA256SUMS
-          python3 tools/emu/packaging/release.py verify-set dist
+          python3 scripts/release.py verify-set dist
       - name: extract release notes from CHANGELOG
         run: |
           cat CHANGELOG.md > release-notes.md
@@ -1927,9 +1927,7 @@ def test_every_producer_pins_its_inventory_separately(tmp_path):
     workflow = (ROOT / release_gate.PACKAGES).read_text()
     block = next(step["block"] for step in release_gate.steps(workflow)
                  if step["title"] == "Verify build records")
-    producers = {"FIRMWARE": "firmware", "LINUX_X64": "packages-ubuntu-24.04",
-                 "LINUX_ARM64": "packages-ubuntu-24.04-arm", "MACOS_ARM64": "packages-macos-15",
-                 "WINDOWS_X64": "packages-windows-2022"}
+    producers = {"FIRMWARE": "firmware"}
     env = dict(os.environ, GITHUB_RUN_ATTEMPT="2")
     for key, name in producers.items():
         record = tmp_path / "inputs" / (name + "-2") / "build-record.json"

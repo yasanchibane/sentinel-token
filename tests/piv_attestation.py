@@ -3,7 +3,7 @@
 
 """Run ykman provisioning against a disposable store. No PC/SC or HID devices.
 
-nix develop -c python tests/piv_attestation.py tools/emu/target/<host>/release/rsk-emu
+nix develop -c python tests/piv_attestation.py target/emu/<host>/release/rsk-emu
 """
 from contextlib import contextmanager
 from datetime import datetime, timezone

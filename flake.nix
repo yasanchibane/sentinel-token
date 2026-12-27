@@ -6,7 +6,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # SDL2 ONLY, and deliberately not the main pin. `tools/emu --display` opens its
+    # SDL2 ONLY, and deliberately not the main pin. `rsk-emu --display` opens its
     # window through the Rust `sdl2` crate, whose event enum is SDL2's; unstable now
     # ships `sdl2-compat` (SDL3 behind an SDL2 API) as `SDL2`, which emits SDL3-era
     # window events (0x207) the crate aborts on. 24.11 is the last branch carrying
@@ -90,16 +90,6 @@
           rskTui = rsk-tui.packages.${system}.rsk-tui;
         };
         firmware = import ./nix/firmware.nix { inherit pkgs target toolchain; };
-        emulatorTools = import ./nix/emulator.nix {
-          inherit
-            pkgs
-            nixpkgs
-            toolchain
-            firmware
-            ;
-          revision = self.rev or null;
-          ccidOverlay = self.overlays.ccid-rs-key;
-        };
         apps' = import ./nix/apps.nix {
           inherit pkgs;
           inherit (hostTools) rskBin rskTui;
@@ -111,7 +101,6 @@
           firmware.packages
           // apps'.packages
           // {
-            rsk-emu = emulatorTools.emulator;
             inherit (rsk-cli.packages.${system}) rsk-python;
             inherit (python-rs-key-sdk.packages.${system}) rs-key-sdk;
             inherit (typescript-rs-key-sdk.packages.${system}) typescript-rs-key-sdk;
@@ -129,17 +118,13 @@
               inherit (hostTools) rskPython;
               smoke = true;
             };
-            rs-key-tests-vm = emulatorTools.resources;
             usbip-vm = import ./nix/usbip-vm.nix {
               inherit nixpkgs system sdl2;
               inherit (hostTools) rskPython;
               ccidOverlay = self.overlays.ccid-rs-key;
             };
           };
-        lib = firmware.lib // {
-          emulatorBuild = emulatorTools.build;
-          emulatorSource = emulatorTools.source;
-        };
+        lib = firmware.lib;
         apps = apps'.apps;
 
         devShells = import ./nix/devshells.nix (

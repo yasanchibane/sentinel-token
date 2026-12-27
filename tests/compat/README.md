@@ -60,7 +60,7 @@ runner owns parameterization, retries and assertions.
 
 | Earlier scenario | Current entry point | Evidence required |
 |---|---|---|
-| Command examples, invalid flag combinations | `rsk-emu` parser and executable | `app/cli_tests.rs` and `tools/emu/tests/owner.rs` check parsing, help, rejected combinations and startup without a desktop. |
+| Command examples, invalid flag combinations | `rsk-emu` parser and executable | `app/cli_tests.rs` and [owner tests](https://github.com/RS-Key/rsk-emu/blob/main/tests/owner.rs) check parsing, help, rejected combinations and startup without a desktop. |
 | Host attachment, button, panel, profiles, provisioning | `start`, `doctor`, `prepare`, `profile`, Control API v1 | Owner tests and installed SDK checks cover locked state, stale requests, input handoff and independent copies. The ELF display test reads the real framebuffer. |
 | Old Python session, asyncio and Node clients | `Library`, `Emulator`, `Device` | Python SDK tests, `node/tests/sdk.mjs` and the shared library checks exercise ownership, bounded waits, failure, cancellation and fresh state per attempt. |
 | Session recording and retry | `--record`, pytest and Playwright fixtures | Rust report tests and SDK tests check filtered events, interrupted recordings, links to attempts and retained failure reports. |
@@ -93,7 +93,7 @@ Run `policy-default`, `policy-strong-pin` or `policy-pinplus` on a fresh
 key built with the corresponding settings to check the advertised PIN
 floor and the outcome of setting the PIN.
 For `internal-uv`, prepare a display key with a FIDO PIN. Use the
-[emulator window](../../docs/emulator/desktop/input.md) to answer the prompts on the key.
+[emulator window](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/desktop/input.md) to answer the prompts on the key.
 The client requests built-in verification and never supplies a host PIN.
 Use `deny-uv` to check an explicit refusal on the confirmation screen.
 A timeout or a disconnected session fails this check.

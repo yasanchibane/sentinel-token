@@ -176,7 +176,7 @@ jobs:
             --target thumbv8m.main-none-eabihf --format json
           cp firmware/trustzone/nonsecure/firmware-ns.cdx.json \
             "dist/rs-key-${tag}-sbom-nonsecure.cdx.json"
-          python3 tools/emu/packaging/release.py --version "${tag#v}" --revision "$GITHUB_SHA" record dist
+          python3 scripts/release.py --version "${tag#v}" --revision "$GITHUB_SHA" record dist
           echo "digest=$(sha256sum dist/build-record.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: transfer firmware
@@ -223,7 +223,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           gh run download "$GITHUB_RUN_ID" --name "unsigned-$GITHUB_RUN_ATTEMPT" --dir dist
-          python3 tools/emu/packaging/release.py --version "$VERSION" --revision "$GITHUB_SHA" \
+          python3 scripts/release.py --version "$VERSION" --revision "$GITHUB_SHA" \
             check-candidate dist "$EXPECTED"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           (cd dist && sha256sum --check SHA256SUMS)
@@ -297,7 +297,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           gh run download "$GITHUB_RUN_ID" --name "signed-$GITHUB_RUN_ATTEMPT" --dir dist
           test "$(sha256sum dist/SHA256SUMS | cut -d' ' -f1)" = "$EXPECTED"
-          python3 tools/emu/packaging/release.py --version "$VERSION" --revision "$GITHUB_SHA" verify-set dist
+          python3 scripts/release.py --version "$VERSION" --revision "$GITHUB_SHA" verify-set dist
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 

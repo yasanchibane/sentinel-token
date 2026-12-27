@@ -504,7 +504,7 @@ KAT_NOT_A_RUNNER = ("scripts/checks/bundle_gate.py", "third_party/python-fido2-t
 
 #: A `.py` outside `tests/` that a runner really does collect — the shape the
 #: `def` arm exists for, once the arm stopped taking any `def` at all.
-KAT_COLLECTED_CASE = "tools/emu/tests/test_packages.py::test_assembly_never_publishes_or_overwrites"
+KAT_COLLECTED_CASE = "scripts/tests/test_firmware_release.py::test_assembly_never_publishes_or_overwrites"
 
 
 def as_kat(root, artifact):

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
 
-# The suites that used to need a board, run against `tools/emu`.
+# The suites that used to need a board, run against `rsk-emu`.
 #
 # `tests/*.py` were hand-run against a flashed key, so nothing caught a *test*
 # that had rotted — and several had: seven stale expectations, including a wrong
@@ -78,14 +78,33 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            tools/emu/target
-          key: emu-${{ runner.os }}-${{ hashFiles('tools/emu/Cargo.lock', 'flake.lock') }}
-          restore-keys: emu-${{ runner.os }}-
+            target/emu
+          key: emu-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
 
-      - name: the on-device suites + the OpenPGP and ykman suites, against tools/emu
-        run: nix develop -c ./scripts/testing/emu-suites.sh
+      - name: Read the emulator revision used by the development shell
+        id: emulator
+        run: |
+          rev=$(jq -er '.nodes as $n | $n[$n[.root].inputs["rsk-emu"]].locked |
+            select(.type == "github" and .owner == "RS-Key" and .repo == "rsk-emu") |
+            .rev | select(test("^[a-f0-9]{40}$"))' flake.lock)
+          echo "revision=$rev" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: RS-Key/rsk-emu
+          ref: ${{ steps.emulator.outputs.revision }}
+          path: target/rsk-emu-src
+          persist-credentials: false
+      - name: Test this firmware over sockets
         env:
           HOST_TARGET: x86_64-unknown-linux-gnu
+          RSK_EMU_SOURCE: ${{ github.workspace }}/target/rsk-emu-src
+          RSK_EMU_REVISION: ${{ steps.emulator.outputs.revision }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C "$RSK_EMU_SOURCE" rev-parse HEAD)" = "$RSK_EMU_REVISION"
+          echo "PR head $PR_HEAD, tested $GITHUB_SHA with emulator $RSK_EMU_REVISION"
+          nix develop -c ./scripts/testing/emu-suites.sh
 
       - name: emulator logs
         if: failure()
@@ -117,9 +136,8 @@ jobs:
             ~/.cargo/git
             target/thumbv8m.main-none-eabihf
             target/trustzone
-            tools/emu/target
-          key: image-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'tools/emu/Cargo.lock', 'flake.lock') }}
-          restore-keys: |
+            target/emu
+          key: image-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
             image-${{ matrix.suite }}-${{ runner.os }}-
             image-${{ runner.os }}-
 
@@ -158,10 +176,9 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            tools/emu/target
+            target/emu
             target/thumbv8m.main-none-eabihf
-          key: usb-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'tools/emu/Cargo.lock', 'flake.lock') }}
-          restore-keys: usb-${{ runner.os }}-
+          key: usb-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
 
       - name: the suites that need a real USB stack, in a QEMU guest
         run: nix develop -c ./scripts/testing/usbip-suites.sh target/usbip-assurance

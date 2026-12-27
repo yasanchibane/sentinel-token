@@ -6,9 +6,9 @@
 Choose a test by the question you need to answer.
 
 - Does a command clear the PIN token on USB reset? Start with [host tests](#host-tests).
-- Does the same protocol work through a client? [Run the emulator](emulator/overview.md).
+- Does the same protocol work through a client? [Run the emulator](https://docs.rskey.dev/emulator/overview.html).
 - Does Secure firmware see a reset that Non-secure code ignores? Boot the
-  combined ELF on [picoem's RP2350 model](emulator/backends.md).
+  combined ELF on [picoem's RP2350 model](https://docs.rskey.dev/emulator/backends.html).
 - Does the USB timing match the hardware? Use [on-device tests](#on-device-tests).
 
 ## The two commands
@@ -80,14 +80,17 @@ client path.
 
 ## Without a board — the emulator
 
-For your own application, [start a virtual key](emulator/overview.md)
+For your own application, [start a virtual key](https://docs.rskey.dev/emulator/overview.html)
 with [rsk-emu](https://github.com/RS-Key/rsk-emu). For a display UF2,
-[run the board in a browser](emulator/web.md).
+[run the board in a browser](https://docs.rskey.dev/emulator/web.html).
 
 ### Test a local firmware checkout
 
 Run the suites from [RS-Key](https://github.com/RS-Key/RS-Key).
 The development shell provides the `rsk-emu` source pinned in `flake.lock`.
+The application pins the firmware it ships in Cargo. Update either pin
+only when its consumer needs a different revision.
+
 For local emulator changes, put `rsk-emu` beside `RS-Key`. A sibling
 checkout takes precedence outside CI. Set `RSK_EMU_SOURCE` to an absolute
 path to select a different checkout.
@@ -102,7 +105,7 @@ python3 scripts/emu-cargo.py build --locked --release --target "$host"
 The [build script](https://github.com/RS-Key/RS-Key/blob/main/scripts/emu-cargo.py)
 checks that the firmware crates and their four patched dependencies
 come from your working tree. It keeps its lockfile and build outputs
-under `target/emu`. For Picoem, [build the combined ELF](emulator/protocol-tests.md#boot-a-combined-elf)
+under `target/emu`. For Picoem, [build the combined ELF](https://docs.rskey.dev/emulator/protocol-tests.html#boot-a-combined-elf)
 from the same firmware tree.
 
 ### Run the applet suites
@@ -122,10 +125,10 @@ nix develop -c ./scripts/testing/emu-suites.sh
 That runner starts clean stores for separate sessions, runs applicable
 numbered suites, runs upstream card tests, and compares selected public
 descriptors and capabilities against the checked-in YubiKey baseline.
-See [RS-Key Emulator](emulator/overview.md) for desktop and OS tests,
-[protocol tests](emulator/protocol-tests.md) for individual sockets and
-image inspection, [USB export](emulator/external-usb.md) for external
-hosts and [firmware builds](emulator/firmware-tests.md) for attestation.
+See [RS-Key Emulator](https://docs.rskey.dev/emulator/overview.html) for desktop and OS tests,
+[protocol tests](https://docs.rskey.dev/emulator/protocol-tests.html) for individual sockets and
+image inspection, [USB export](https://docs.rskey.dev/emulator/external-usb.html) for external
+hosts and [firmware builds](https://docs.rskey.dev/emulator/firmware-tests.html) for attestation.
 
 ### picoem model tests
 
@@ -133,8 +136,8 @@ The [picoem fork](https://github.com/RS-Key/picoem) supplies the RP2350
 model for the image backend. The [emulator manifest](https://github.com/RS-Key/rsk-emu/blob/main/Cargo.toml)
 pins a commit. Nix reads the same revision and verifies the source hash in
 `nix/emulator.nix`.
-`check.sh` runs rustfmt, Clippy and the library tests for `rp2350-emu` and
-`picoem-common` at that revision. These tests check the model itself,
+The picoem repository runs rustfmt, Clippy and the library tests for
+`rp2350-emu` and `picoem-common`. These tests check the model itself,
 including instruction execution, interrupts and peripheral behavior.
 
 ### The image itself — `--image`
@@ -653,9 +656,8 @@ lists the exact profiles and observed outcomes.
 
 The Python `rsk` CLI and Rust TUI have their own tests. They cover command
 arguments, status parsing and presentation, and transport behavior.
-The TUI is a separate Cargo workspace and has a separate Nix shell. The
-gate runs its format, lint and test rows alongside the firmware and
-emulator checks.
+The TUI has its own Cargo workspace, Nix shell and CI. The firmware
+repository checks client compatibility against the pinned versions.
 
 ## Latency harness
 

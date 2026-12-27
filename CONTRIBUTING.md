@@ -173,10 +173,15 @@ in an authenticator's trust base? Say in the PR what the crate buys us.
 
 ## Host clients
 
-The [CLI, dashboard and SDKs](tools/README.md) have independent repositories.
-Follow each project's contributing guide and bump its own version for
-user-facing changes. The firmware repository owns the wire specification,
-the emulator and the [shared client fixtures](tests/compat/contracts/).
+The [CLI](https://github.com/RS-Key/rsk-cli), [TUI](https://github.com/RS-Key/rsk-tui),
+[Python SDK](https://github.com/RS-Key/python-rs-key-sdk) and
+[TypeScript SDK](https://github.com/RS-Key/typescript-rs-key-sdk) have independent
+repositories. Follow each project's contributing guide and bump its own version for
+user-facing changes. RS-Key owns the wire
+specification and [shared client fixtures](tests/compat/contracts/).
+The [emulator](https://github.com/RS-Key/rsk-emu) owns the Control API,
+its desktop application and the platform packages.
+
 To try a local client, use a [flake input override](docs/build.md).
 Once a compatible client commit is public, update only that input, for
 example with `nix flake update rsk-cli`. Review the lock diff and run
@@ -214,7 +219,7 @@ stage 3.
   CI runs this suite for PRs that affect the emulator. Against a board, flash
   the **no-touch test build** first (otherwise every makeCredential waits for
   a finger that never comes). See [docs/testing.md](docs/testing.md) and
-  [the emulator guide](docs/emulator/overview.md).
+  [the emulator guide](https://docs.rskey.dev/emulator/overview.html).
 - **Fuzzing**: every external-facing parser has a target —
   `nix develop .#fuzz -c cargo fuzz run <target>`. New parser, new target;
   a fuzz target that found nothing is still evidence.
@@ -233,6 +238,13 @@ are Mermaid code blocks. Preview and check them from the dev shell:
 ./scripts/docs.sh serve     # live preview at localhost:3000
 ./scripts/docs.sh check     # build + offline broken-link check (run before a docs PR)
 ```
+
+Edit the [emulator chapters and illustrations](https://github.com/RS-Key/rsk-emu/tree/main/docs)
+in `rsk-emu`. The book uses the version in `flake.lock`. To preview
+local changes, run `RSK_EMU_SOURCE=../rsk-emu ./scripts/docs.sh serve`.
+For links between projects, use `https://docs.rskey.dev/` URLs ending
+in `.html`. The build resolves them within the selected book version.
+Restart the preview after changing the navigation or adding a file.
 
 Keep the README short — it's the entry point; put detail in `docs/` and link to
 it. The site deploys on push to `main` via `.github/workflows/pages.yml`.

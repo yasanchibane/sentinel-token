@@ -63,6 +63,8 @@ build_version() {
     echo "build: $name ($ref) -> ${sub:-<root>}  site-url=$url"
     (
       cd "$wt"
+      # Each version resolves its own manual from that version's flake.lock.
+      unset RSK_EMU_PIN RSK_EMU_SOURCE
       export MDBOOK_OUTPUT__HTML__SITE_URL="$url"
       if [ -f scripts/pages/assurance.py ]; then
         ./scripts/docs.sh build >/dev/null

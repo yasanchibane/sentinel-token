@@ -7,16 +7,17 @@
   nixpkgs,
   ccidOverlay,
   revision ? null,
+  emulatorSource,
   firmware,
 }:
 let
   inherit (pkgs) lib;
   darwin = pkgs.stdenv.hostPlatform.isDarwin;
   host = pkgs.stdenv.hostPlatform.rust.rustcTarget;
-  emu = builtins.fromTOML (builtins.readFile ../tools/emu/Cargo.toml);
+  emu = builtins.fromTOML (builtins.readFile (emulatorSource + "/Cargo.toml"));
   # A flake snapshot carries no Git tags. Only the empty Unreleased section
   # immediately followed by a numbered release supplies a package version.
-  sections = lib.splitString "\n## [" (builtins.readFile ../CHANGELOG.md);
+  sections = lib.splitString "\n## [" (builtins.readFile (emulatorSource + "/CHANGELOG.md"));
   released =
     if
       revision != null
@@ -30,12 +31,17 @@ let
       null;
   version = if released == null then "0.0.0-dev" else builtins.head released;
   picoem = pkgs.fetchgit {
-    url = emu.dependencies.rp2350-emu.git;
-    inherit (emu.dependencies.rp2350-emu) rev;
+    url = emu.workspace.dependencies.rp2350-emu.git;
+    inherit (emu.workspace.dependencies.rp2350-emu) rev;
     hash = "sha256-b3kHFZgFBqP+jqCDan/Km+So4rGaLyEOaQv2ZA5nEUM=";
   };
+  # Path overrides have no source field. Keep the rest of the locked graph intact.
+  localLock = lib.concatStringsSep "\n" (
+    lib.filter (line: !(lib.hasPrefix "source = \"git+https://github.com/RS-Key/RS-Key?" line))
+      (lib.splitString "\n" (builtins.readFile (emulatorSource + "/Cargo.lock")))
+  );
   vendor = pkgs.rustPlatform.importCargoLock {
-    lockFile = ../tools/emu/Cargo.lock;
+    lockFileContents = localLock;
     outputHashes = {
       "embassy-futures-0.1.2" = firmware.embassyHash;
       "rp2350-emu-0.2.6" = picoem.outputHash;
@@ -47,13 +53,12 @@ let
       pname = "rsk-emu";
       inherit version;
       RSK_RELEASE_VERSION = version;
-      src = lib.fileset.toSource {
+      boardSource = lib.fileset.toSource {
         root = ../.;
         fileset = lib.fileset.unions [
           ../Cargo.toml
           ../Cargo.lock
           ../crates
-          ../tools/emu
           ../third_party
           ../firmware
           ../scripts/build
@@ -62,7 +67,14 @@ let
           ../LICENSE
         ];
       };
-      sourceRoot = "source/tools/emu";
+      src = emulatorSource;
+      postUnpack = ''
+        cp -R "$boardSource" RS-Key
+        chmod -R u+w "$sourceRoot"
+        cp ${pkgs.writeText "Cargo.lock" localLock} "$sourceRoot/Cargo.lock"
+        mkdir -p "$sourceRoot/target/local"
+        cp "$sourceRoot/Cargo.lock" "$sourceRoot/target/local/Cargo.lock"
+      '';
       cargoDeps = vendor;
       nativeBuildInputs = [
         pkgs.rustPlatform.cargoSetupHook
@@ -71,7 +83,8 @@ let
         pkgs.removeReferencesTo
       ]
       ++ lib.optional (!darwin) pkgs.patchelf;
-      RSK_SOURCE_REVISION = if revision == null then "unknown" else revision;
+      RSK_SOURCE_REVISION = emulatorSource.rev or "unknown";
+      RSK_FIRMWARE_REVISION = if revision == null then "unknown" else revision;
       RSK_EMU_ELF = "${elf}/firmware.elf";
       RSK_EMU_DISPLAY_ELF = "${testFirmware firmware.packages.firmware-display}/firmware-display.elf";
       RSK_EMU_ROM = "${picoem}/roms/rp2350/bootrom-combined.bin";
@@ -100,7 +113,7 @@ let
       RUSTFLAGS = lib.optionalString darwin "--remap-path-prefix=${toolchain}=/rust";
       disallowedReferences = [ toolchain ];
       buildPhase = ''
-        cargo build --frozen --release \
+        cargo build --config .cargo/local-rs-key.toml --frozen --release \
           --target ${host} ${
             lib.optionalString (
               features != [ ]
@@ -113,7 +126,8 @@ let
         echo "$(cat bootrom-combined.bin.sha256)  bootrom-combined.bin" | sha256sum -c
         install -Dm644 bootrom-combined.bin "$out/share/bootrom.bin"
         install -Dm644 LICENSE.TXT "$out/share/licenses/bootrom.txt"
-        cp ${picoem}/{LICENSE-*,NOTICE} "$out/share/licenses/"
+        cp ${picoem}/LICENSE-* ${emulatorSource}/LICENSE "$out/share/licenses/"
+        cat ${emulatorSource}/NOTICE ${picoem}/NOTICE > "$out/share/licenses/NOTICE"
       '';
     };
   device = mkDevice [ ];
@@ -209,9 +223,9 @@ let
       else
         ''
           mkdir -p "$out/share/applications"
-          install -Dm644 ${../tools/emu/packaging/rsk-emu.svg} "$out/share/icons/hicolor/scalable/apps/rsk-emu.svg"
-          install -Dm644 ${../tools/emu/packaging/rsk-emu.bash} "$out/share/bash-completion/completions/rsk-emu"
-          substitute ${../tools/emu/packaging/rsk-emu.desktop} "$out/share/applications/rsk-emu.desktop" \
+          install -Dm644 ${emulatorSource}/packaging/rsk-emu.svg "$out/share/icons/hicolor/scalable/apps/rsk-emu.svg"
+          install -Dm644 ${emulatorSource}/packaging/rsk-emu.bash "$out/share/bash-completion/completions/rsk-emu"
+          substitute ${emulatorSource}/packaging/rsk-emu.desktop "$out/share/applications/rsk-emu.desktop" \
             --replace-fail 'Exec=rsk-emu' 'Exec=${device}/bin/rsk-emu'
         ''
     )

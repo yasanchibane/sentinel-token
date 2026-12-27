@@ -2,7 +2,7 @@
 // Copyright (C) 2026 RS-Key contributors
 
 //! A flash that stops accepting writes once its budget runs out — the software
-//! half of `tools/emu --power-cut`, so a torn state can be produced by driving
+//! half of `rsk-emu raw --power-cut`, so a torn state can be produced by driving
 //! the REAL command rather than by hand-assembling what it might have left
 //! behind. Reads keep working, which is what a card does after a failed write.
 //!

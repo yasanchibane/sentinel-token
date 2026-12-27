@@ -39,7 +39,7 @@ pub const CID_BROADCAST: u32 = 0xffff_ffff;
 pub const TYPE_INIT: u8 = 0x80;
 
 // Command constants keep the TYPE_INIT bit set. Public because the transport's
-// second implementation — `tools/emu`, which speaks CTAPHID over a socket — has
+// second implementation — `rsk-emu`, which speaks CTAPHID over a socket — has
 // to name the same commands, and a protocol vocabulary defined twice is a
 // vocabulary that drifts.
 pub const CTAPHID_PING: u8 = TYPE_INIT | 0x01;
@@ -98,7 +98,7 @@ pub fn keepalive_status(is_cbor: bool, up_pending: bool) -> Option<u8> {
 /// wait. `n` is the number of bytes read. The transport reads frames
 /// concurrently with the worker only to catch this; everything else is ignored.
 ///
-/// Public because `tools/emu` has to make the same judgement on its own socket:
+/// Public because `rsk-emu` has to make the same judgement on its own socket:
 /// the CANCEL rule is one sentence of protocol, and a second copy of it is a
 /// second thing to keep in step.
 pub fn is_cancel_frame(frame: &[u8; HID_RPT_SIZE], n: usize, cid: u32) -> bool {
@@ -107,7 +107,7 @@ pub fn is_cancel_frame(frame: &[u8; HID_RPT_SIZE], n: usize, cid: u32) -> bool {
         && u32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]) == cid
 }
 /// Abort an in-progress reassembly if the next frame is this late. Public
-/// because `tools/emu` bounds the read on its own socket with it: one deadline
+/// because `rsk-emu` bounds the read on its own socket with it: one deadline
 /// for both transports, or the emulator wedges where the device recovers.
 pub const RX_TIMEOUT_MS: u64 = 500;
 // After this much IN backpressure, listen for a replacement request while
@@ -758,7 +758,7 @@ impl<'d, D: Driver<'d>, H: MsgHandler> CtapHid<'d, D, H> {
     // Refines `RSKeyTransport!NoBufferOverrun` — SEC-TRANS-003.
     // The dispatcher half of the three: `feed`'s Outcome is acted on here and
     // nowhere else IN THE IMAGE. The emulator has its own, `serve`
-    // (`tools/emu/src/hid.rs[fn serve…}]`), and it is what `tests/*.py` run against.
+    // (`rsk-emu/src/hid.rs[fn serve…}]`), and it is what `tests/*.py` run against.
     async fn on_frame(&mut self, f: &[u8; HID_RPT_SIZE]) {
         self.reset_if_new_session();
         match self.asm.feed(f) {

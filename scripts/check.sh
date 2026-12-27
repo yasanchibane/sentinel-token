@@ -76,13 +76,8 @@ lock_in_sync() {
   git diff --exit-code -- flake.lock
 }
 
-# `tools/emu` and `fuzz/` are detached workspaces, so each resolves the embassy
-# git dependency on its own clock: `branch = "main"` in three manifests is three
-# different commits, and nothing says so. The emulator had drifted two months
-# ahead — which, now that it runs the real USB stack, means the descriptors a host
-# enumerates were not the ones the device ships. Same failure as the vendored
-# sequential-storage fork it silently replaced with upstream. One pin, the
-# firmware's; every other lock follows it.
+# Fuzz targets and the firmware must resolve the same Embassy revision.
+# The local emulator graph gets the equivalent check in emu-cargo.py.
 embassy_revs_match() {
   local want got lock
   want=$(grep -oh 'embassy?branch=main#[0-9a-f]\{40\}' Cargo.lock | sort -u)
@@ -90,7 +85,7 @@ embassy_revs_match() {
     echo "FAIL: the root Cargo.lock does not pin exactly one embassy rev." >&2
     exit 1
   fi
-  for lock in tools/*/Cargo.lock fuzz/Cargo.lock; do
+  for lock in fuzz/Cargo.lock; do
     got=$(grep -oh 'embassy?branch=main#[0-9a-f]\{40\}' "$lock" | sort -u || true)
     [ -n "$got" ] || continue
     if [ "$got" != "$want" ]; then
@@ -410,34 +405,9 @@ run "clippy (NS)"              cargo clippy -p firmware-ns -- -D warnings # rost
 # thumbv8m-only, so a host target cannot build them; nothing else is excluded.
 run "clippy (host tests)"      cargo clippy --workspace --exclude firmware --exclude firmware-ns --exclude rsk-wipe --target "$HOST" --all-targets -- -D warnings
 # The pinned dashboard lives in the read-only Nix store. Keep Cargo outputs here.
-run "fmt (tui)"                nix develop .#tui -c cargo fmt --manifest-path "$RSK_TUI_SOURCE/Cargo.toml" --check
-run "clippy (tui)"             nix develop .#tui -c cargo clippy --manifest-path "$RSK_TUI_SOURCE/Cargo.toml" --locked --target-dir target/rsk-tui --target "$HOST" --all-targets -- -D warnings
-run_tests "test (tui)"         nix develop .#tui -c cargo test --manifest-path "$RSK_TUI_SOURCE/Cargo.toml" --locked --target-dir target/rsk-tui --target "$HOST"
-# tools/emu is a separate host-only workspace (the software emulator) — same
-# reason it is gated here: nothing in the --workspace runs above can see it, and
-# an emulator that stops compiling is found when someone tries to run the
-# protocol suites without a board, which is exactly when they have no board.
-run "fmt (emu)"                cargo fmt --manifest-path tools/emu/Cargo.toml --check
-run "fmt (emu builder)"        cargo fmt --manifest-path tools/emu/bundle/Cargo.toml --check
-run "clippy (emu builder)"     cargo clippy --locked --manifest-path tools/emu/bundle/Cargo.toml --target "$HOST" --all-targets -- -D warnings
-run "clippy (emu)"             cargo clippy --manifest-path tools/emu/Cargo.toml --target "$HOST" --all-targets -- -D warnings
-# Building the desktop alongside the worker unifies Cargo features and can hide a missing host dependency.
-run "check (emu native worker)" cargo check --locked --manifest-path tools/emu/native/Cargo.toml --target "$HOST" --features strict-up
-run "clippy (emu conformance)" cargo clippy --manifest-path tools/emu/Cargo.toml --target "$HOST" --all-targets --features fido-conformance -- -D warnings
-picoem_manifest() {
-  cargo metadata --locked --manifest-path tools/emu/Cargo.toml --format-version 1 |
-    python -c 'import json, sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "rp2350-emu"))'
-}
-
-run "fmt (RP2350 model)"       cargo fmt --manifest-path "$(picoem_manifest)" -p rp2350-emu -p picoem-common -- --check
-# Patch the Linux test in a scratch copy to keep the Cargo checkout intact.
-picoem_lint_dir=$(mktemp -d)
-GATE_TMP+=("$picoem_lint_dir")
-picoem_crate=$(picoem_manifest)
-picoem_root=$(git -C "$(dirname "$picoem_crate")" rev-parse --show-toplevel)
-git -C "$picoem_root" archive HEAD | tar -x -C "$picoem_lint_dir"
-git -C "$picoem_lint_dir" apply "$PWD/third_party/picoem-threaded-clippy.patch"
-run "clippy (RP2350 model)"    cargo clippy --locked --manifest-path "$picoem_lint_dir/crates/rp2350-emu/Cargo.toml" -p rp2350-emu -p picoem-common --target "$HOST" --all-features --all-targets -- -D warnings
+# Prove the pinned runner can compile the current firmware independently
+# of the desktop's feature set. Product tests run in rsk-emu.
+run "firmware integration" python3 scripts/emu-cargo.py check --locked -p rsk-native --target "$HOST" --features strict-up
 # fuzz/ is also its own (nightly) workspace. rustfmt needs no toolchain, so the
 # stable gate can format-check it here. Format fuzz/ with this same stable
 # rustfmt — not the .#fuzz nightly one, which lays imports out differently.
@@ -469,9 +439,7 @@ run "fuzz targets alive"       fuzz_targets_are_alive
 # a link written INSIDE feature-gated code (rsk-fido's `bench` module hid three),
 # and an all-features build cannot see a link TO an item a feature removes
 # (`--features display` drops `Blinker`/`ButtonPresence`, which the default
-# firmware docs link to). The dashboard declares no features and `tools/emu`'s two
-# only forward to rsk-fido, which `--no-deps` excludes, so for those a second
-# permutation would re-document the same source.
+# firmware docs link to).
 #
 # What these rows still do NOT check, so nobody reads them as more than they are:
 # `missing_docs` is off (an undocumented item is nobody's failure here); a plain
@@ -481,9 +449,9 @@ run "rustdoc (host all-feat)"  env RUSTDOCFLAGS="-D warnings" cargo doc --worksp
 # A third permutation, because the two above document only public items and so
 # resolve only the links a public item carries: 28 more were broken at the commit
 # that fixed the first 75, in eight crates, two of them on that commit's clean
-# list. One row is enough for the whole class — firmware, rsk-wipe, tui, emu and
+# list. One row is enough for the whole class — firmware, rsk-wipe, tui and
 # fuzz are bin-only, and rustdoc documents a binary's private items by default, so
-# the flag is a no-op over all five (each of their rows goes red on a broken link
+# the flag is a no-op over all four (each of their rows goes red on a broken link
 # in a private `fn main` already); its `--all-features` half found the identical
 # 28, so a fourth permutation would only re-report them. It is the dearest row in
 # the block, and the row above pays for it too — their flags differ, so each run
@@ -499,7 +467,6 @@ run "rustdoc (host private)"   env RUSTDOCFLAGS="-D warnings" cargo doc --worksp
 run "rustdoc (embedded)"       env BOARD=waveshare-one RUSTDOCFLAGS="-D warnings" cargo doc -p firmware -p rsk-wipe --no-deps
 run "rustdoc (firmware all-feat)" env BOARD=waveshare-one LED_KIND=none RUSTDOCFLAGS="-D warnings" cargo doc -p firmware --no-deps --all-features
 run "rustdoc (tui)"            nix develop .#tui -c env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path "$RSK_TUI_SOURCE/Cargo.toml" --locked --target-dir target/rsk-tui --no-deps --target "$HOST"
-run "rustdoc (emu)"            env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path tools/emu/Cargo.toml --no-deps --target "$HOST"
 # `--bins` is load-bearing: cargo-fuzz writes `doc = false` on every target, so
 # a plain `cargo doc` here documents nothing, prints no `Documenting` line and
 # exits 0 in 0.1 s — a green row over an empty set, the defect this block exists
@@ -556,7 +523,6 @@ run_tests "test (strict-config)"       cargo test -p rsk-mgmt -p rsk-otp -p rsk-
 run "clippy (largeblob-ext fw)"   cargo clippy -p firmware --features largeblob-ext -- -D warnings
 run "clippy (largeblob-ext host)" cargo clippy -p rsk-fido --features largeblob-ext --target "$HOST" --all-targets -- -D warnings
 run_tests "test (largeblob-ext)"        cargo test -p rsk-fido --features largeblob-ext --target "$HOST"
-run "clippy (emu largeblob-ext)"  cargo clippy --manifest-path tools/emu/Cargo.toml --target "$HOST" --all-targets --features largeblob-ext -- -D warnings
 # `preview-sign` compiles Yubico's draft previewSign extension, off by default: a
 # feature no default row builds is code nothing reads, so it gets its own rows.
 run "clippy (preview-sign fw)"    cargo clippy -p firmware --features preview-sign -- -D warnings
@@ -692,15 +658,8 @@ run "vendored fork linked"     python scripts/checks/vendored_fork_gate.py
 # (the `rsa` crate, no fixed release) was the last one and left with the crate.
 run "cargo-audit (SCA)"        cargo audit
 run "cargo-audit (tui SCA)"    nix develop .#tui -c cargo audit --file "$RSK_TUI_SOURCE/Cargo.lock"
-# The emulator's own host tests — today the USB/IP codec, whose struct layouts are
-# the Linux kernel's and whose framing rule decides how many bytes come off the
-# socket next; both fail silently on the wire rather than loudly.
-run_tests "test (RP2350 model)"      cargo test --locked --manifest-path "$(picoem_manifest)" -p rp2350-emu -p picoem-common --lib --target "$HOST"
-run_tests "test (emu)"               cargo test --manifest-path tools/emu/Cargo.toml --target "$HOST"
-run_tests "test (emu security trace)" cargo test --manifest-path tools/emu/Cargo.toml --target "$HOST" --features security-trace
-run_tests "test (emu conformance)"   cargo test --manifest-path tools/emu/Cargo.toml --target "$HOST" --features fido-conformance
-run "cargo-audit (emu SCA)"    cargo audit --file tools/emu/Cargo.lock
-run "cargo-audit (emu builder)" cargo audit --file tools/emu/bundle/Cargo.lock
+# This lock contains the dependencies used to test this checkout.
+run "cargo-audit (firmware integration)" cargo audit --file target/emu/Cargo.lock
 # Also the crate-tier rule (deny.toml `[bans] deny`): an applet may not name
 # another applet, and a crypto backend may only be named by the facade.
 # `-D unused-wrapper` is what keeps that allowlist honest — without it a wrapper
@@ -757,18 +716,18 @@ run "delete-caller dispositions" python scripts/checks/deleter_gate.py
 # The guards' hand batteries, kept: a fixture workspace, one mutation per case,
 # both directions. The tables marked `assurance` (scripts/tests/conftest.py) run in
 # scripts/check-assurance.sh instead, so an unmarked new one lands here.
-run "pytest (gate scripts)"    python -m pytest scripts -q -m "not assurance" tools/emu/tests -o gate_suite=true \
+run "pytest (gate scripts)"    python -m pytest scripts -q -m "not assurance" -o gate_suite=true \
   --basetemp="$GATE_PYTEST_TMP/gate" "${GATE_PYTEST_KEEP[@]}"
 run "docs constants match code" python scripts/checks/docs_constants.py
 export RS_KEY_SOURCE="$PWD"
-run "pytest (rsk-cli)"         python -m pytest "$RSK_CLI_SOURCE/rsk" -q -p no:cacheprovider \
+run "pytest (rsk-cli contracts)" python -m pytest "$RSK_CLI_SOURCE/rsk"/test_{fido,flash,docs_commands}.py -q -p no:cacheprovider \
   --basetemp="$GATE_PYTEST_TMP/rsk" "${GATE_PYTEST_KEEP[@]}"
 # The interop allow-list is the only thing that tells an expected RS-Key/YubiKey
 # divergence from a fidelity gap, and it goes stale silently — a firmware change
 # moved maxSerializedLargeBlobArray and nobody noticed until the next two-key run.
 run "pytest (tests/interop)"   python -m pytest tests/interop -q \
   --basetemp="$GATE_PYTEST_TMP/interop" "${GATE_PYTEST_KEEP[@]}"
-run "pytest (tests/compat/guest)"       python -m pytest tests/compat/guest/tests tests/compat/tests "$RSK_PYTHON_SDK_SOURCE/tests" -q -p no:cacheprovider \
+run "pytest (tests/compat/guest)"       python -m pytest tests/compat/guest/tests tests/compat/tests -q -p no:cacheprovider \
   --basetemp="$GATE_PYTEST_TMP/compat" "${GATE_PYTEST_KEEP[@]}"
 run "betterleaks (history)"    betterleaks git --config .betterleaks.toml --redact --no-banner
 

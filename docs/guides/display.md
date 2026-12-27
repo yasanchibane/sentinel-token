@@ -17,8 +17,8 @@ before installing it.
 
 To try the same controls without a board, select the touchscreen in the
 [WebAuthn Playground](https://demo.rskey.dev/). Use a test account.
-Have a display UF2? [Boot it in a browser](../emulator/web.md).
-For your own application, [connect a desktop key](../emulator/overview.md).
+Have a display UF2? [Boot it in a browser](https://docs.rskey.dev/emulator/web.html).
+For your own application, [connect a desktop key](https://docs.rskey.dev/emulator/overview.html).
 
 <span id="whats-on-screen"></span>
 
@@ -370,7 +370,7 @@ for `WAKE_PIN` and `WAKE_ACTIVE_HIGH`.
 
 Use this section for the **Waveshare RP2350-Touch-LCD-2.8**. A button
 board needs [different firmware](../hardware.md). To test a display
-file before loading it onto hardware, [run it in a tab](../emulator/web.md).
+file before loading it onto hardware, [run it in a tab](https://docs.rskey.dev/emulator/web.html).
 
 Check the revision printed on your board. The `display` release is
 for V1. For V2, build `firmware-display-v2`. Both boards
@@ -405,8 +405,8 @@ After the board restarts, check that it responds to a tap, then
 ## Try it without a board
 
 Open the [Playground](https://demo.rskey.dev/) for a ready-to-use
-virtual touchscreen. To test your own build, [load a display UF2](../emulator/web.md)
-or [use Picoem](../emulator/backends.md) with a local USB client.
+virtual touchscreen. To test your own build, [load a display UF2](https://docs.rskey.dev/emulator/web.html)
+or [use Picoem](https://docs.rskey.dev/emulator/backends.html) with a local USB client.
 
 To try local changes to the display code, open a terminal in
 [RS-Key](https://github.com/RS-Key/RS-Key). The [build script](../testing.md#test-a-local-firmware-checkout)

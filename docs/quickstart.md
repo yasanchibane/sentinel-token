@@ -15,7 +15,7 @@ Allow about ten minutes. You need a USB data connection and the
 
 No board yet? Open the [WebAuthn Playground](https://demo.rskey.dev/),
 select the virtual touchscreen and [try the sign-in](#sign-in).
-To test a local application, use the [desktop emulator](emulator/overview.md).
+To test a local application, use the [desktop emulator](https://docs.rskey.dev/emulator/overview.html).
 
 <span id="0-easy-way-use-the-web-flasher"></span>
 

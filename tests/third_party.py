@@ -29,7 +29,7 @@ by one that did (`tests/interop`).
     python tests/third_party.py all -- -x       # everything; extra pytest args
 
 The suites want a device that answers like a flashed no-touch build. Against
-`tools/emu` that means `--usbip` on a Linux host (they use python-fido2's and
+`rsk-emu` that means `--usbip` on a Linux host (they use python-fido2's and
 pyscard's own transports, which want real USB), and `pcscd` carrying the
 `ccid-rs-key` reader list for the card half. The card suites also run over the
 emulator's socket; ykman's runs only there, the emulator started `--yubico`.
@@ -89,7 +89,7 @@ DIVERGENCES: dict[str, dict[str, str]] = {
         # there is no window to stream one in. The same emulator under `--touch`
         # streams UPNEEDED every ~100 ms; a YubiKey 5.7.4 answers this exact
         # request UPNEEDED at ~64 ms then KEEPALIVE_CANCEL at the test's 0.5 s
-        # deadline (both measured). The stream itself is asserted by `tools/emu`'s
+        # deadline (both measured). The stream itself is asserted by `rsk-emu`'s
         # `hid_tests::a_cancel_reaches_a_job_waiting_for_a_touch`, in the gate.
         #
         # That 6 ms is the emulator's; nobody has timed it on a board. If a board's
@@ -521,7 +521,7 @@ def _install_ykman():
         ykman.device._CONNECTION_LIST_MAPPING[kind] = lambda: []
     devices = ykman.device.list_all_devices()
     if len(devices) != 1:
-        print(f"ykman sees {len(devices)} devices over the emulator socket: is tools/emu up?")
+        print(f"ykman sees {len(devices)} devices over the emulator socket: is rsk-emu up?")
         return None
     return ["--device", str(devices[0][1].serial)]
 

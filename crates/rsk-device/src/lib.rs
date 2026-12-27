@@ -5,7 +5,7 @@
 //! each, and how a CTAPHID or CCID message reaches one.
 //!
 //! This lived in `firmware/src/{handler,ccid_handler}.rs` — the last piece of the
-//! device that was not host-testable and not reachable by `tools/emu`, so the
+//! device that was not host-testable and not reachable by `rsk-emu`, so the
 //! emulator carried a second implementation of it. Two copies of the routing
 //! rules is two chances to answer differently, and the rules here are the ones
 //! that decide whether a U2F command can land on the vendor applet, whether a

@@ -38,6 +38,12 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ## [Unreleased]
 
+### Development tools
+
+- Run firmware integration tests against the separate [RS-Key Emulator](https://github.com/RS-Key/rsk-emu).
+  Desktop downloads and the emulator manual now live in that repository.
+  Firmware releases include only firmware and its verification files.
+
 ### Firmware
 
 - Avoid an extra touch during KeePassXC discovery when switching to the
@@ -320,15 +326,15 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   top-level commands keep their paths. Emulator utilities now live in
   `tools/emu/scripts/` and the RS-Key compatibility suite in `tests/compat/`.
 
-- [RS-Key Emulator](docs/emulator/overview.md) now uses one Rust
+- [RS-Key Emulator](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/overview.md) now uses one Rust
   executable for the desktop and command line. A new key uses manual
   presence. Choose native or picoem, save a profile, reconnect a key or
   restore an independent snapshot. Protocol scripts now use `rsk-emu raw`.
-- [Device recordings](docs/emulator/control.md#record-a-device-session)
+- [Device recordings](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/control.md#record-a-device-session)
   include a local timeline, JSON statistics and a portable archive.
   Recordings omit credentials and snapshots. Reproduction requires the
   original inputs and starts a separate disposable key.
-- The [RS-Key SDK](docs/emulator/sdk.md) exposes `Emulator` and `Device`
+- The [RS-Key SDK](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/sdk.md) exposes `Emulator` and `Device`
   in Python and TypeScript. The optional pytest and Playwright fixtures
   link event intervals to each attempt and retain device reports on
   unexpected failures, including failed cleanup. Application processes
@@ -16906,7 +16912,7 @@ strict-config`) remains the complete answer.
   or plain `pip`. The Nix dev shell stays the primary, pinned path; this mirrors
   its CLI runtime deps (`hidapi`, `cryptography`, `pyscard`, `fido2`,
   `mnemonic`, `shamir-mnemonic`) for hosts without Nix. See
-  [tools/README.md](tools/README.md). Host-tool only; no `bcdDevice` bump.
+  [host clients](CONTRIBUTING.md#host-clients). Host-tool only; no `bcdDevice` bump.
 
 ### Changed
 

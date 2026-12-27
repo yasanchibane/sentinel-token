@@ -144,7 +144,7 @@ ACTIONS_RATCHET = "@TraceSecurityActionsMin"
 GATES_RATCHET = "@TraceSecurityGatesMin"
 OUTCOMES_RATCHET = "@TraceSecurityOutcomesMin"
 
-# The pseudo-command `tools/emu` records a power cycle under — outside the CTAP
+# The pseudo-command `rsk-emu` records a power cycle under — outside the CTAP
 # command space, so it cannot collide with a real command byte.
 POWER_CYCLE = 0xFF
 
@@ -221,7 +221,7 @@ NO_OPINION_EXEMPTIONS = {
     ),
     "pseudo-command": (
         "a power cycle is not a CTAP command and has no response: `outcome_raw` is"
-        " the literal 0 that `tools/emu/src/device.rs::serve[POWER_CYCLE, 0,]` passes as the status,"
+        " the literal 0 that `rsk-emu/src/device.rs::serve[POWER_CYCLE, 0,]` passes as the status,"
         " so agreeing with `delta_c` of it would be agreeing with a placeholder",
         1,
     ),
@@ -608,7 +608,7 @@ def no_opinion_class(event: dict, action_names: set[str]) -> str | None:
     """
     if event["command_raw"] == POWER_CYCLE:
         # The class's whole reason is that `outcome_raw` here is the literal 0
-        # `tools/emu/src/device.rs::serve[POWER_CYCLE, 0,]` passes for a replug, not a response.
+        # `rsk-emu/src/device.rs::serve[POWER_CYCLE, 0,]` passes for a replug, not a response.
         # Asserted rather than described: with this unchecked, a power cycle
         # carrying 0x31 was excused and the row stayed green at 15/18.
         if event["outcome_raw"] != 0x00:

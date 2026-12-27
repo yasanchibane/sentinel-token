@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
 
-"""Run an on-device test against `tools/emu` instead of a board.
+"""Run an on-device test against `rsk-emu` instead of a board.
 
-    cargo run --manifest-path tools/emu/Cargo.toml --target "$HOST"   # in one shell
+    rsk-emu raw   # in one shell
     python tests/emu.py tests/10_fido_getinfo.py                      # in another
 
 It installs a fake `hid` module whose one device is the emulator's CTAPHID socket

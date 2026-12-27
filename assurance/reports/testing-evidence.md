@@ -1191,12 +1191,13 @@ security audit.
 
 ## Without a board — the emulator
 
-`tools/emu` runs the applet crates on the host and serves CTAPHID and APDUs over
+`rsk-emu raw` runs the applet crates on the host and serves CTAPHID and APDUs over
 TCP, so the suites above can run with no hardware attached:
 
 ```sh
-nix develop -c cargo run --manifest-path tools/emu/Cargo.toml \
-  --target "$HOST" -- --store ./emu.store
+nix develop -c python3 scripts/emu-cargo.py build --locked --release --target "$HOST"
+"target/emu/$HOST/release/rsk-emu" raw --store ./emu.store
+# In a second terminal
 nix develop -c python tests/emu.py tests/11_fido_makecredential.py
 ```
 
@@ -1206,7 +1207,7 @@ opcode, so no test file changes and neither hidapi nor pyscard need be installed
 **42 of the 52 suites pass**, FIDO and card alike (two want `--pin`, one wants
 `--yubico`; a 43rd needs an enrolled `ed25519-sk` key and skips without one); the
 other 9 are refused by name with their reason and exit 77 — they need raw USB,
-python-fido2, or hardware, and `tools/emu/README.md` lists which is which. The
+python-fido2, or hardware. `tests/emu.py` explains each skip. The
 store underneath is the device's own (`crates/rsk-store`) over a mock NOR flash
 with the board's geometry, so the suites run against a log-structured ring that
 migrates and reclaims — not a map that overwrites in place. A harness that cannot
@@ -1255,7 +1256,7 @@ OpenPGP through `opensc-pkcs11.so`, as ssh and a browser do, and diffs each resu
 against the reference beside it. A YubiKey 5.8.0 provisioned the same way answers PIV
 identically; its OpenPGP differs only where RS-Key keeps RSA-1024 and MSE. Needs
 Linux and root; the emulator itself can stay on a Mac, because USB/IP is
-network-transparent. See `tools/emu/README.md`.
+network-transparent. See [USB tests](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#usb-tests).
 
 `scripts/testing/usbip-suites.sh` is that run in one command, and it is what CI calls:
 
@@ -1282,14 +1283,13 @@ about enumeration or interface order. The applet wiring
 *is* shared (`crates/rsk-device`), so a routing or gating bug does show up here;
 what is still written twice is the worker's sequencing and the board's own
 `firmware/src/{main,worker,presence,led}.rs`
-([tools/emu/README.md](https://github.com/TheMaxMur/RS-Key/tree/main/tools/emu)
-lists the gaps). A green emulator run is a protocol result, not a device result.
+(see [emulator limitations](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/limits.md)). A green emulator run is a protocol result, not a device result.
 
 ### The image itself — `--image`
 
 The external picoem fork includes the TrustZone isolation model and the ARM
 Linux build fix: affinity helpers compile only on x86_64 hosts supported by its
-threaded runtime; ARM hosts use the serial emulator. `tools/emu/Cargo.toml` and
+threaded runtime; ARM hosts use the serial emulator. `rsk-emu/Cargo.toml` and
 `Cargo.lock` pin the exact fork commit. The gate resolves that checkout through
 Cargo metadata and runs both model libraries' formatting, Clippy and unit tests.
 Publish the pinned fork commit before publishing an RS-Key revision that uses it;
@@ -1298,16 +1298,16 @@ cache.
 
 `--image <elf>` closes most of that gap: the same ports serve the firmware ELF,
 cold-booted through the real bootrom on an emulated RP2350
-([picoem](https://github.com/TheMaxMur/picoem), pinned in `tools/emu/Cargo.toml`),
+([picoem](https://github.com/RS-Key/picoem), pinned in `rsk-emu/Cargo.toml`),
 with the USB controller, OTP, the QMI and its NOR flash, the SHA-256 block and the
-TRNG modelled in `tools/emu/src/image/`. A host controller inside the emulator
+TRNG modelled in `rsk-emu/chip/`. A host controller inside the emulator
 enumerates the image and carries the sockets over its endpoints, so what answers
 is the board's `main.rs`, worker, USB stack and flash driver, not a second copy:
 
 ```sh
 nix develop -c bash scripts/build.sh --features no-touch
-nix develop -c cargo run --release --manifest-path tools/emu/Cargo.toml \
-  --target "$HOST" -- --image target/trustzone/combined.elf \
+nix develop -c python3 scripts/emu-cargo.py build --locked --release --target "$HOST"
+"target/emu/$HOST/release/rsk-emu" raw --image target/trustzone/combined.elf \
   --store ./image.store
 ```
 
@@ -1318,7 +1318,7 @@ window and the keepalives keep their meaning; one busy core runs at about the
 board's speed, two slower (an RSA-2048 keygen: 13.6 s, the board's ~4.3 s). Presence and identity are the image's own: a no-touch build, and a
 `VIDPID=Yubikey5` build for the Yubico session. `--store` is the whole flash, with
 the OTP beside it. What it still is not is silicon: every model goes as deep as
-the bootrom and the image reach, no deeper. `tools/emu/README.md` has the rest.
+the bootrom and the image reach, no deeper. See [combined images](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#boot-a-combined-elf).
 
 Neither backend models XIP-cache misses. Measure getInfo latency on an idle
 board with `nix develop -c python tests/105_fido_getinfo_latency.py`.
@@ -1327,12 +1327,12 @@ board with `nix develop -c python tests/105_fido_getinfo_latency.py`.
 #### Display image testing
 
 `--image display.elf --display --headless` runs an ordinary Waveshare display
-build without opening a window. `tools/emu/scripts/image_display.py` reads ST7789 pixels and sends
+build without opening a window. `scripts/emu/scripts/image_display.py` reads ST7789 pixels and sends
 touches through I2C1. It drives registration, sign-in, cancellation and PIN
 entry over the firmware's USB endpoints. Its shuffled-keypad tests read the
 visible digits, and its SRAM checks include a planted-PIN control. Each run
 retains the ELF, emulator, frame captures, stack and transport samples.
-See the [image laboratory instructions](../../tools/emu/README.md#image-laboratory).
+See the [image laboratory instructions](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#image-laboratory).
 These results cover the modelled board; electrical and optical measurements
 still need hardware.
 
@@ -1346,7 +1346,7 @@ the firmware's commands. PIO differential tests compare the bulk advance with
 individual system clocks, including divider rewrites, FIFO wake-up, side-set,
 counter wrapping and the fallback for other stalls and active machines.
 
-`tools/emu/scripts/image_assurance.py` drives image-only checks through an opt-in
+`scripts/emu/scripts/image_assurance.py` drives image-only checks through an opt-in
 `--inspect-port` on loopback: per-command SP high-water, whole-SRAM searches for
 known OATH, FIDO, PIV, OpenPGP and OTP secret material,
 release-to-current persistent-flash upgrades and cuts
@@ -1370,7 +1370,7 @@ of the Secure core0 stack and checked by the same operation runner.
 Core1's tail remains inside the stack measurement; its timeout follows emulated
 time, with a separate host progress bound. Every RSA size has a planted-factor
 control and independent verification of a signature from the generated key.
-The [image laboratory instructions](../../tools/emu/README.md#image-laboratory)
+The [image laboratory instructions](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#image-laboratory)
 describe the commands and limits, including why stack paint alone lies when
 the firmware sweeps its dead stack. `scripts/testing/image-suites.sh` builds a partitioned
 no-touch image and runs the basic, stack, operations and power-cut scenarios;
@@ -1385,7 +1385,7 @@ each scenario; this checks the copy and retained bytes, not silicon permissions.
 Release upgrades still need an explicit old-image fixture. These checks are
 evidence about the emulator's fault model, not analog flash cells.
 
-`tools/emu/scripts/image_picoboot.py` adds a privileged, isolated Linux run with real
+`scripts/emu/scripts/image_picoboot.py` adds a privileged, isolated Linux run with real
 `picotool` over USB/IP into the A4 ROM loader. It verifies SRAM/flash transfers,
 full firmware reload and reboot, preserved OATH state, refreshed USB/IP
 descriptors, the KV partition's write refusal, and raw/ECC OTP persistence and
@@ -1393,7 +1393,7 @@ refused bit clearing. It selects only its owned `vhci_hcd` device and unbinds
 that device's mass-storage driver during the session. Host regressions hold
 control and data completions until the final ACK, preserve BOOTSEL during
 transport handover, and exercise metadata refresh after each boot mode.
-See [the PICOBOOT runner](../../tools/emu/README.md#picoboot-through-usbip) for
+See [the PICOBOOT runner](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md#picoboot-through-usbip) for
 setup and retained evidence. The emulator workflow's `usb` job runs PICOBOOT
 and MSC in its isolated NixOS guest, with a host-built partitioned no-touch
 image and picoem's hash-checked A4 ROM. `scripts/testing/usbip-suites.sh` runs the same
@@ -1401,7 +1401,7 @@ path locally on Linux and keeps
 reports and logs on success or failure; CI uploads that evidence without
 virtual flash or OTP contents. These runs are separate from the `image` job
 and do not validate physical OTP fuses.
-`tools/emu/scripts/image_msc.py` leaves the owned kernel mass-storage driver active,
+`scripts/emu/scripts/image_msc.py` leaves the owned kernel mass-storage driver active,
 reads the ROM's FAT16 directory and files, checks coexistence with `picotool`,
 refuses a damaged UF2 sector and reloads the complete UF2 through the virtual
 block device. Every payload and unchanged bytes outside the image are checked;
@@ -1416,7 +1416,10 @@ Secure buffer-validation counters.
 
 ## Host tools
 
-The three host tools are measured in their **own** workspaces, apart from the
+The 2026-10-15 results below use the original directory layout. The [current
+emulator tests](https://github.com/RS-Key/rsk-emu/blob/main/docs/emulator/protocol-tests.md) run against a separate checkout.
+
+The three host tools were measured in their **own** workspaces, apart from the
 crate workspace above. `tools/tui` and `tools/emu` are detached Cargo workspaces
 (their own manifests and locks); the CLI is the `rsk` Python package. None is a
 member of the `crates/` workspace, so none of their totals is folded into the

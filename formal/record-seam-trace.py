@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
-"""Record a seam trace from a live `tools/emu` — the phase-4 recorder.
+"""Record a seam trace from a live `rsk-emu` — the phase-4 recorder.
 
 Drives one scripted CCID session against the emulator's card socket and writes
 `formal/traces/seams-session.jsonl`: one wire-level event per line, in the
@@ -13,7 +13,7 @@ deadlock at the exact step.
 This script needs a LIVE emulator and is therefore not a gate row — run it only
 to regenerate the committed trace:
 
-    cargo run --manifest-path tools/emu/Cargo.toml --target <host>   # shell 1
+    rsk-emu raw   # shell 1
     python3 formal/record-seam-trace.py                              # shell 2
     python3 scripts/formal/trace_map.py --write                             # re-map
     ./formal/run-tlc.sh TraceSeams.cfg                               # re-check

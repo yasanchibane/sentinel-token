@@ -6,7 +6,7 @@
 //! Stateful cross-applet fuzzing over the *shipped* wiring. Every other applet
 //! target drives ONE applet from a fresh state; this one builds the real
 //! [`rsk_device::CcidApplets`] — the same eight-applet registration, in the same
-//! order, that the firmware and `tools/emu` run — over one shared flash `Fs`, RNG
+//! order, that the firmware and `rsk-emu` run — over one shared flash `Fs`, RNG
 //! and presence source, then replays an attacker-chosen sequence of transport
 //! verbs against it. Selection, chaining, each applet's PIN/MSE/auth state, the
 //! cached capability mask and the file system all persist across the sequence.

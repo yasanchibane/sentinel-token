@@ -36,6 +36,6 @@ python scripts/checks/roster_gate.py
 python -m pytest scripts/tests/test_roster_gate.py
 ```
 
-Emulator utilities live in [tools/emu/scripts](../tools/emu/scripts/) alongside
-[their tests](../tools/emu/tests/). The [compatibility suite](../tests/compat/)
+[emu-cargo.py](emu-cargo.py) builds the external emulator against this checkout.
+[Image runners](emu/scripts/) and [their tests](emu/tests/) stay with the firmware. The [compatibility suite](../tests/compat/)
 exercises RS-Key through the public Lab interface.

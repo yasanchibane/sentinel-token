@@ -25,7 +25,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 HOST_TARGET="${HOST_TARGET:-x86_64-unknown-linux-gnu}"
-EMU="tools/emu/target/$HOST_TARGET/release/rsk-emu"
+EMU="target/emu/$HOST_TARGET/release/rsk-emu"
 WORK="$(mktemp -d)"
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
@@ -42,16 +42,20 @@ OUT="$(cd "$OUT" && pwd)"
 echo "== building the emulator"
 # Assertions and overflow checks on, as `emu-suites.sh` builds it: the suites are the oracle.
 CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
-  cargo build --locked --release --manifest-path tools/emu/Cargo.toml --target "$HOST_TARGET"
+  python3 scripts/emu-cargo.py build --locked --release --target "$HOST_TARGET"
 
 echo "== building the partitioned no-touch image"
 bash scripts/build.sh --features no-touch
-cp "${RSK_TZ_OUT:-${CARGO_TARGET_DIR:-target}/trustzone}/combined.elf" "$WORK/firmware-pt.elf"
+image="${RSK_TZ_OUT:-${CARGO_TARGET_DIR:-target}/trustzone}/combined.elf"
+digest=$(shasum -a 256 "$image" | cut -d' ' -f1)
+echo "firmware-pt.elf SHA256 $digest"
+cp "$image" "$WORK/firmware-pt.elf"
 
 echo "== building the guest"
 nix build .#usbip-vm --no-link --print-out-paths >"$WORK/vm-path"
 VM="$(cat "$WORK/vm-path")"
 
+printf '%s  %s\n' "$digest" "$WORK/firmware-pt.elf" | shasum -a 256 -c -
 echo "== starting the emulators (USB/IP + the card socket the reset window needs)"
 # Bound to every interface, not loopback: the guest reaches this host as a peer
 # on QEMU's user network, so a 127.0.0.1 bind would be invisible to it.
@@ -87,7 +91,7 @@ mkdir -p "$WORK/out"
 cp "$EMU" "$WORK/out/rsk-emu"
 cp "$WORK/firmware-pt.elf" "$WORK/out/firmware-pt.elf"
 # The default ROM path is compiled from Cargo's checkout, absent in the guest.
-cargo metadata --locked --manifest-path tools/emu/Cargo.toml --filter-platform "$HOST_TARGET" --format-version 1 | python -c '
+python3 scripts/emu-cargo.py metadata --locked --filter-platform "$HOST_TARGET" --format-version 1 | python -c '
 import hashlib, json, shutil, sys
 from pathlib import Path
 package = next(p for p in json.load(sys.stdin)["packages"] if p["name"] == "rp2350-emu")

@@ -54,11 +54,11 @@ rsk-secret = { workspace = true }
 rsk-ui = { workspace = true, features = ["std"] }
 # The tests drive the flow's real deadlines, debounces and busy-waits, so the
 # host build needs a time driver: `std` is the one that supplies it (the same
-# feature `tools/emu` turns on). NOT `mock-driver` — its clock only moves when a
+# feature `rsk-emu` turns on). NOT `mock-driver` — its clock only moves when a
 # test advances it, and `block_for` busy-waits on `Instant::now()`, so every poll
 # loop in this crate would spin for ever under it.
 # `generic-queue-8`: a `Timer` awaited under `embassy_futures::block_on` has no
-# embassy executor to hold its queue item (the queue `tools/emu` turns on too).
+# embassy executor to hold its queue item (the queue `rsk-emu` turns on too).
 embassy-time = { workspace = true, features = ["std", "generic-queue-8"] }
 # `status_loop` and a stand-in worker on one executor, the way the firmware runs
 # them: the firmware's own `select`, already in the image, not a new dependency.

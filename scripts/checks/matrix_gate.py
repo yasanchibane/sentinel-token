@@ -320,7 +320,8 @@ CITED_ROW = re.compile(r"^\S.*\s\([^()]*\)$")
 CITED_CHECK_ROW = re.compile(r"^check\.sh:\s*(\S.*)$")
 
 #: The cargo subcommand a row runs, past any `env VAR=… ` prefix.
-CARGO_SUB = re.compile(r"(?<![\w-])cargo\s+(\w+)")
+#: The emulator wrapper forwards Cargo subcommands in a different workspace.
+CARGO_SUB = re.compile(r"(?<![\w-])(?:cargo|python3? scripts/emu-cargo[.]py)\s+(\w+)")
 #: These Cargo subcommands execute no tests. A shell function such as
 #: firmware_size_budget can measure the built image directly, so this rule only
 #: classifies Cargo invocations.
@@ -1691,10 +1692,10 @@ def cargo_roots(root, cargo):
     that is not true of it.
 
     An unresolvable spelling is neither, and it is returned rather than guessed —
-    a manifest outside `[workspace] members` (`tools/emu/Cargo.toml`), one behind
+    a manifest outside `[workspace] members` (`../rsk-emu/Cargo.toml`), one behind
     a substitution (`"$src/Cargo.toml"`), a generated `-p`. Guessing costs a hole
     in one direction and a false alarm in the other, and there is no third answer
-    that is true of both `tools/emu` and `$src`.
+    that is true of both `rsk-emu` and `$src`.
     """
     sel = gate_lines.selection(cargo)
     by_dir = {rel: name for name, rel in member_dirs(root).items()}

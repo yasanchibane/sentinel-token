@@ -539,7 +539,7 @@ def shippable_features(root: pathlib.Path) -> frozenset[str]:
     shippable because `rsk-device`'s `security-trace` enables it. Neither is
     reachable from an image: `test-util` is asked for thirteen times and every
     one is a `[dev-dependencies]` edge, and `security-trace` is asked for once,
-    by `tools/emu`, which is not a firmware.
+    by `rsk-emu`, which is not a firmware.
 
     `[dev-dependencies]` is never followed. An optional dependency's `dep:`
     prefix and a weak `crate?/feat` both reduce to the feature they name, which

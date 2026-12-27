@@ -9,7 +9,7 @@ rule is what makes a model assumption falsifiable — you discharge it by runnin
 the other arm — and it is measured, not asserted: `M7-Q2` (does the ROM clear
 `WATCHDOG.scratch2` on return from BOOTSEL?) put into `assurance/assumptions.toml`
 answers `in the registry but no configuration assigns it`. So does a recorded
-board PASS, and so does `tools/emu` fidelity. They are statements about a
+board PASS, and so does `rsk-emu` fidelity. They are statements about a
 platform, a tool or an abstraction, and there is no arm to run.
 
 **Why a second file and not a `class` field on the first.** A discriminator

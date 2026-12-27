@@ -10,10 +10,12 @@ unrelated kinds live here:
   kept runnable against this implementation. Everything below is about them.
 - **Vendored crates carrying local forks** — `sequential-storage/` plus
   `sequential-storage.patch`, wired into `[patch.crates-io]` by the root,
-  `fuzz/` and `tools/emu/` manifests. All three, or the emulator runs a
-  different KV store from the firmware. The patch file's own header is the
-  record of the map/item repairs and the const cache constructor used for static
-  store initialization; `src/cache/mod.rs` changes no runtime cache behavior.
+  `fuzz/` and [emulator manifests](https://github.com/RS-Key/rsk-emu/blob/main/Cargo.toml).
+  The emulator uses the pinned RS-Key fork by default. For local builds
+  `scripts/emu-cargo.py` checks the resolved path against this checkout.
+  The patch header records the map and item repairs and the const cache
+  constructor for static store initialization. `src/cache/mod.rs` keeps the
+  same runtime cache behavior.
   `p384/` plus `p384.patch` specialize 32-bit P-384 field products with a
   constant-time CIOS product and symmetric square kernels; the same three
   workspaces resolve that fork.
@@ -27,8 +29,8 @@ unrelated kinds live here:
   `crypto-bigint/` plus `crypto-bigint.patch` propagate the protected borrow
   across P-521's 17-word integers on 32-bit targets without intermediate masks.
   Other widths keep the upstream word loop. All four workspaces use this fork of 0.7.6; its security fixes and ctutils primitives are retained.
-- **The image emulator** — `tools/emu` pins the picoem fork in
-  [its Cargo manifest](../tools/emu/Cargo.toml). See the
+- **The image emulator** — `rsk-emu` pins the picoem fork in
+  [its Cargo manifest](https://github.com/RS-Key/rsk-emu/blob/main/Cargo.toml). See the
   [emulator isolation report](../assurance/reports/trustzone-evidence.md#emulator-source-and-isolation-checks)
   for the ROM and isolation checks.
 - **MC/DC tooling patches** — `mcdc-supercov-*.patch` and
@@ -131,7 +133,7 @@ exception). Four things it supplies that the suites cannot ask for themselves:
 - **the power cycle.** RS-Key takes `authenticatorReset` only inside the CTAP 2.1
   §6.6 power-up window, which an operator reopens by unplugging. pico-fido has no
   such window and resets in fixtures, so on a board a human is the missing piece
-  and against `tools/emu` one message on the card socket is. Without it, 61 of the
+  and against `rsk-emu` one message on the card socket is. Without it, 61 of the
   suite's tests error in setup.
 - **the divergence list.** Everything RS-Key deliberately does not do for these
   suites is named in `DIVERGENCES` with its reason, as `xfail(strict=True)` — so a
@@ -152,7 +154,7 @@ The two suites need different amounts of machine. `openpgp` reaches the card
 through pyscard alone, so the emulator's card socket stands in for the reader —
 no PC/SC, no USB, no root, and it runs wherever the emulator does. `fido` is
 driven by python-fido2's own HID transport, which wants a real device: point it
-at `tools/emu --usbip` attached to a Linux host, or at a board.
+at `rsk-emu raw --usbip` attached to a Linux host, or at a board.
 
 Running pytest directly still works, and is what the commands below do.
 
