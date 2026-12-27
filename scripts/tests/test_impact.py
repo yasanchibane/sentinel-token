@@ -222,7 +222,8 @@ class Tree:
     def land(self, message="landed"):
         """Commit what is staged. A rev-range needs two sides to compare."""
         self.git("add", "-A")
-        self.git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", message)
+        self.git("-c", "user.email=t@t", "-c", "user.name=t",
+                 "-c", "commit.gpgsign=false", "commit", "-qm", message)
 
     def git(self, *args):
         return subprocess.run(

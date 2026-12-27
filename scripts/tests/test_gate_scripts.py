@@ -376,6 +376,26 @@ def test_the_mutation_tables_are_collected():
                    for words in runs), (runner, runs)
 
 
+def test_knobs_allows_a_skip_only_when_scope_excludes_firmware():
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+    job = workflow.split("\n  knobs:\n", 1)[1].split("\n  assurance:\n", 1)[0]
+    assert "SCOPE: ${{ needs.changes.result }}" in job
+    assert "FIRMWARE: ${{ needs.changes.outputs.firmware }}" in job
+    assert "RESULT: ${{ needs.knob-builds.result }}" in job
+    script = textwrap.dedent(job.split("        run: |\n", 1)[1].split("\n  #", 1)[0])
+    for scope in ("success", "failure", "cancelled", "skipped"):
+        for firmware in ("true", "false", ""):
+            for result in ("success", "failure", "cancelled", "skipped", ""):
+                status = subprocess.run(
+                    ["bash", "-ec", script], capture_output=True,
+                    env=dict(os.environ, SCOPE=scope, FIRMWARE=firmware, RESULT=result),
+                )
+                expected = scope == "success" and (firmware, result) in {
+                    ("true", "success"), ("false", "skipped"),
+                }
+                assert (status.returncode == 0) == expected, (scope, firmware, result)
+
+
 @pytest.mark.parametrize("selection", ["assurance", "not assurance"])
 def test_runner_requires_each_selected_case(tmp_path, selection):
     room = tmp_path / "scripts/tests"
@@ -385,8 +405,9 @@ def test_runner_requires_each_selected_case(tmp_path, selection):
     example = """import pytest
 
 @pytest.mark.parametrize("number", [0, 1])
-def test_host(number):
-    assert number >= 0
+def test_host(number, subtests):
+    with subtests.test(value=number):
+        assert number >= 0
 
 @pytest.mark.assurance
 @pytest.mark.parametrize("number", [0, 1])
@@ -402,17 +423,48 @@ def test_model(number):
     runner = next(r for r, expr in SELECTS.items() if selection == expr[3:].strip('"'))
     row, = [body for _, body in gate_lines.logical_lines(runner_sh(runner))
             if body.startswith('run "pytest (') and "pytest scripts " in body]
-    script = f'GATE_PYTEST_TMP="$PWD/bt"\nGATE_PYTEST_KEEP=()\nrun() {{ shift; "$@"; }}\n{row} "$@"'
+    assert '"${GATE_PYTEST_POOL[@]}"' in row
+    (tmp_path / "bt").mkdir()
+    script = (f'GATE_PYTEST_TMP="$PWD/bt"\nGATE_PYTEST_KEEP=()\n'
+              f'GATE_PYTEST_POOL=(-n "$1" --max-worker-restart=0)\nshift\n'
+              f'run() {{ shift; "$@"; }}\n{row} "$@"')
     cmd = ["bash", "-ec", script, "gate"]
 
-    def invoke(*args):
-        return subprocess.run(cmd + list(args), cwd=tmp_path, text=True, capture_output=True)
+    def invoke(*args, workers=0):
+        return subprocess.run(cmd + [str(workers), *args], cwd=tmp_path, text=True, capture_output=True)
 
     red = invoke("--deselect", node)
     assert red.returncode == 1 and f"did not run: {node}" in red.stdout, red.stdout + red.stderr
     green = invoke()
     passed = 2 if label == "model" else 5
     assert green.returncode == 0 and f"{passed} passed" in green.stdout, green.stdout + green.stderr
+    parallel = invoke(workers=2)
+    assert parallel.returncode == 0 and f"{passed} passed" in parallel.stdout, parallel.stdout + parallel.stderr
+    missing = invoke("--deselect", node, workers=2)
+    assert missing.returncode == 1 and f"did not run: {node}" in missing.stdout, missing.stdout + missing.stderr
+    repeated = invoke("--dist=each", workers=2)
+    assert repeated.returncode == 1 and f"ran more than once: {node}" in repeated.stdout, (
+        repeated.stdout + repeated.stderr
+    )
+    lost_list = tmp_path / "conftest.py"
+    lost_list.write_text("""import pytest
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_testnodedown(node, error):
+    if node.gateway.id == "gw0":
+        node.workeroutput.pop("gate_expected")
+""")
+    lost = invoke(workers=2)
+    assert lost.returncode == 1 and "missing or inconsistent test list from gw0" in lost.stdout, (
+        lost.stdout + lost.stderr
+    )
+    lost_list.unlink()
+    probe.write_text((example + extra).replace("assert number >= 0", "pytest.skip('probe')"))
+    skipped = invoke(workers=2)
+    assert skipped.returncode == 1 and "2 skipped case(s) against a budget of 0" in skipped.stdout, skipped.stdout
+    probe.write_text((example + extra).replace("assert number >= 0", "import os; os._exit(7)"))
+    crashed = invoke(workers=2)
+    assert crashed.returncode != 0 and "crashed" in crashed.stdout, crashed.stdout + crashed.stderr
     probe.write_text(example)
     short = invoke()
     assert short.returncode != 0 and "test_probe.py: collected 2" in short.stderr, short.stderr

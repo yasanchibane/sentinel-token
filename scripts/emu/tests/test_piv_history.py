@@ -67,8 +67,31 @@ def test_non_target_failures_cannot_be_reduced(failure):
         history.minimize([], failure, lambda items: failure)
 
 
+@pytest.fixture
+def history_port():
+    import errno
+    import socket
+
+    # Reserve the fourth port until the subprocess exits. Other workers and
+    # checkouts must leave the preceding three free for the runner's probes.
+    for base in range(20029, 49149, 4):
+        with socket.socket() as reservation:
+            try:
+                reservation.bind(("127.0.0.1", base + 3))
+                for port in range(base, base + 3):
+                    with socket.socket() as probe:
+                        probe.bind(("127.0.0.1", port))
+            except OSError as error:
+                if error.errno == errno.EADDRINUSE:
+                    continue
+                raise
+            yield base
+            return
+    pytest.fail("no free loopback ports for the history runner")
+
+
 @pytest.mark.parametrize("seed", [0, 1, 400, 2**64 - 1])
-def test_arm_backend_receives_a_full_width_hex_seed(tmp_path, seed):
+def test_arm_backend_receives_a_full_width_hex_seed(tmp_path, seed, history_port):
     import json
     import subprocess
 
@@ -88,7 +111,8 @@ def test_arm_backend_receives_a_full_width_hex_seed(tmp_path, seed):
     result = subprocess.run(
         [sys.executable, str(root / "scripts/emu/scripts/piv_history.py"),
          "--emulator", str(emulator), "--image", str(image), "--seed", str(seed),
-         "--seeds", "1", "--steps", "1", "--output", str(tmp_path / "history")],
+         "--port", str(history_port), "--seeds", "1", "--steps", "1",
+         "--output", str(tmp_path / "history")],
         cwd=root, capture_output=True, text=True,
     )
     assert result.returncode != 0

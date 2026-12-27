@@ -69,8 +69,8 @@ actionlint -no-color -oneline
 **For every other commit**, including mixed changes or an unknown scope,
 run `./scripts/check.sh`. It checks formatting, Clippy, host tests, the
 FIPS profile, firmware and wipe images, dependencies and Git history.
-The default host target is `aarch64-apple-darwin`. On x86-64 Linux run
-`HOST_TARGET=x86_64-unknown-linux-gnu ./scripts/check.sh`.
+The runner reads the host triple from `rustc -vV`. Set `HOST_TARGET` to
+override it. For a serial Python run, set `RSK_TEST_JOBS=0`.
 
 **Before opening any PR**, run `./scripts/check-assurance.sh` once. This
 checks the models, evidence, toolchain and release recipe. CI uses the

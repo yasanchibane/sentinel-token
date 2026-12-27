@@ -31,14 +31,6 @@ cd "$(dirname "$0")/.." || exit 1
 #: refusal that points nowhere is the silent skip this file exists to refuse.
 HIL_PAGE="docs/reproducing.md"
 
-#: The host triple the host-target phases select, spelled and defaulted exactly
-#: as `scripts/check.sh` does it -- the workspace defaults to the firmware's
-#: thumbv8m, so a host row that forgets the flag builds the wrong tree.
-#: Read by the `eval` of the coverage phase's command, which shellcheck cannot
-#: see into -- hence the directive, whose own syntax takes no trailing comment.
-# shellcheck disable=SC2034
-HOST_TRIPLE="${HOST_TARGET:-aarch64-apple-darwin}"
-
 # --- the phases ---------------------------------------------------------------
 #
 # `name|tier|cost|what it reproduces|command`. The command field is what runs
@@ -189,9 +181,7 @@ CLAIM_JOBS=(
 #:
 #: `extended regex|phase|reason`, first match wins. One alternative per entry
 #: and never an `|` inside a pattern: the record separator is `|`, so an
-#: alternation would be cut in half and reach grep as `^(actionlint` --
-#: `Unmatched (`, on stderr, while the row it was meant to claim reads as
-#: unrecognised. Measured on the first run of this table.
+#: alternation would be cut in half before Bash matches the command.
 CLAIM_ROWS=(
   "^bash scripts/build\\.sh( --features [a-z0-9,-]+)?$|gate|builds the combined S/NS image from pinned local sources without a board or signing key"
   "^env FLASH_SIZE=16M bash scripts/build\\.sh$|gate|builds the 16 MB combined image locally"
@@ -203,10 +193,10 @@ CLAIM_ROWS=(
   "^nix develop \\.#tui -c cargo audit --file \"[$]RSK_TUI_SOURCE/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
   "^nix develop \\.#tui -c env RUSTDOCFLAGS=.* cargo doc --manifest-path \"[$]RSK_TUI_SOURCE/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
   "^python3? scripts/|gate|"
-  "^python3? -m pytest scripts\\b|gate|"
+  "^python3? -m pytest scripts([^[:alnum:]_].*)?$|gate|"
   "^python3? -m pytest \"[$]RSK_CLI_SOURCE/rsk\"/test_{fido,flash,docs_commands}[.]py|gate|"
-  "^python3? -m pytest tests/compat/guest/tests\\b|gate|guest harness tests use neither a VM nor a board"
-  "^python3? -m pytest tests/interop\\b|gate|"
+  "^python3? -m pytest tests/compat/guest/tests([^[:alnum:]_].*)?$|gate|guest harness tests use neither a VM nor a board"
+  "^python3? -m pytest tests/interop([^[:alnum:]_].*)?$|gate|"
   "^\\./scripts/([a-z_0-9-]+/)*[a-z_0-9-]+\\.sh|gate|"
   "^\\./formal/[a-z_0-9-]+\\.sh|gate|"
   "^actionlint |gate|"
@@ -359,7 +349,7 @@ missing_tool() {
 
 RESULTS=()
 run_phase() {
-  local row name what cmd rc t0 t1 lack
+  local row name what cmd rc t0 t1 lack HOST_TRIPLE
   row=$(phase_row "$1") || { echo "no such phase: $1" >&2; exit 2; }
   name=$(field "$row" 1); what=$(field "$row" 4); cmd=$(rest "$row" 5)
   echo
@@ -372,6 +362,15 @@ run_phase() {
     echo "REFUSED: this phase needs $lack"
     RESULTS+=("$name|refused|-|missing $lack")
     return
+  fi
+  # Resolve the host only for the phase using it. Listing phases needs no Rust.
+  if [ "$name" = coverage ]; then
+    HOST_TRIPLE="${HOST_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}"
+    if [ -z "$HOST_TRIPLE" ]; then
+      echo "REFUSED: cannot determine the Rust host. Set HOST_TARGET."
+      RESULTS+=("$name|refused|-|missing host target")
+      return
+    fi
   fi
   t0=$(date +%s)
   # The command field is evaluated on purpose: it is one string so that what is
@@ -421,13 +420,13 @@ claim_of() {
   # $1 subject, $2… the table; echoes `phase|reason`, empty when unclaimed.
   local subject=$1 entry; shift
   for entry in "$@"; do
-    [ "$(field "$entry" 1)" = "$subject" ] && { printf '%s|%s' "$(field "$entry" 2)" "$(rest "$entry" 3)"; return; }
+    [ "${entry%%|*}" = "$subject" ] && { printf '%s|%s' "$(field "$entry" 2)" "$(rest "$entry" 3)"; return; }
   done
 }
 
 declared_phase() {
   local p
-  for p in "${PHASES[@]}"; do [ "$(field "$p" 1)" = "$1" ] && return 0; done
+  for p in "${PHASES[@]}"; do [ "${p%%|*}" = "$1" ] && return 0; done
   return 1
 }
 
@@ -451,8 +450,10 @@ self_test() {
   while IFS=$'\t' read -r subject cmd; do
     found=""
     for entry in "${CLAIM_ROWS[@]}"; do
-      pat=$(field "$entry" 1)
-      if printf '%s' "$cmd" | grep -qE "$pat"; then found=$(printf '%s|%s' "$(field "$entry" 2)" "$(rest "$entry" 3)"); break; fi
+      # Match in this shell. Forking grep for every row and pattern dominated
+      # the self-test, which the mutation tests run once per changed fixture.
+      pat=${entry%%|*}
+      if [[ $cmd =~ $pat ]]; then found=${entry#*|}; break; fi
     done
     [ -n "$found" ] || bad "rows: gate row \"$subject\" runs '$cmd', a shape no claim here recognises — say which phase reproduces it, and whether a clean checkout can"
     [ -n "$found" ] && check_claim rows "$subject" "$found"

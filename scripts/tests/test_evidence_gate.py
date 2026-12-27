@@ -274,7 +274,7 @@ class Tree:
         self.git("add", "-A")
         self.git(
             "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-            "commit", "-q", "-m", subject,
+            "-c", "commit.gpgsign=false", "commit", "-q", "-m", subject,
         )
 
     def head(self):

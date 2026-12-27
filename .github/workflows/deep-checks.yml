@@ -150,9 +150,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            fuzz/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: miri-${{ runner.os }}-${{ matrix.config }}-${{ hashFiles('fuzz/Cargo.lock', 'flake.lock') }}
           restore-keys: miri-${{ runner.os }}-${{ matrix.config }}-
 
@@ -187,14 +187,12 @@ jobs:
 
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
-      # The instrumented coverage build lives in fuzz/coverage/.build (a distinct
-      # target-dir from the fuzzing build), so cache it under its own key.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            fuzz/coverage/.build
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: fuzz-cov-${{ runner.os }}-${{ matrix.config }}-${{ hashFiles('fuzz/Cargo.lock', 'flake.lock') }}
           restore-keys: fuzz-cov-${{ runner.os }}-${{ matrix.config }}-
 
@@ -302,9 +300,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: coverage-${{ runner.os }}-${{ steps.cache-profile.outputs.profile }}-${{ matrix.measurement }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
           restore-keys: |
             coverage-${{ runner.os }}-${{ steps.cache-profile.outputs.profile }}-${{ matrix.measurement }}-
@@ -374,7 +372,8 @@ jobs:
             ~/.kani
             ~/.cargo/bin/cargo-kani
             ~/.cargo/bin/kani
-            ~/.cargo/registry
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
           key: kani-${{ runner.os }}-${{ env.KANI_VERSION }}
 
       - name: install kani (rustup-based — not packaged in nixpkgs)
@@ -438,9 +437,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: mutants-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: mutants-${{ runner.os }}-
 
@@ -487,9 +486,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: comutants-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'formal/comutants.toml') }}
           restore-keys: comutants-${{ runner.os }}-
 

@@ -33,4 +33,38 @@ mkdir -p "$GATE_PYTEST_TMP"
 # base in a cache directory nobody thinks to sweep from becoming a hoard.
 GATE_PYTEST_KEEP=(-o tmp_path_retention_policy=failed)
 
-run() { echo; echo "== $1 =="; shift; "$@"; }
+# Leave small hosts in-process. Each worker also starts subprocesses and holds
+# the collected suite in memory. RSK_TEST_JOBS=0 forces the serial path.
+jobs=${RSK_TEST_JOBS:-$(python -c '
+import os
+from pathlib import Path
+
+cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+# Linux may report host resources even when the runner has a cgroup quota.
+root = Path("/sys/fs/cgroup")
+if (root / "cpu.max").is_file():
+    quota, period = (root / "cpu.max").read_text().split()
+    if quota != "max":
+        cpus = min(cpus, int(quota) // int(period))
+if (root / "memory.max").is_file():
+    limit = (root / "memory.max").read_text().strip()
+    if limit != "max":
+        memory = min(memory, int(limit))
+slots = min(4, cpus, memory // (2 * 1024**3))
+print(slots if slots > 1 else 0)
+')}
+if ! [[ "$jobs" =~ ^[0-9]+$ ]]; then
+  echo "RSK_TEST_JOBS must be a non-negative integer" >&2
+  exit 2
+fi
+GATE_PYTEST_POOL=(-n "$jobs" --max-worker-restart=0)
+
+run() {
+  local name=$1 start=$SECONDS rc
+  echo; echo "== $name =="; shift
+  "$@"
+  rc=$?
+  printf 'Completed %s in %ds\n' "$name" "$((SECONDS - start))"
+  return "$rc"
+}

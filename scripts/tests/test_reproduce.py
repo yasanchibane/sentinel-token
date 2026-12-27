@@ -123,6 +123,16 @@ def test_only_the_guest_host_tests_are_in_the_gate(tree):
     assert "a shape no claim here recognises" in out
 
 
+def test_pytest_claims_stop_at_the_suite_name(tree):
+    paths = ("scripts", "tests/interop", "tests/compat/guest/tests")
+    extra = "".join(f'run "prefix {path}" python -m pytest {path}_extra\n' for path in paths)
+    edit(tree, 'run "fmt"', extra + 'run "fmt"', path="scripts/check.sh")
+    rc, out = self_test(tree)
+    assert rc == 1
+    for path in paths:
+        assert f'row "prefix {path}"' in out
+
+
 def test_rows_defect_a_row_that_needs_a_board_is_unclaimed(tree):
     edit(tree, 'run "fmt"',
          'run "board smoke" python tests/10_fido_getinfo.py\nrun "fmt"',

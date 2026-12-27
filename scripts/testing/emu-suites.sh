@@ -13,7 +13,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-HOST="${HOST_TARGET:-aarch64-apple-darwin}"
+HOST="${HOST_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}"
+: "${HOST:?Cannot determine the Rust host. Set HOST_TARGET.}"
 EMU="target/emu/$HOST/release/rsk-emu"
 WORK="$(mktemp -d)"
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$WORK"' EXIT

@@ -173,8 +173,8 @@ CONTRIBUTING.md → "Code".
   Prefix one-off commands with `nix develop -c …`.
 - **The default cargo target is the firmware's `thumbv8m` (embedded).** Host
   clippy and tests need an explicit `--target <host triple>` — `check.sh` has
-  the exact invocations. On Linux, run
-  `HOST_TARGET=x86_64-unknown-linux-gnu ./scripts/check.sh`.
+  the exact invocations. It reads the host from `rustc -vV` unless you
+  supply `HOST_TARGET`.
 - **`firmware/` is a `no_std` binary with embassy-rp (RP2350) deps — it does NOT
   build or test on the host.** So host-testable logic belongs in a `crates/`
   lib, not in `firmware/`. When you add logic worth unit-testing (a parser, a

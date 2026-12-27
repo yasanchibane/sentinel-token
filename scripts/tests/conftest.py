@@ -6,6 +6,7 @@ table to be collected and each selected parameter to reach its call.
 
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 import sys
 
@@ -26,7 +27,9 @@ for folder in ("checks", "formal", "fuzz", "generators", "metrics"):
 SKIP_BUDGET = 0
 
 _SKIPPED: set[str] = set()
-_MISSING: set[str] = set()
+_EXPECTED: set[str] = set()
+_CALLED: Counter[str] = Counter()
+_INCOMPLETE: set[str] = set()
 TABLE_FLOOR = 5
 
 
@@ -53,7 +56,7 @@ def pytest_collection_modifyitems(config, items):
             collected[item.path.name].add(item.originalname)
         marked = item.get_closest_marker("assurance") is not None
         if marked == (selection == "assurance"):
-            _MISSING.add(item.nodeid)
+            _EXPECTED.add(item.nodeid)
     for table, names in sorted(collected.items()):
         if len(names) < TABLE_FLOOR:
             raise pytest.UsageError(
@@ -83,17 +86,25 @@ def pytest_configure(config):
 
 
 def pytest_runtest_logreport(report):
-    if report.when == "call":
-        _MISSING.discard(report.nodeid)
+    if report.when == "call" and not isinstance(report, pytest.SubtestReport):
+        _CALLED[report.nodeid] += 1
     # `wasxfail` marks an xfail: a recorded expectation, not a case that quietly
     # did not run. Keyed by nodeid so a phase reported twice counts once.
     if report.skipped and not hasattr(report, "wasxfail"):
         _SKIPPED.add(report.nodeid)
 
 
+def _missing_or_repeated():
+    for nodeid in sorted(_EXPECTED):
+        if _CALLED[nodeid] != 1:
+            yield ("ran more than once" if _CALLED[nodeid] else "did not run") + f": {nodeid}"
+    for worker in sorted(_INCOMPLETE):
+        yield f"missing or inconsistent test list from {worker}"
+
+
 def pytest_terminal_summary(terminalreporter):
-    for nodeid in sorted(_MISSING):
-        terminalreporter.write_line(f"did not run: {nodeid}")
+    for issue in _missing_or_repeated():
+        terminalreporter.write_line(issue)
     message = verdict(len(_SKIPPED), SKIP_BUDGET)
     if message:
         terminalreporter.write_line(message)
@@ -101,9 +112,23 @@ def pytest_terminal_summary(terminalreporter):
             terminalreporter.write_line(f"  {nodeid}")
 
 
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error):
+    # Each worker collects the whole suite. Only the controller sees all calls.
+    if node.config.getini("gate_suite") and not error:
+        expected = set(node.workeroutput.get("gate_expected", ()))
+        if not expected or (_EXPECTED and _EXPECTED != expected):
+            _INCOMPLETE.add(node.gateway.id)
+        _EXPECTED.update(expected)
+
+
+@pytest.hookimpl(tryfirst=True)
 def pytest_sessionfinish(session, exitstatus):
+    if hasattr(session.config, "workeroutput"):
+        session.config.workeroutput["gate_expected"] = sorted(_EXPECTED)
+        return
     # The exit code is what `check.sh` reads, so the budget has to move it —
     # `-rs` output reaches no `run` row's verdict. A session that already failed
     # keeps its own status.
-    if exitstatus == 0 and (_MISSING or verdict(len(_SKIPPED), SKIP_BUDGET)):
+    if exitstatus == 0 and (any(_missing_or_repeated()) or verdict(len(_SKIPPED), SKIP_BUDGET)):
         session.exitstatus = 1

@@ -113,7 +113,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    # A cold check can take almost 150 minutes. Leave time to save its caches.
+    # Build from source on every run. Only dependency downloads can cross runs.
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -126,9 +126,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: cargo-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
           restore-keys: cargo-check-${{ runner.os }}-
 
@@ -160,16 +160,9 @@ jobs:
             ~/.kani
             ~/.cargo/bin/cargo-kani
             ~/.cargo/bin/kani
-            ~/.cargo/registry
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
           key: kani-${{ runner.os }}-${{ env.KANI_VERSION }}
-
-      # Kani builds under its own pinned nightly into its own target dir, so this
-      # shares nothing with the `check` job's cache and needs a key of its own.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target
-          key: cargo-kani-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-kani-${{ runner.os }}-
 
       - name: install kani (rustup-based — not packaged in nixpkgs)
         run: |
@@ -181,7 +174,7 @@ jobs:
 
       # The expensive half, run only when the change reaches the state it is about
       # (`scripts/ci/ci-scope.sh`, PROOFS_STATE). A step, not a second job: the Kani
-      # install and the build cache above are most of the cost, and paying them
+      # install and compilation are most of the cost, and paying them
       # twice to skip twelve minutes of solving is the wrong trade.
       - name: prove the security-state crates
         if: needs.changes.outputs.proofs_state == 'true'
@@ -291,13 +284,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          # One key per flavour. Sharing it meant 24 jobs racing to write the
-          # same entry while each restored a `target/` another feature set had
-          # built — so a matrix whose whole point is that the rows differ was
-          # rebuilding from cold, and thrashing the cache doing it.
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: cargo-flavor-${{ matrix.name }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
           restore-keys: cargo-flavor-${{ matrix.name }}-${{ runner.os }}-
 
@@ -345,9 +334,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: cargo-knobs-${{ matrix.group }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
           restore-keys: cargo-knobs-${{ matrix.group }}-${{ runner.os }}-
 
@@ -371,11 +360,14 @@ jobs:
     steps:
       - name: the knob builds all passed (or had nothing to build)
         env:
+          SCOPE: ${{ needs.changes.result }}
+          FIRMWARE: ${{ needs.changes.outputs.firmware }}
           RESULT: ${{ needs.knob-builds.result }}
         run: |
-          case "$RESULT" in
-            success | skipped) echo "knob builds: $RESULT" ;;
-            *) echo "knob builds: $RESULT"; exit 1 ;;
+          echo "scope: $SCOPE, firmware: $FIRMWARE, knob builds: $RESULT"
+          case "$SCOPE/$FIRMWARE/$RESULT" in
+            success/true/success | success/false/skipped) exit 0 ;;
+            *) exit 1 ;;
           esac
 
   # The book checks claims and platform assumptions even for guide edits.
@@ -410,9 +402,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            fuzz/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: miri-smoke-${{ runner.os }}-${{ hashFiles('fuzz/Cargo.lock', 'flake.lock') }}
           restore-keys: miri-${{ runner.os }}-default-
 

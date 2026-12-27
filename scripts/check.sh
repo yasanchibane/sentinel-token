@@ -3,11 +3,12 @@
 # Copyright (C) 2026 RS-Key contributors
 
 # Full quality + security suite: formatting, lint, tests, no_std build, SCA, secrets.
-# Run locally or in CI. Host target defaults to macOS arm64 (override with HOST_TARGET).
+# Use the compiler host for tests. The default cargo target is the RP2350.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-HOST="${HOST_TARGET:-aarch64-apple-darwin}"
+HOST="${HOST_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}"
+: "${HOST:?Cannot determine the Rust host. Set HOST_TARGET.}"
 # Every binary reader below names this output; do not audit a stale default path.
 export RSK_TZ_OUT="$PWD/target/trustzone"
 unset FEATURES RSK_TZ_NO_TOUCH RSK_TZ_DISPLAY RSK_TZ_GATEWAY_PROBES RSK_TZ_PROBE_ADDRESS RSK_TZ_PROBE_ACCESS RSK_TZ_TEST_DELAY RSK_TZ_NS_IMAGE
@@ -49,7 +50,7 @@ trap gate_cleanup EXIT
 # or not, and has to show a test that actually passed. The unit is the row: a
 # crate with no tests of its own is not what this catches, a row that ran none is.
 run_tests() {
-  local name=$1 log
+  local name=$1 log start=$SECONDS
   shift
   log=$(mktemp)
   GATE_TMP+=("$log")
@@ -64,6 +65,7 @@ run_tests() {
     exit 1
   fi
   rm -f "$log"
+  printf 'Completed %s in %ds\n' "$name" "$((SECONDS - start))"
 }
 
 # flake.lock must stay in sync with flake.nix: regenerate the lock (without
@@ -716,7 +718,7 @@ run "delete-caller dispositions" python scripts/checks/deleter_gate.py
 # The guards' hand batteries, kept: a fixture workspace, one mutation per case,
 # both directions. The tables marked `assurance` (scripts/tests/conftest.py) run in
 # scripts/check-assurance.sh instead, so an unmarked new one lands here.
-run "pytest (gate scripts)"    python -m pytest scripts -q -m "not assurance" -o gate_suite=true \
+run "pytest (gate scripts)"    python -m pytest scripts -q -m "not assurance" -o gate_suite=true "${GATE_PYTEST_POOL[@]}" \
   --basetemp="$GATE_PYTEST_TMP/gate" "${GATE_PYTEST_KEEP[@]}"
 run "docs constants match code" python scripts/checks/docs_constants.py
 export RS_KEY_SOURCE="$PWD"
@@ -725,7 +727,7 @@ run "pytest (rsk-cli contracts)" python -m pytest "$RSK_CLI_SOURCE/rsk"/test_{fi
 # The interop allow-list is the only thing that tells an expected RS-Key/YubiKey
 # divergence from a fidelity gap, and it goes stale silently — a firmware change
 # moved maxSerializedLargeBlobArray and nobody noticed until the next two-key run.
-run "pytest (tests/interop)"   python -m pytest tests/interop -q \
+run "pytest (tests/interop)"   python -m pytest tests/interop -q "${GATE_PYTEST_POOL[@]}" \
   --basetemp="$GATE_PYTEST_TMP/interop" "${GATE_PYTEST_KEEP[@]}"
 run "pytest (tests/compat/guest)"       python -m pytest tests/compat/guest/tests tests/compat/tests -q -p no:cacheprovider \
   --basetemp="$GATE_PYTEST_TMP/compat" "${GATE_PYTEST_KEEP[@]}"

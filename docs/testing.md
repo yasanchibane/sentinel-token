@@ -27,6 +27,18 @@ registries, citations, test rosters and published evidence. CI selects
 bounded proofs and emulator jobs from the changed paths. See
 [CI parity](#ci-parity) for the split.
 
+Both commands print elapsed seconds for each completed group. The scripts
+and interop suites use pytest-xdist from the Nix shell. By default they use
+up to four workers, allowing one CPU and 2 GiB per worker, subject to the
+runner's cgroup v2 limits. A machine with room for fewer than two workers
+runs in one process. Set `RSK_TEST_JOBS=0` to reproduce that run or pass an
+explicit worker count. A worker crash fails the run. The controller checks
+the selected script tests against calls from all workers and rejects skips.
+
+`check.sh` uses the host reported by `rustc -vV` unless you set `HOST_TARGET`.
+Firmware builds still use the embedded target. CI can reuse downloaded
+dependencies and tools across runs. Each job builds its own project binaries.
+
 | Harness | What executes | Example failure it finds |
 |---|---|---|
 | Cargo tests | Rust crates and test backends on the host | A PIN retry counter changes after a rejected request |

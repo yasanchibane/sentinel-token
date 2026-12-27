@@ -289,7 +289,8 @@ def git_tree(tmp_path) -> pathlib.Path:
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(["git", "add", "-A"], cwd=root, check=True)
     subprocess.run(
-        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "x"],
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t",
+         "-c", "commit.gpgsign=false", "commit", "-qm", "x"],
         cwd=root,
         check=True,
     )
@@ -621,7 +622,8 @@ def test_one_entry_patches_several_files(tmp_path):
     (root / "src" / "other.rs").write_text("GUARD_B\n")
     subprocess.run(["git", "add", "-A"], cwd=root, check=True)
     subprocess.run(
-        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "b"],
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t",
+         "-c", "commit.gpgsign=false", "commit", "-qm", "b"],
         cwd=root,
         check=True,
     )

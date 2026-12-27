@@ -43,7 +43,7 @@ run "token refinement export" ./scripts/formal/token_refinement.sh --check
 run "token refinement completeness" python scripts/checks/token_refinement_gate.py
 
 # The other half of the same suite runs under check.sh.
-run "pytest (assurance scripts)" python -m pytest scripts -q -m assurance -o gate_suite=true \
+run "pytest (assurance scripts)" python -m pytest scripts -q -m assurance -o gate_suite=true "${GATE_PYTEST_POOL[@]}" \
   --basetemp="$GATE_PYTEST_TMP/assurance" "${GATE_PYTEST_KEEP[@]}"
 
 echo
