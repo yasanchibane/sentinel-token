@@ -40,7 +40,7 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 <!-- Add changes for the next release here. -->
 
-## [0.5.1] - 2026-12-27
+## [0.5.1] - 2026-12-28
 
 > **Upgrading a 16 MB key provisioned before 0.4.8 wipes its credentials.**
 > The storage location changed in 0.4.8. Before upgrading, register a
@@ -450,6 +450,15 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   over inherited pipes. The Windows build uses the native executable.
 - The picoem USB host controller now limits IN replies to the requested
   transfer length, matching the native emulator for short PC/SC reads.
+- Keep Picoem in BOOTSEL if a timer interrupt arrives during a USB reboot.
+
+### Documentation
+
+- Diagrams and enlarged previews follow the theme you choose in the book.
+  Printed diagrams use the light palette.
+- Press **BOOT** on the RP2350-One model to see the button move and the
+  LED flash. Drag any board to rotate it or use the arrow to flip it.
+  The boards stay still until you interact with them.
 
 ## [0.5.0] - 2026-12-03
 
