@@ -88,9 +88,6 @@ with [rsk-emu](https://github.com/RS-Key/rsk-emu). For a display UF2,
 
 Run the suites from [RS-Key](https://github.com/RS-Key/RS-Key).
 The development shell provides the `rsk-emu` source pinned in `flake.lock`.
-The application pins the firmware it ships in Cargo. Update either pin
-only when its consumer needs a different revision.
-
 For local emulator changes, put `rsk-emu` beside `RS-Key`. A sibling
 checkout takes precedence outside CI. Set `RSK_EMU_SOURCE` to an absolute
 path to select a different checkout.
@@ -136,8 +133,8 @@ The [picoem fork](https://github.com/RS-Key/picoem) supplies the RP2350
 model for the image backend. The [emulator manifest](https://github.com/RS-Key/rsk-emu/blob/main/Cargo.toml)
 pins a commit. Nix reads the same revision and verifies the source hash in
 `nix/emulator.nix`.
-The picoem repository runs rustfmt, Clippy and the library tests for
-`rp2350-emu` and `picoem-common`. These tests check the model itself,
+`check.sh` runs rustfmt, Clippy and the library tests for `rp2350-emu` and
+`picoem-common` at that revision. These tests check the model itself,
 including instruction execution, interrupts and peripheral behavior.
 
 ### The image itself — `--image`
@@ -656,8 +653,9 @@ lists the exact profiles and observed outcomes.
 
 The Python `rsk` CLI and Rust TUI have their own tests. They cover command
 arguments, status parsing and presentation, and transport behavior.
-The TUI has its own Cargo workspace, Nix shell and CI. The firmware
-repository checks client compatibility against the pinned versions.
+The TUI is a separate Cargo workspace and has a separate Nix shell. The
+gate runs its format, lint and test rows alongside the firmware and
+emulator checks.
 
 ## Latency harness
 

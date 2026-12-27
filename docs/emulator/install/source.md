@@ -255,14 +255,6 @@ refer to the Nix store. Keep the build result on that machine.
 
 ## Verify a release package
 
-Check which repository published the download. For files from a
-[firmware release](https://github.com/RS-Key/RS-Key/releases), use the
-manifest, signing identity and `docs/supply-chain.md` from that firmware
-tag. For example, [v0.5.0](https://github.com/RS-Key/RS-Key/releases/tag/v0.5.0)
-ships firmware and verification files only. Its
-[verification guide](https://github.com/RS-Key/RS-Key/blob/v0.5.0/docs/supply-chain.md)
-covers the older signature filename.
-
 For a package from [rsk-emu releases](https://github.com/RS-Key/rsk-emu/releases),
 download `SHA256SUMS`, `SHA256SUMS.sigstore.json` and
 `rsk-emu-vX.Y.Z.intoto.jsonl` from the same release into the package
@@ -277,22 +269,15 @@ Run this from that checkout. Substitute the numeric version, the full
 python3 packaging/release.py --version X.Y.Z --revision COMMIT verify-download PATH
 ```
 
-The verifier checks the signing identity, repository and tag, the package
-digest against the signed inventory, and provenance against the emulator
-commit and reusable workflow. Stop on any failure.
-
-The [build workflow](https://github.com/RS-Key/rsk-emu/blob/main/.github/workflows/release-build.yml)
-verifies the tag and dispatches the [package jobs](https://github.com/RS-Key/rsk-emu/blob/main/.github/workflows/release-packages.yml).
-A separate job validates the complete unsigned set before signing it.
-The publication job checks the signed set and tag again before creating a
-single release. A failed platform stops publication.
+The verifier checks the signing identity, tag, package digest and
+provenance against the emulator commit. Stop on any failure. The
+[emulator release guide](../../releases.md#check-one-desktop-package)
+explains how the build records the firmware and Picoem revisions.
 
 The OS may warn about the publisher. These packages have no RPM or
 Arch signing key, Apple notarization or Windows Authenticode signature.
 
 To check the installed build, open the platform’s CycloneDX SBOM.
-It identifies the emulator, firmware and Picoem commits and includes
-SHA-256 digests for the executable, both images, boot ROM and license files.
 Run `rsk-emu doctor --json --export-only` and compare `source_hash`
 and `worker_hash` with `rs-key:source_sha256` and `rs-key:worker_sha256`
 for that platform. These are digests of embedded archives. Packaging can
