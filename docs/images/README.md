@@ -29,7 +29,7 @@ the mdBook site.
 
 | File | What | Source |
 |---|---|---|
-| `rp2350-one.webp`, `boards/` | RP2350-One, Token2 Pico and Waveshare Touch LCD renders, WebGL viewer and textures | [RS-Key landing](https://github.com/RS-Key/landing/tree/c66d811/design), AGPL-3.0-only. Copy the gzip-compressed `.mesh` exports as `.mesh.gz`. |
+| `rp2350-one.webp`, `boards/` | RP2350-One still captured from the WebGL viewer, Token2 Pico and Touch LCD renders, textures and press animation | [RS-Key landing](https://github.com/RS-Key/landing/tree/be1d376/public), AGPL-3.0-only. Copy `press.js` and the gzip-compressed `.mesh` exports. Name the meshes `.mesh.gz`. |
 | `one-controls.svg` | BOOT, RESET and LED on the RP2350-One | Embedded `rp2350-one.webp` with control labels |
 | `picoforge-overview-{light,dark}.webp` | Device Overview with sample data, from [the landing page](https://github.com/RS-Key/landing) | [PicoForge](https://github.com/librekeys/picoforge/tree/92f9eab7e396071f7865e92e7b0302c1eaa2d91d) © 2026 Suyog Tandel and PicoForge contributors, [AGPL-3.0](https://github.com/librekeys/picoforge/blob/92f9eab7e396071f7865e92e7b0302c1eaa2d91d/LICENSE) |
 | `usb-request.svg` | USB controller, framing and applet dispatch | [Architecture](../architecture.md) |

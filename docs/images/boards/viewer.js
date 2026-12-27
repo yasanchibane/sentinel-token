@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
+import { boardPress, boardSurface } from './press.js'
+
 // Geometry, shaders and material format from RS-Key/landing (public/motion.js).
 // Keep textures and models with each book version so older builds work offline.
 // The relief texture stores the outermost surface on each side in millimetres.
 const boardSpace = `
   uniform bool capture;
+  uniform vec4 boot;
   uniform vec2 printScale;
   uniform mat4 orientation;
   const float depthRange = 8.;`
@@ -23,6 +26,10 @@ const vertex = `#version 300 es
     if (capture) {
       gl_Position = vec4(2. * local.xy * printScale, 0., 1.);
       return;
+    }
+    // Only the cap rises above the switch housing at 2.23 mm.
+    if (boot.z > 0. && local.z > 2.23 && distance(local.xy, boot.xy) < 2.) {
+      local.z = max(2.235, local.z - boot.z);
     }
     base = paint;
     vec3 p = mat3(orientation) * local;
@@ -96,6 +103,12 @@ const fragment = `#version 300 es
       float glass = smoothstep(.14, .52, -reflected.y) * (1. - smoothstep(.02, .17, abs(view.x + .025)));
       finish += .15 * glass * plane;
     }
+    if (boot.w > 0. && !rear) {
+      float r = distance(local.xy, vec2(0., 1.98));
+      vec3 glow = vec3(.08, .76, 1.);
+      finish = mix(finish, vec3(.83, 1., 1.), boot.w * (1. - smoothstep(.28, .74, r)));
+      finish += boot.w * glow * (.8 * exp(-.46 * r * r) + .36 * exp(-.09 * r * r));
+    }
     color = vec4(finish, 1.);
   }`
 
@@ -127,7 +140,7 @@ function captureRelief(gl, uniform, map, unit, count) {
   return true
 }
 
-function renderer(canvas, data, maps, panels) {
+function renderer(canvas, data, maps, panels, boot) {
   const gl = canvas.getContext('webgl2', { powerPreference: 'low-power', antialias: true })
   if (!gl) return
   const program = gl.createProgram()
@@ -181,15 +194,23 @@ function renderer(canvas, data, maps, panels) {
   const [a, b, c, d, e, f, g, h, i] = new Float32Array(data, 0, 9)
   const camera = new DOMMatrix([a, b, c, 0, d, e, f, 0, g, h, i, 0, 0, 0, 0, 1])
 
-  return (angle, dark) => {
-    const matrix = camera.rotate(0, angle, 0)
+  const surface = boardSurface(canvas, lens, vertices, indices, boot)
+  const cap = boot && uniform('boot')
+  const degrees = 180 / Math.PI
+  let matrix = camera, scale = 1
+  function draw(angle, dark, press) {
+    matrix = new DOMMatrix().rotateSelf(press.tilt * degrees, press.turn * degrees, 0)
+      .multiplySelf(camera).rotateSelf(0, angle, 0)
+    scale = press.scale
+    if (cap) gl.uniform4f(cap, boot.x, boot.y, press.travel, press.led)
     if (panels.length) gl.uniform1i(uniform('panel'), maps.length + Number(dark))
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    gl.uniform2f(framing, 0, 1)
+    gl.uniform2f(framing, 0, scale)
     gl.uniformMatrix4fv(orientation, false, matrix.toFloat32Array())
     gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0)
   }
+  return { draw, hit: event => surface(event, matrix, 0, scale) }
 }
 
 async function model(name) {
@@ -215,18 +236,21 @@ async function mount(figure) {
     lcd ? Promise.all(['../light/display-approve.png', '../display-approve.png'].map(texture)) : [],
   ])
   const canvas = document.createElement('canvas')
-  const draw = renderer(canvas, data, maps, panels)
-  if (!draw) return
+  const boot = name === 'one' && { x: -4.63, y: -5.25 }
+  const gpu = renderer(canvas, data, maps, panels, boot)
+  if (!gpu) return
+  const press = boardPress()
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'turn-board'
-  button.title = 'Drag to rotate or click to flip'
+  button.title = 'Press the board, drag to rotate or use the arrow to flip'
   button.setAttribute('aria-label', 'Flip ' + figure.querySelector('figcaption').textContent.trim())
   button.setAttribute('aria-pressed', 'false')
   button.append(canvas)
 
-  let angle = 0, drag, moved = false, frame
+  let angle = 0, drag, handled = false, frame, last
   function paint() {
     const w = canvas.clientWidth * 2
     const h = canvas.clientHeight * 2
@@ -234,37 +258,59 @@ async function mount(figure) {
       canvas.width = w
       canvas.height = h
     }
-    draw(angle, document.documentElement.classList.contains('ayu'))
+    gpu.draw(angle, document.documentElement.classList.contains('ayu'), press)
     button.setAttribute('aria-pressed', Math.cos(angle * Math.PI / 180) < 0)
+  }
+
+  function animatePress(now) {
+    press.step(Math.min(now - last, 100))
+    last = now
+    paint()
+    if (press.moving) frame = requestAnimationFrame(animatePress)
   }
 
   button.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0) return
     cancelAnimationFrame(frame)
-    moved = false
+    const point = gpu.hit(event)
+    handled = !!point
+    press.reset()
+    if (point && !reduced.matches) {
+      press.start(point)
+      last = performance.now()
+      frame = requestAnimationFrame(animatePress)
+    } else {
+      paint()
+    }
     drag = { id: event.pointerId, x: event.clientX, start: angle }
     button.setPointerCapture(event.pointerId)
   }
   button.onpointermove = event => {
     if (drag?.id !== event.pointerId) return
     const dx = event.clientX - drag.x
-    if (!moved && Math.abs(dx) < 5) return
-    moved = true
+    if (!drag.moved && Math.abs(dx) < 5) return
+    if (!drag.moved) {
+      drag.moved = handled = true
+      cancelAnimationFrame(frame)
+      press.reset()
+    }
     angle = drag.start + 180 * dx / canvas.clientWidth
     paint()
   }
-  button.onlostpointercapture = event => {
-    if (drag?.id === event.pointerId) drag = null
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = event => {
+    if (drag?.id !== event.pointerId) return
+    press.release(event.type !== 'pointerup')
+    drag = null
   }
   button.onclick = event => {
-    if (moved && event.detail) return
+    if (handled && event.detail) return
     cancelAnimationFrame(frame)
+    press.reset()
     const start = angle
     const end = (Math.round(angle / 180) + 1) * 180
     const now = performance.now()
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     function flip(time) {
-      const t = reduced ? 1 : Math.min(1, (time - now) / 360)
+      const t = reduced.matches ? 1 : Math.min(1, (time - now) / 360)
       angle = start + (end - start) * t * t * (3 - 2 * t)
       paint()
       if (t < 1) frame = requestAnimationFrame(flip)
