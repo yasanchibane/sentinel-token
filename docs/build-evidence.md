@@ -3,8 +3,10 @@
 
 # Build tools and release checks
 
-For the commands to check a downloaded file, see
-[Verifying a download](supply-chain.md#verifying-a-download).
+To [check a download](supply-chain.md#verifying-a-download), start with
+the signed manifest. To audit the build itself, compare the pinned tools
+below with the [release steps](#the-release-procedure-command-by-command).
+The tables describe the recipe. A release's provenance identifies the run.
 
 ## The toolchain that builds it
 
@@ -12,7 +14,7 @@ Reproducing the build requires the same source and toolchain. This inventory
 lists the tools that produce the shipped bytes or support published
 verification results, and the files that pin them. Each `check-assurance.sh`
 run checks the inventory from
-[`assurance/toolchain.toml`](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/toolchain.toml)
+[`assurance/toolchain.toml`](https://github.com/RS-Key/RS-Key/blob/main/assurance/toolchain.toml)
 against `flake.lock`, `Cargo.lock`, `.github/workflows/` and
 `assurance/platform.toml`.
 
@@ -104,12 +106,10 @@ And the boundaries are the boundaries **of this tree**. A dependency declares it
 ## The release procedure, command by command
 
 The table covers the commands in
-[release-build.yml](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/release-build.yml)
-and the firmware build. The separate read-only
-[package workflow](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/release-packages.yml)
-builds Linux, macOS and Windows downloads. The inputs table pins that workflow
-and its packaging tools by digest. Its individual commands and action pins
-are outside the firmware command table.
+[release-build.yml](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/release-build.yml)
+and the firmware build. For the desktop application, see the
+[emulator package workflow](https://github.com/RS-Key/rsk-emu/blob/main/.github/workflows/release-packages.yml)
+and [download checks](emulator/install/source.md#verify-a-release-package).
 
 **Workflow checks.** Commands alone do not specify when a job runs,
 which runner executes it or which permissions it has. The original check

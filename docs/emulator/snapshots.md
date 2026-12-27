@@ -3,9 +3,9 @@
 
 # Repeat from a saved registration
 
-Register once as Alice, then sign in from two independent copies.
-Use `trial` for a test you want to discard and `spare` for a key you
-can reopen tomorrow. Both start from the same snapshot, `enrolled`.
+Register Alice once and save the key as `enrolled`. Start two
+independent copies from that snapshot. Discard `trial` when the test ends
+and keep `spare` for the next run.
 
 [![The server keeps Alice's public key. The saved key supplies the snapshot. Each copy signs a new challenge.](../images/emulator/state.svg)](../images/emulator/state.svg)
 
@@ -48,7 +48,12 @@ after taking the snapshot would erase the matching server record.
 3. Under **Devices**, select `alice`. Copy the device ID below the
    table. Enter `enrolled` in **Name** and choose **Save snapshot**.
 
+<details>
+<summary>Saving the enrolled snapshot</summary>
+
 [![The stopped alice key with enrolled entered beside Save snapshot](../images/emulator/save-snapshot.png)](../images/emulator/save-snapshot.png)
+
+</details>
 
 Choose **Related snapshots** and select `enrolled`. Check that
 **Copied from** matches the ID you copied. You can add a reminder
@@ -58,7 +63,12 @@ line of up to 512 bytes. Keep PINs and account details out of it.
 To try the registration on a separate saved key, enter `spare` in
 **Name** and choose **Create copy**. Open **Devices** to find it.
 
+<details>
+<summary>Snapshots associated with alice</summary>
+
 [![The enrolled snapshot selected under Snapshots of alice with spare entered for a saved copy](../images/emulator/related.png)](../images/emulator/related.png)
+
+</details>
 
 | Button | What to enter in Name | Where the next changes go |
 | --- | --- | --- |
@@ -143,7 +153,12 @@ existing `spare` back at registration, stop it. In **Snapshots** select
 **Replace spare** line. Tick the confirmation box and choose
 **Restore to named device**.
 
+<details>
+<summary>Restore target and device ID</summary>
+
 [![Restore targets the stopped spare device. Its ID appears directly above the confirmation box.](../images/emulator/restore-target.png)](../images/emulator/restore-target.png)
+
+</details>
 
 The equivalent terminal command returns `device`, `backup` and
 `cleanup_pending`.
@@ -160,7 +175,12 @@ The device ID stays the same. If `cleanup_pending` is true, the switch
 succeeded but old files may remain. Keep the backup and check storage
 before another restore.
 
+<details>
+<summary>The backup created during restore</summary>
+
 [![The backup name appears below the restore controls. The list still shows only snapshots of alice](../images/emulator/restore-backup.png)](../images/emulator/restore-backup.png)
+
+</details>
 
 **To undo**, choose **Show all**. The backup belongs to `spare`, so it
 is hidden by the **Snapshots of alice** filter in this capture. Select

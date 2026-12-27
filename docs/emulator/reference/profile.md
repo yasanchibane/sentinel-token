@@ -3,7 +3,7 @@
 
 # Profile format version 1
 
-Save a UTF-8 TOML file. The smallest valid profile is one line.
+Create a UTF-8 TOML file. To use all the defaults, save this single line.
 
 ```toml
 version = 1
@@ -105,7 +105,12 @@ interfaces = ["fido"]
 timeout = 15
 ```
 
+<details>
+<summary>FIDO-only USB configuration</summary>
+
 [![Only FIDO HID is enabled for FIDO test key, with a custom presence timeout of 15 seconds](../../images/emulator/usb-settings.png)](../../images/emulator/usb-settings.png)
+
+</details>
 
 ```sh
 rsk-emu profile validate usb.toml
@@ -207,7 +212,12 @@ brightness = 50
 enabled = ["fido", "u2f", "piv", "openpgp", "oath", "otp"]
 ```
 
+<details>
+<summary>Applications and LED settings</summary>
+
 [![Apps and LED with all six applications selected and idle brightness set to 50](../../images/emulator/app-led.png)](../../images/emulator/app-led.png)
+
+</details>
 
 Start without a USB consumer so the virtual keyboard cannot type into
 your desktop.

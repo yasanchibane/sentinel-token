@@ -3,9 +3,9 @@
 
 # What an emulator run establishes
 
-If the test is “Can Alice sign in?”, check the result at the relying
-party (RP). A connected USB device, a confirmed touch and a successful
-reply each answer a narrower question.
+To check that Alice signed in, read the account at the relying party
+(RP). A connection, a confirmed touch and a successful USB reply
+each establish only one step of the sign-in.
 
 ## Read the result at the right place
 

@@ -3,25 +3,34 @@
 
 # Register and sign in locally
 
-Register Alice on a local site, sign in, refuse a second attempt and
-try again. The site verifies the signature in each successful sign-in.
+Register Alice on a local site. Approve one sign-in, deny the next,
+then try again. A successful attempt ends with **Signature verified**
+and **signed in** on the site.
 
-**Already connected a key during installation?** Keep it running.
-Use a Native button key with manual confirmation for this exercise.
-If you have no key yet, [open one](#open-a-key) before clicking
-**Register**. Disconnect physical security keys and use one test tab.
-Without a USB client you can [check the export](#without-a-usb-driver).
+Use a temporary Native button key with manual confirmation. If you
+connected one during installation, keep it running. Disconnect physical
+keys and use a single test tab. Without a USB client you can
+[check the export](#without-a-usb-driver) or [try a display UF2](web.md).
 
 ## Start the sample site
 
-Create an empty directory. Expand each filename and copy the whole
-block into a file with that name. Keep the two files together so the
-server can find the page.
+The sample site runs on your computer. It gives you one test account,
+Alice, and verifies each sign-in. You need Python 3 and a browser with
+WebAuthn JSON support. If you have not started a virtual key yet,
+[connect one](#open-a-key) before choosing **Register**.
+
+Save <a href="#site-py" data-example="site-py">site.py</a> and
+<a href="#site-html" data-example="site-html">site.html</a> together in
+a new directory. You can also expand the filenames below and copy the
+code. Start the server from that directory.
 
 <details id="site-py">
 <summary><code>site.py</code> — serve the test account and verify WebAuthn responses</summary>
 
 ```python
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 RS-Key contributors
+
 """One disposable account on localhost. Requires python-fido2 2.x."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -134,13 +143,28 @@ if __name__ == "__main__":
 <summary><code>site.html</code> — register, sign in and cancel from the browser</summary>
 
 ```html
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (C) 2026 RS-Key contributors -->
 <!doctype html>
 <meta charset="utf-8">
 <title>Local security key test</title>
 <style>
-  body { max-width: 35em; margin: 10vh auto; font: 18px/1.5 system-ui; padding: 1em; color: #172f36 }
-  button { font: inherit; margin: 0 .4em .4em 0; padding: .25em .6em }
-  #state { border-block: 1px solid #9db5b8; padding: .8em 0; font-weight: bold }
+  :root { color-scheme: light; --paper: #f8fbff; --ink: #101a2b; --edge: #cdd7e3;
+    --control: #fff; --action: #0069e5; --on-action: #fff; --hover: #004fb9 }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --paper: #202121; --ink: #e7e8e5; --edge: #444745;
+      --control: #282929; --action: #8db9dc; --on-action: #171818; --hover: #b4dbfa }
+  }
+  body { max-width: 35em; margin: 10vh auto; font: 16px/1.5 Geist, Arial, sans-serif;
+    padding: 16px; background: var(--paper); color: var(--ink) }
+  h1 { font-size: 28px; line-height: 1.2; font-weight: 550; letter-spacing: -.03em }
+  button { font: inherit; margin: 0 4px 8px 0; padding: 8px 12px; min-height: 44px;
+    color: inherit; background: var(--control); border: 1px solid var(--edge); border-radius: 8px }
+  :is(#register, #login):enabled { background: var(--action); color: var(--on-action); border-color: transparent }
+  button:enabled:hover { cursor: pointer; border-color: var(--hover) }
+  button:focus-visible { outline: 2px solid var(--action); outline-offset: 2px }
+  button:disabled { opacity: .55 }
+  #state { border-block: 1px solid var(--edge); padding: 12px 0; font-weight: 550 }
 </style>
 <h1>Local security key test</h1>
 <p>Choose your USB security key. Reset removes Alice’s registration from this server.</p>
@@ -203,9 +227,6 @@ await refresh()
 
 </details>
 
-The server needs Python 3 and `python-fido2` 2.x. Run these commands
-from the directory containing both files.
-
 **Linux and macOS**
 
 ```sh
@@ -225,8 +246,8 @@ python site.py
 ```
 
 If PowerShell blocks activation, use `.\.venv\Scripts\python.exe` in
-place of `python` on the last two lines. In the repository's Nix
-development shell, run `python site.py` directly.
+place of `python` on the last two lines. If your shell already provides
+`fido2` 2.x, run `python site.py` directly.
 Whichever method you use, leave that terminal open. Expect this line.
 
 ```text
@@ -248,14 +269,19 @@ Choose one method. A browser needs the
 
 1. Open `rsk-emu` and open **Settings → USB/IP → Open**.
    Check for **USB client detected**, then close diagnostics.
-2. Click **New key**. Give the key an unused name such as `alice`.
+2. Select **New virtual key** in Focus, or **New key** on the toolbar. Give the key an unused name such as `alice`.
    Select **RP2350-One** and **Native**. Leave **Keep in library** off
    in **State & build**. In **Input & USB**, leave **Confirm presence
    automatically** and **Export only** off.
 3. Click **Start key**. In **Focus**, wait for **Connected** and
    **Ready for requests**.
 
+<details>
+<summary>Native button key settings</summary>
+
 [![New key with the RP2350-One and Native selected before configuring the host USB client](../images/emulator/native-new.png)](../images/emulator/native-new.png)
+
+</details>
 
 If the footer says **USB client unavailable**, finish [USB setup](overview.md#start-here)
 before trying to register. The site's account is always Alice. The name in the emulator identifies
@@ -284,19 +310,21 @@ Click **Register**. If the browser offers a choice, pick **Security key**
 or **USB security key**. Choosing a phone or a system passkey sends the
 request elsewhere.
 
+<details>
+<summary>Chrome’s security key prompt for localhost</summary>
+
 [![Chrome for Testing on Linux asking for a security key for localhost](../images/emulator/chooser.png)](../images/emulator/chooser.png)
+
+</details>
 
 The browser can show this dialog before it finds a device. Switch to
 the emulator and look for **Press BOOT**. Under **Workbench → Events**,
 open `MakeCredential` and check that the relying party is `localhost`.
 `GetInfo` alone means the browser has queried the key's capabilities.
 
-[![Workbench showing two keys awaiting input. Deny and Press BOOT apply to the selected button key.](../images/emulator/workspace.png)](../images/emulator/workspace.png)
-
-This capture shows a separate sign-in test with [two keys](desktop/workspace.md#work-with-two-keys).
-Both are waiting. The controls apply to the selected key, `button-lab`.
-For the registration exercise you only need `alice`. Check the name
-above the prompt before answering.
+Check that `alice` is selected before answering. With [several keys
+connected](desktop/workspace.md#work-with-two-keys), the controls apply
+only to the selected key.
 
 ## Exercise both outcomes
 
@@ -313,7 +341,12 @@ rsk-emu touch alice
 When the site says **registered · signed out**, the server has stored
 the public key. **Sign in** is now available. Keep the virtual key running.
 
+<details>
+<summary>Registered and signed out</summary>
+
 [![Alice has registered a key and can now choose Sign in](../images/emulator/registered.png)](../images/emulator/registered.png)
+
+</details>
 
 ### Sign in
 
@@ -321,7 +354,12 @@ Click **Sign in** and confirm the new request. The browser asks for
 `GetAssertion`. The key signs a response to a fresh challenge and the
 server verifies it against the public key from registration.
 
+<details>
+<summary>The server’s signature verdict</summary>
+
 [![The server reports Signature verified and Alice is signed in](../images/emulator/success.png)](../images/emulator/success.png)
+
+</details>
 
 Look for **Signature verified** and **signed in**. **UP true** means the
 key reported user presence. The default exercise allows **UV false**.
@@ -339,7 +377,12 @@ To require a PIN or on-device verification, follow
    and click **Cancel** on the site. Alice should still be **registered**
    and **signed out**.
 
+<details>
+<summary>Alice’s account after denial</summary>
+
 [![After denial and cancellation the registration remains and the site shows signed out](../images/emulator/denied.png)](../images/emulator/denied.png)
+
+</details>
 
 **Operation failed or cancelled** also appears if you cancel in the
 browser before the key answers. The event and reply in step 3 tell you

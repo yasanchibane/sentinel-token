@@ -3,10 +3,10 @@
 
 # Owner actions
 
-Every example in the tables shows fields to put **at the top level**
-of a [Control API v1 request](../api.md). Supply `v` and a fresh integer
-`id`. For writes, include the `session` and `attachment` you observed.
-For example, the complete selection request looks like this.
+Put each action's fields at the top level of the
+[Control API request](../api.md). Include `v` and a fresh integer `id`.
+Writes also need the `session` and `attachment` you observed.
+A complete selection request looks like this.
 
 ```json
 {"v":1,"id":18,"session":"S","attachment":1,"action":"select","choice":"skip","request":"R"}

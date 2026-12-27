@@ -3,10 +3,9 @@
 
 # Record and measure a session
 
-A recording answers questions about the key. Did a request arrive?
-How did the user respond? How long did USB take to come back? Keep the
-application's own test result too. A key can record a refusal, close
-cleanly and leave the user signed out.
+Open a recording to see when a request arrived, how the user answered
+and how long USB took to reconnect. Keep the application result alongside
+it. A key can close cleanly after refusing a sign-in.
 
 | What you need | Start here |
 | --- | --- |
@@ -17,15 +16,22 @@ cleanly and leave the user signed out.
 
 ## Inspect a recording in Timeline
 
-Choose **Workbench → Recordings** or **Timeline → Open recording**.
-With no running key, choose **Open recording** in **Focus**.
-Select the session directory,
+With all keys stopped, open the recording’s `index.html` in a browser
+or run `rsk-emu show-trace <directory>`.
+
+With a running key, choose **Workbench → Recordings** or **Timeline →
+Open recording**. USB can stay disconnected. Select the session directory,
 `report.json` or `trace.zip`. Use **Previous** and **Next** for individual
 observations. **Play** follows their timestamps at 0.5×, 1× or 2×.
 Selecting a marker opens the corresponding event. Narrow the view to
 CTAPHID, CCID or OTP HID, or pick an applet from **All applets**.
 
+<details>
+<summary>Sources in Timeline</summary>
+
 [![Timeline with USB, CTAPHID, CCID, OTP HID, input and session activity](../images/emulator/timeline.png)](../images/emulator/timeline.png)
+
+</details>
 
 An interval needs both ends of a matching exchange. Playback stops at
 a gap or missing time. Check the [event details](desktop/events.md)
@@ -132,14 +138,24 @@ leaves attachment to the external consumer.
    or use **Browse…**. Set **Cycles** to `2`,
    **Interval (ms)** to `3000` and **Time limit (seconds)** to `120`.
 
+<details>
+<summary>Recording location for trial</summary>
+
 [![The trial key is connected. The recording directory and two reconnects with a three-second interval are ready.](../images/emulator/recording.png)](../images/emulator/recording.png)
+
+</details>
 
 2. Click **Start recording**, then **Run reconnect test**.
    The blue bar shows **Recording · Reconnect 1 / 2** during the pause.
    **Finish recording** is unavailable until the test stops.
    **Cancel reconnects** ends the series early.
 
+<details>
+<summary>First completed reconnect</summary>
+
 [![One reconnect has completed. Recording remains active and the second reconnect can be cancelled.](../images/emulator/cycle-progress.png)](../images/emulator/cycle-progress.png)
+
+</details>
 
 3. Wait for `cycle-finished` and read `completed`. Click the recording
    path to copy it, then choose **Finish recording**. In this run the
@@ -147,7 +163,12 @@ leaves attachment to the external consumer.
    means the reconnect test has stopped. The blue **Recording** bar
    stays visible until you finish the recording.
 
+<details>
+<summary>Two completed reconnects</summary>
+
 [![The reconnect test is idle after two cycles. Finish recording is available again.](../images/emulator/cycles.png)](../images/emulator/cycles.png)
+
+</details>
 
 ### In a terminal
 
@@ -176,7 +197,12 @@ Open `index.html` in the new run directory. Choose `cycle-ready` in
 into the recording. Its `elapsed_ms` was 243. Those fields measure
 different intervals.
 
+<details>
+<summary>Attachment 3 in the report</summary>
+
 [![The second cycle-ready row shows attachment 3 and elapsed_ms 243. The summary counts three connects and two reconnects.](../images/emulator/report.png)](../images/emulator/report.png)
+
+</details>
 
 | Field | What it measures | This Native run on macOS |
 | --- | --- | --- |
@@ -236,7 +262,12 @@ alive.
   reconnect or session failure. It can be `null` when the user denied
   a request or you cancelled a series. Check the actual outcome too.
 
+<details>
+<summary>The omitted events warning</summary>
+
 [![The viewer warns that seven events were omitted. The final stopped row reports gap 7 with no before or after state.](../images/emulator/history-cut.png)](../images/emulator/history-cut.png)
+
+</details>
 
 ## Stop a series early
 

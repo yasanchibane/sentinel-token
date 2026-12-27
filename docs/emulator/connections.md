@@ -3,8 +3,9 @@
 
 # Can my application open the key?
 
-<a id="read-the-connection-state"></a>Run `rsk-emu status alice` with the name of your running key. Look at
-**host** first. It tells you where to check for a device.
+<a id="read-the-connection-state"></a>Run `rsk-emu status alice`,
+substituting the name of your running key. Start with **host** to find
+out which machine should see the USB device.
 
 - **`host: true`** means the owner manages the local USB/IP connection.
   Wait for `ready` and read the path your application needs.
@@ -35,6 +36,35 @@ In `rsk-emu doctor`, `host` answers a different question. It checks
 whether the local USB/IP tools are available. An application can
 still lack permission to open HID. Check the setup for [Linux](install/linux.md),
 [macOS](install/macos.md) or [Windows](install/windows.md).
+
+## Test USB before starting a key
+
+When `doctor` finds the USB/IP client but you still cannot connect,
+run a live check on a test machine. This temporarily attaches a fresh
+virtual key to the OS, so other applications can see it. Close any
+active sign-in prompts and disconnect unrelated keys first.
+
+```sh
+rsk-emu doctor --usb --json
+```
+
+Look for `connection.ok` set to `true` and `phase` set to `complete`.
+The probe attached the key and removed it again. It uses no saved
+device. For a smart card test, add `--wait-pcsc`. Otherwise `pcsc`
+stays `null`. To test Picoem, add `--backend picoem`.
+
+On failure, read `connection.detail`. The phase tells you where to look.
+
+| Phase | Check |
+| --- | --- |
+| `client` | USB/IP client and driver installation |
+| `export` | Selected backend, board image and local exporter |
+| `import` | Local USB attachment, HID access and, if requested, PC/SC |
+| `detach` | Whether the OS removed the temporary device |
+| `timeout` or `cancelled` | Whether discovery finished before the deadline or you stopped the check |
+
+A successful probe covers that temporary device. For the application,
+[check the current key’s interfaces](#read-the-status-in-order).
 
 ## Why is my reader null?
 
@@ -105,7 +135,12 @@ returned under the same name. The FIDO identifier changed.
 | Disconnected | true | false | false | 1 | null |
 | Reattached | true | true | true | 2 | `4295640117` |
 
+<details>
+<summary>Three stages of a reconnect on macOS</summary>
+
 [![Three status samples from the same macOS owner, with attachment increasing from 1 to 2 on reconnect.](../images/emulator/reconnect.png)](../images/emulator/reconnect.png)
+
+</details>
 
 For an automated check require the same `session`, a larger `attachment`
 and a fresh response from the application. Use [events after the saved

@@ -3,10 +3,9 @@
 
 # Move control between a test and a person
 
-In **Workbench**, click **…** in the header to open **Actions**.
-If you see **Input held by python**, the test controls the key. If
-you see **Paused**, the test is waiting for someone to resume it.
-These states can overlap.
+In **Workbench**, open **… → Actions**. **Input held by python**
+identifies the test that controls the key. **Paused** means the test
+is waiting for someone to resume it. You can see both at once.
 
 You can inspect **Events** in either state. Pausing **Timeline** only
 stops playback. It leaves the SDK and the input lease alone. A change
@@ -61,7 +60,12 @@ Leave terminal B at its first prompt. Open **Actions**. In this session
 event **#2** changed `controller` from `null` to `python`. Leave
 **Take control** alone for now.
 
+<details>
+<summary>Python taking control at event 2</summary>
+
 [![Event 2 shows the Python claim, the controller change and the Take control action](../../images/emulator/input-lease.png)](../../images/emulator/input-lease.png)
+
+</details>
 
 In A, try a read and then a write.
 
@@ -80,7 +84,12 @@ Close the menu and press Enter in B. Look for **Control released**
 followed by **Pause**. Select the pause row and reopen **Actions**. Here `controller` is already `null` and
 `control_epoch` is 2. You have 120 seconds to inspect the key.
 
+<details>
+<summary>Control release and pause events</summary>
+
 [![Event 3 releases control before event 4 pauses the test. The Actions menu offers Resume](../../images/emulator/resume-test.png)](../../images/emulator/resume-test.png)
+
+</details>
 
 Choose **Actions → Resume** or run `rsk-emu resume alice` in A. Use
 one of them once. In B, expect the session ID, an empty prompt on this

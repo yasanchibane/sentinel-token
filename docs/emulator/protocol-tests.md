@@ -3,11 +3,16 @@
 
 # Protocol and firmware tests
 
-If the question is “did my application see the key?”, start with
-[a managed USB key](overview.md). To send a CTAP command or a smart
-card APDU directly, start a foreground server with `rsk-emu raw`.
-You can run the same client against Native and a firmware image without
-installing a USB/IP driver.
+Use `rsk-emu raw` to send CTAP commands or smart card APDUs directly
+to a foreground server. The same client can test Native and a firmware
+image without a USB/IP driver. To check OS discovery, use a
+[managed USB key](overview.md).
+
+Run the integration suites from [RS-Key](https://github.com/RS-Key/RS-Key).
+For the socket tests, install [rsk-emu](overview.md#start-here).
+For tests that compile the emulator, `nix develop` supplies the pinned
+source. To use local app changes, place [rsk-emu](https://github.com/RS-Key/rsk-emu)
+beside `RS-Key` or [set `RSK_EMU_SOURCE`](../testing.md#test-a-local-firmware-checkout).
 
 [![Applications use the OS USB stack. The repository test wrapper speaks CTAPHID or CCID over TCP. Recording commands use a separate control connection.](../images/emulator/raw-routes.svg)](../images/emulator/raw-routes.svg)
 
@@ -48,7 +53,12 @@ python tests/emu.py tests/11_fido_makecredential.py
 python tests/emu.py tests/34_openpgp_rsa.py
 ```
 
+<details>
+<summary>Results of the three Native runs</summary>
+
 [![Selected output from the three Native runs. GetInfo, credential creation and an OpenPGP signature check each finish with PASS.](../images/emulator/raw-checks.png)](../images/emulator/raw-checks.png)
+
+</details>
 
 | Test | What a pass tells you |
 | --- | --- |
@@ -117,8 +127,8 @@ these commands inside `nix develop`.
 
 ```sh
 host=$(rustc --print host-tuple)
-cargo run --locked --manifest-path tools/emu/Cargo.toml --target "$host" \
-  --features fido-conformance -- raw --auto-touch-ms 250
+python3 scripts/emu-cargo.py build --locked --target "$host" --features fido-conformance
+"target/emu/$host/debug/rsk-emu" raw --auto-touch-ms 250
 ```
 
 The native key sends `UPNEEDED` while it waits. A CTAPHID CANCEL on the
@@ -248,8 +258,8 @@ requests automatically. Keep this build for tests.
 ```sh
 host=$(rustc --print host-tuple)
 bash scripts/build.sh --features no-touch
-cargo run --release --locked --manifest-path tools/emu/Cargo.toml --target "$host" -- \
-  raw --image target/trustzone/combined.elf --store target/emu-image.store
+python3 scripts/emu-cargo.py build --locked --release --target "$host"
+"target/emu/$host/release/rsk-emu" raw --image target/trustzone/combined.elf --store target/emu-image.store
 ```
 
 Once the image reports `device ready`, repeat the [three socket tests](#socket-tests)
@@ -257,7 +267,7 @@ from the second terminal. A failure before that message points to the
 server, the image or its files. If only OpenPGP fails, check the CCID
 address and try again with a fresh store.
 
-The [picoem fork](https://github.com/TheMaxMur/picoem) supplies the RP2350
+The [picoem fork](https://github.com/RS-Key/picoem) supplies the RP2350
 cores and bus. The model executes the Secure and Non-secure firmware
 through the A4 boot ROM. Keep the pinned checkout available for its
 `roms/rp2350` directory, or pass `--rom` with an explicit ROM path.
@@ -297,8 +307,8 @@ new directory.
 nix develop
 ./scripts/testing/image-suites.sh target/image-fixture
 host=$(rustc --print host-tuple)
-python tools/emu/scripts/image_assurance.py \
-  --emulator "tools/emu/target/$host/release/rsk-emu" \
+python scripts/emu/scripts/image_assurance.py \
+  --emulator "target/emu/$host/release/rsk-emu" \
   --image target/image-fixture/firmware-pt.elf --only cuts --work target/image-cuts
 ```
 
@@ -362,9 +372,9 @@ opens private sockets and saves frames and results in a new directory.
 nix develop
 host=$(rustc --print host-tuple)
 BOARD=waveshare-touch-lcd LED_KIND=none FLASH_SIZE=16M bash scripts/build.sh --features display
-cargo build --manifest-path tools/emu/Cargo.toml --locked --release --target "$host"
-python tools/emu/scripts/image_display.py \
-  --emulator "tools/emu/target/$host/release/rsk-emu" \
+python3 scripts/emu-cargo.py build --locked --release --target "$host"
+python scripts/emu/scripts/image_display.py \
+  --emulator "target/emu/$host/release/rsk-emu" \
   --image target/trustzone/combined.elf --work target/display-test --only ceremonies
 ```
 
@@ -393,11 +403,11 @@ On a Linux host, run the [USB suites](#usb-tests). The disposable
 NixOS guest uses `picotool` with the emulated A4 ROM. These tests use
 virtual flash and OTP. Keep physical devices out of the guest.
 
-- `tools/emu/scripts/image_picoboot.py` checks the virtual USB parent
+- `scripts/emu/scripts/image_picoboot.py` checks the virtual USB parent
   before selecting a bus and address. It tests SRAM and flash transfers,
   ELF updates, refusal of writes to the KV region, emulated OTP persistence
   and a cold boot with a previously enrolled OATH credential.
-- `tools/emu/scripts/image_msc.py` keeps USB storage active. It checks
+- `scripts/emu/scripts/image_msc.py` keeps USB storage active. It checks
   the FAT16 volume, rejects an invalid UF2 sector, writes the test UF2
   through the guest block device and verifies persistence after reboot.
 
@@ -425,8 +435,8 @@ the guest with the test dependencies available. Start with no imports.
 ```sh
 modprobe vhci-hcd
 usbip port
-python tools/emu/scripts/image_picoboot.py \
-  --emulator tools/emu/target/x86_64-unknown-linux-gnu/release/rsk-emu \
+python scripts/emu/scripts/image_picoboot.py \
+  --emulator target/emu/x86_64-unknown-linux-gnu/release/rsk-emu \
   --image target/picoboot-fixture/firmware-pt.elf \
   --work target/picoboot-run
 ```
@@ -437,8 +447,8 @@ its initial state. For MSC use a separate directory.
 ```sh
 modprobe usb-storage
 modprobe sd_mod
-python tools/emu/scripts/image_msc.py \
-  --emulator tools/emu/target/x86_64-unknown-linux-gnu/release/rsk-emu \
+python scripts/emu/scripts/image_msc.py \
+  --emulator target/emu/x86_64-unknown-linux-gnu/release/rsk-emu \
   --image target/picoboot-fixture/firmware-pt.elf \
   --work target/msc-run
 usbip port

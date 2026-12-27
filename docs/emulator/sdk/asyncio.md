@@ -3,10 +3,9 @@
 
 # Python asyncio
 
-Use `rs_key.async_api` when your test already has an event loop or
-you want to notice a client failure while the key waits for a touch.
-Follow the [Python installation](python.md#install-in-your-project)
-once for both APIs.
+Import `rs_key.async_api` to run the client and the key on the same
+event loop. You can catch a client failure while the key waits for a
+touch. Both APIs share the same [Python installation](python.md#install-in-your-project).
 
 ## Start a key without a driver
 

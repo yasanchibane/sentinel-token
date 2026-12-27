@@ -3,10 +3,9 @@
 
 # Options and records
 
-A test reports `listening=true` and `ready=false`. On an export-only
-key this can be the expected result for the entire session. A local
-FIDO test needs a usable `hid` path. A test inside a VM must check
-the guest's device list.
+An export-only key can report `listening=true` and `ready=false` for
+the entire session. To check a local FIDO connection, look for a usable
+`hid` path. For a VM, check the guest's device list.
 
 [Launch options](#choose-a-launch-option) · [Timeouts](#choose-a-time-budget) ·
 [Directory snapshots](#work-with-a-stopped-directory) · [Build probes](#build-before-starting-a-key) ·

@@ -3,9 +3,9 @@
 
 # Wait for the right input
 
-A test clicks **Sign in**. By the time the test looks at the key,
-the button prompt may already be open. A waiter for the **next** prompt
-can sit there until the current one expires.
+After a test clicks **Sign in**, the button prompt may already be open.
+Check the current prompt before waiting for a new one. Otherwise the
+test can time out while the key waits for your answer.
 
 | What do you know? | What to use |
 | --- | --- |
@@ -101,7 +101,12 @@ Run this when you need to alternate between a test and a second client.
 It uses the first screen on a fresh display key. Check that the
 [display build is available](../backends.md). Leave the export unattached.
 
-![The first screen offers Set device PIN and Continue without PIN](../../images/display-onboard.png)
+<div class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../images/display-onboard.png">
+    <img src="../../images/light/display-onboard.png" width="240" height="320" alt="The first screen offers Set device PIN and Continue without PIN" loading="lazy">
+  </picture>
+</div>
 
 Choose one language. Save the program under the name shown, then
 run the command below it. Use `picoem` instead of `native` to run the
@@ -251,7 +256,12 @@ Save [screen.toml](../verification.md#verify-on-the-display) in the working dire
 The example uses its disposable **device** PIN. The separate FIDO PIN
 in the same file belongs to a later verification prompt.
 
-![The display offers Unlock menus while the key is ready for sign-in](../../images/display-locked.png)
+<div class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../images/display-locked.png">
+    <img src="../../images/light/display-locked.png" width="240" height="320" alt="The display offers Unlock menus while the key is ready for sign-in" loading="lazy">
+  </picture>
+</div>
 
 Save as `unlock.py` and run `python unlock.py native`.
 

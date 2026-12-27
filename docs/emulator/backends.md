@@ -3,11 +3,10 @@
 
 # Native and Picoem
 
-<a id="choose-the-device-implementation"></a>Start with **Native** to exercise your application against the Rust
-applets. Choose **Picoem** when the result depends on the firmware
-image, the boot sequence or the way the board handles USB and input.
-Both expose a USB device to the same application. You can switch
-backends without changing the application or installing another SDK.
+<a id="choose-the-device-implementation"></a>Choose **Native** to run
+the Rust applets on your computer. Choose **Picoem** to test a specific
+firmware image, boot sequence or board behavior such as USB and input.
+Both expose a USB device to the same application and use the same SDKs.
 
 When you start a bundled Picoem key over USB/IP, the firmware runs
 through boot ROM and flash setup on the virtual clock. Live timing
@@ -30,7 +29,12 @@ with BOOTSEL held. The ROM exposes PICOBOOT and mass storage
 (`2e8a:000f`) in place of the authenticator. The owner, USB/IP port
 and virtual flash stay with the same key.
 
+<details>
+<summary>BOOTSEL status in Focus</summary>
+
 [![Focus shows a Picoem key in BOOTSEL with its local export and Restart firmware](../images/emulator/bootsel-focus.png)](../images/emulator/bootsel-focus.png)
+
+</details>
 
 In BOOTSEL, **Focus** and **Workbench** keep the board at the same
 zoom. You can rotate it or inspect the back. The display stays blank

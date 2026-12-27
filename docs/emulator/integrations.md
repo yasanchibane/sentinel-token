@@ -3,11 +3,11 @@
 
 # Use HID and PC/SC
 
-<a id="open-the-device-from-an-application"></a>One virtual key can expose
-several interfaces. Use FIDO HID to ask what the authenticator supports,
-PC/SC to talk to a card applet, or OTP HID to read a keyboard feature
-report. Each example below opens only the interface named by the running
-key. You can run them independently of the browser demo.
+<a id="open-the-device-from-an-application"></a>Choose the interface
+for your request. FIDO HID reports authenticator capabilities, PC/SC
+reaches the smart card applets and OTP HID reads keyboard feature
+reports. Each example uses the specific device named by the running key
+and works independently of the browser demo.
 
 | Check | File | Package |
 | --- | --- | --- |
@@ -131,7 +131,12 @@ Client PIN: False
 The script prints `unsupported` if the option is absent. See
 [PINs and verification](verification.md) to test a configured key.
 
+<details>
+<summary>GetInfo response fields</summary>
+
 [![GetInfo selected in Events with the response decoded into versions, extensions and algorithms](../images/emulator/info.png)](../images/emulator/info.png)
+
+</details>
 
 ### How the client chooses the FIDO device
 

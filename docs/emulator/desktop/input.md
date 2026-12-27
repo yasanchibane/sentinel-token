@@ -3,9 +3,9 @@
 
 # Answer a prompt
 
-Check the key name in **Focus** or the [Workbench sidebar](workspace.md#work-with-two-keys).
-If you are in **Timeline**, choose **Return to live**. The board in
-an event preview is read-only.
+Select the key in **Focus** or the [Workbench sidebar](workspace.md#work-with-two-keys).
+If the board ignores your input, check for **Return to live**.
+**Timeline** previews are read-only.
 
 Button boards start face up. The display faces you. Both start locked
 in position so a click goes to the key. To inspect the hardware, choose
@@ -21,11 +21,22 @@ Appearance** to stop the model when you release it and keep the desktop lights s
 
 ## Button
 
-Register once on the [local site](../first-key.md), then start a
-sign-in. Compare the [idle workspace](../first-key.md#open-a-key) with
-the controls that appear below the board during a request.
+Open the [local site](../first-key.md). During registration, look for
+`MakeCredential` and the highlighted **BOOT** button. After you register,
+choose **Sign in**. The next prompt belongs to `GetAssertion`.
+Compare both with the [idle workspace](../first-key.md#open-a-key).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../images/emulator/focus-button-dark.webp">
+  <img src="../../images/emulator/focus-button-light.webp" width="1440" height="900" loading="lazy" alt="Focus shows the BOOT button and a pending MakeCredential request.">
+</picture>
+
+<details>
+<summary>Button prompt and key selectors in Focus</summary>
 
 [![Focus with a pending GetAssertion on a button key and the Press BOOT and Deny controls](../../images/emulator/focus-button.png)](../../images/emulator/focus-button.png)
+
+</details>
 
 The selected key here is named `button-lab`. Check the key name first
 if more than one key is waiting. Choose **Inspect request** to check
@@ -81,7 +92,12 @@ Open **Timeline → Events**. Each press and release produces two
 **Button** rows. Select the last row to see `down` change from
 `true` to `false` in **Event details → Fields**.
 
+<details>
+<summary>Button events for the final hold</summary>
+
 [![Timeline with eight Button rows and the release of the final hold selected](../../images/emulator/gestures.png)](../../images/emulator/gestures.png)
+
+</details>
 
 The three commands above produced four pairs of rows on `button-lab`.
 The last press started at **00:04.374** and ended at **00:05.881**.
@@ -120,7 +136,12 @@ The right column runs from GND at the top through GPIO25 to GPIO17.
 The three debug pads read CLK, GND and DIO from left to right.
 The edge pin numbers are on the front.
 
+<details>
+<summary>An unlocked Token2 Pico</summary>
+
 [![Token2 Pico unlocked for inspection](../../images/emulator/token2-rotate.png)](../../images/emulator/token2-rotate.png)
+
+</details>
 
 **LED** previews Idle, Processing, Touch and Boot for this session.
 The preview uses desktop observations and does not read the LED pin.
@@ -128,7 +149,12 @@ Touch reserves a color and has a minimum brightness of 8. To set
 idle brightness on a new key, use **Device profile → Apps & LED**
 with CCID enabled.
 
+<details>
+<summary>The LED preview on RP2350-One</summary>
+
 [![Touch preview on RP2350-One with a reserved color, brightness and effect](../../images/emulator/board-led.png)](../../images/emulator/board-led.png)
+
+</details>
 
 ## Touchscreen
 
@@ -141,9 +167,24 @@ Keep the pointer inside the screen to hold that point. Leaving the screen,
 switching keys or losing focus ends the hold. A tap already sent to the
 key can still take effect.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../images/emulator/focus-screen-dark.webp">
+  <img src="../../images/emulator/focus-screen-light.webp" width="1440" height="900" loading="lazy" alt="A sign-in request in Focus on the Touch LCD. Check the site before holding to approve.">
+</picture>
+
+<details>
+<summary>The live firmware frame in Focus</summary>
+
 [![Focus with a live firmware screen](../../images/emulator/focus-display.png)](../../images/emulator/focus-display.png)
 
-![Protect device menus offers Set device PIN or Continue without PIN](../../images/display-onboard.png)
+</details>
+
+<div class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../images/display-onboard.png">
+    <img src="../../images/light/display-onboard.png" width="240" height="320" alt="Protect device menus offers Set device PIN or Continue without PIN" loading="lazy">
+  </picture>
+</div>
 
 **First boot.** Choose **Continue without PIN** for a disposable demo.
 If you set a device PIN, use **Unlock menus** to browse the key. Once USB
@@ -154,14 +195,24 @@ is separate.
 Tap **Allow** for a sign-in request alone. Other permissions require a
 hold. The key asks you to confirm the sign-in separately.
 
+<details>
+<summary>Registration prompt for alex</summary>
+
 [![Add passkey for alex at demo.example with Cancel and Save on the display](../../images/emulator/screen-save.png)](../../images/emulator/screen-save.png)
+
+</details>
 
 **Registration.** Check the domain and account, then tap **Save**
 once. This example uses `alex` at `demo.example` over an external
 USB/IP connection. Your local site will show its own domain. Wait
 for registration to finish before starting a sign-in.
 
+<details>
+<summary>Sign-in prompt for alex</summary>
+
 [![Sign-in for alex at demo.example with Deny and Hold to approve](../../images/emulator/screen-hold.png)](../../images/emulator/screen-hold.png)
+
+</details>
 
 **Sign-in.** Check the domain again. Keep the pointer down on
 **Hold to approve** for the required time, then lift. The desktop renews a held contact
@@ -178,7 +229,12 @@ check the state under the key name. Here **External USB** and
 **USB client unavailable** in the footer refers to this computer's
 local USB/IP client. The key can still serve an external client.
 
+<details>
+<summary>Connected key with the backlight off</summary>
+
 [![Focus shows a dark display alongside External USB and Ready for requests](../../images/emulator/sleeping.png)](../../images/emulator/sleeping.png)
+
+</details>
 
 Open **…** beside **Inspect events** and choose **Wake** once.
 In a wide Workbench, **Wake** is visible in the toolbar.
@@ -192,7 +248,12 @@ rsk-emu wake display-lab
 rsk-emu panel display-lab
 ```
 
+<details>
+<summary>The same panel after one wake pulse</summary>
+
 [![The same display shows Ready and USB connected after one wake pulse](../../images/emulator/after-wake.png)](../../images/emulator/after-wake.png)
+
+</details>
 
 On Native, `sleeping` changed from `"true"` to `"false"` and
 `backlight` from `"0"` to `"255"`. A second pulse puts the lit

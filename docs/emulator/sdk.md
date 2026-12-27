@@ -3,14 +3,19 @@
 
 # RS-Key SDK
 
-When your test clicks **Sign in**, the SDK can wait for the key to
-request a touch and press the virtual button. Your application talks to
-the key over USB as usual. Check the signed-in user to verify the result.
+Use the [Python](sdk/python.md) or [TypeScript](sdk/node.md) SDK to
+control a virtual key from a test. When the test clicks **Sign in**, wait
+for the button prompt, press it and check which user the application
+signed in. The application uses USB as usual.
 
 If you only need a key for the duration of a test, start one with
 [the CLI](existing-tests.md). For a test that decides when to touch,
 disconnect or take a snapshot, use the SDK. Other languages can talk to
 the same process through the [local Control API](api.md).
+
+The SDKs talk to [rsk-emu](https://github.com/RS-Key/rsk-emu)
+on the host. A [browser-only key](web.md) stays inside its page.
+For a browser test of your own site, [set up USB/IP](overview.md#start-here).
 
 <a id="install-only-what-you-use"></a>
 ## Pick a first example
@@ -68,7 +73,12 @@ replies. It verifies the signature with the new public key and a fresh
 client data hash. Look for **Signature verified** and a zero exit code.
 A `confirmed` event only tells you the key accepted a touch.
 
+<details>
+<summary>Python and TypeScript sign-in results</summary>
+
 [![Python on Native and TypeScript on Picoem both finish with Signature verified](../images/emulator/sdk-login.png)](../images/emulator/sdk-login.png)
+
+</details>
 
 This is a direct FIDO2 test. For a browser, check the signed-in user on
 [the site](first-key.md#sign-in) as well.

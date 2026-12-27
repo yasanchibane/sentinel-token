@@ -3,11 +3,13 @@
 
 # SDK reference
 
-Use the table below to port a test or look up a method on a running
-key. For a first installation, start with the [SDK examples](../sdk.md).
-These pages cover `rs-key-sdk` `3.0.0rc2` and `@rs-key/sdk` `3.0.0-rc.2`.
-The launcher has its own version. Check the actions on the running
-key before sending a [Control API v1](../api.md) request.
+Find an operation in the tables to port a test between
+[Python](python-api.md) and [TypeScript](typescript-api.md).
+For installation and a first run, start with the [SDK examples](../sdk.md).
+
+The reference covers `rs-key-sdk` `3.0.0rc2` and `@rs-key/sdk` `3.0.0-rc.2`.
+The launcher has its own version. Check which actions the running key
+supports before sending a [Control API v1](../api.md) request.
 
 | I need… | Where to look |
 | --- | --- |

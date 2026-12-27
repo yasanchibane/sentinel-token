@@ -3,9 +3,9 @@
 
 # Choose the right SDK call
 
-Which value should a test remember between calls? A USB path can
-stay the same after a disconnect. A saved key can change its name.
-Use the identifier that belongs to the operation.
+Keep the identifier that matches the operation. A USB path can survive
+a disconnect, and you can rename a saved key. The table shows which
+values to carry from one call to the next.
 
 | What the test needs | Keep | Invalidate it when |
 | --- | --- | --- |

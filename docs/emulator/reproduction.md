@@ -3,10 +3,9 @@
 
 # Reproduce a failed sign-in
 
-A reproduction starts a separate key and records a **new attempt**.
-Your application makes a fresh request and you decide how to answer.
-You can repeat the refusal, then change just the answer and check
-whether the site signs you in.
+Reproduce a failure on a separate key. Each attempt makes a fresh
+request and saves a new recording. Repeat the refusal, then change
+only your answer and check whether the site signs you in.
 
 | Tool | Question it answers |
 | --- | --- |
@@ -209,26 +208,39 @@ rsk-emu show-report original
 rsk-emu show-trace original
 ```
 
-In **Focus** with no active key, choose **Open recording**. Enter
+To review the recording without a running key, open its `index.html`.
+For the desktop Timeline, start a temporary key with
+`rsk-emu start --name review --export-only`. Open the desktop in the
+same account, then choose **Timeline → Open recording**. Enter
 the path to `original` or select its `report.json` or `trace.zip`.
 Choose **Open**. In the read-only Timeline, type `denied` into
 **Find event**. Select **Denied** under **Events**. In **Event details**,
 `waiting` changed from true to false and the pending request cleared.
 
+<details>
+<summary>Denied request at event 19</summary>
+
 [![Event 19 shows Denied with the cancelled request. The next GetAssertion row shows status 27.](../images/emulator/refusal.png)](../images/emulator/refusal.png)
+
+</details>
 
 Select **FIDO · GetAssertion · 27** to see what the client received.
 For the matching request, clear the filter and open **CTAPHID log**.
 A successful preliminary exchange can precede the request that needs
-confirmation.
+confirmation. Stop the temporary key with `rsk-emu stop review`.
 
-You can also open the recording's `index.html`. Filter for `usb-response`
+In the HTML report, filter for `usb-response`
 and check `request_seq` and `status_code`. In this separate capture,
 reply 19 answers request 15 with hexadecimal status `27` (Operation
 denied). Use the [request and reply](reference/events.md#read-a-sign-in)
 from your own run. Different clients can issue extra requests.
 
+<details>
+<summary>The reply to request 15</summary>
+
 [![The sixth USB response has request_seq 15, status 27 and result Operation denied.](../images/emulator/rejected-reply.png)](../images/emulator/rejected-reply.png)
+
+</details>
 
 ## Guide a second attempt
 
@@ -314,7 +326,12 @@ Open `changed` in Timeline. Search for `confirmed` and select the
 decision. The two desktop captures use a Python FIDO client with
 the sample server logic on Native over USB/IP.
 
+<details>
+<summary>Confirmation in the second attempt</summary>
+
 [![Searching the approved repeat for confirmed shows the changed decision at event 19.](../images/emulator/difference.png)](../images/emulator/difference.png)
+
+</details>
 
 | Check in this run | Same refusal | Changed to approval |
 | --- | --- | --- |

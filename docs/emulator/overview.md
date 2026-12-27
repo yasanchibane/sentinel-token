@@ -3,27 +3,42 @@
 
 # RS-Key Emulator
 
-RS-Key Emulator gives you a virtual USB security key on Linux, macOS and
-Windows. Run your browser, SSH client or test suite just as you would
-with a physical key plugged in.
+RS-Key Emulator runs a virtual security key on your computer. Use a test
+account. Anyone who copies the key’s state can use its credentials.
 
-Press the button and inspect requests in the desktop app. For automated
-tests, use the [CLI](control.md) or the [Python and TypeScript SDKs](#automation-and-sdks).
-Your application needs no SDK or changes to its USB code.
+- **Try a sign-in now.** Open the [WebAuthn Playground](https://demo.rskey.dev/).
+  Create a test passkey and approve a sign-in on the virtual touchscreen.
+- **Test a display build.** [Load your own UF2 in a browser](web.md).
+  Only the test site in that tab can use the key.
+- **Connect your app.** [Start a desktop key](#start-here) on Linux, macOS
+  or Windows. Your browser, SSH client or test suite sees a USB device.
+  Inspect requests in the window or answer them from the [CLI](control.md)
+  or [SDKs](#automation-and-sdks).
 
 ## Start here
 
 <a id="set-up-the-workstation-once"></a>**[Linux](install/linux.md) · [macOS](install/macos.md) · <a id="windows-folder"></a>[Windows](install/windows.md)** · <a id="install-from-a-checkout-on-linux-or-macos"></a><a id="build-a-linux-archive-without-nix"></a>[Build from source](install/source.md)
 
-Install the emulator and the USB/IP client for your OS.
-Already set up? [Start your first key](#your-first-virtual-key),
+Download a [release package](https://github.com/RS-Key/rsk-emu/releases)
+or build [rsk-emu from source](https://github.com/RS-Key/rsk-emu).
+Install the USB/IP client for your OS to connect other apps.
+
+Already installed? [Start a key](#your-first-virtual-key),
 [run an existing test](existing-tests.md) or [set up CI](ci.md).
 
-[![Two virtual keys waiting for input in Workbench](../images/emulator/workspace.png)](../images/emulator/workspace.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../images/emulator/focus-button-dark.webp">
+  <img src="../images/emulator/focus-button-light.webp" width="1440" height="900" loading="lazy" alt="Focus shows the BOOT button and a pending MakeCredential request.">
+</picture>
 
-Here the selected key, `button-lab`, is waiting for a touch during sign-in.
-Choose **Press BOOT** to approve the request or **Deny** to test a
-refusal. The other key keeps waiting.
+In **Focus**, check the key name and choose **Inspect request**. Choose
+**Press BOOT** to approve or **Deny** to test a refusal. If [two keys
+are waiting](desktop/workspace.md#work-with-two-keys), only the selected
+key receives your input.
+
+If the worker stops, select **Inspect events** to see the last request.
+Choose **Key actions (…) → Restart** to bring the key back. Dismissing
+the message leaves the key unavailable.
 
 ## What can you test?
 
@@ -93,7 +108,7 @@ exercise. Choose **one** way to start a temporary key.
 <a id="try-a-key-from-the-desktop"></a>**From the desktop**
 
 1. Run `rsk-emu` and open **Settings → USB/IP → Open**.
-2. Click **New key**. In **Device**, name the key `alice` and choose
+2. Select **New virtual key** in Focus, or **New key** on the toolbar. In **Device**, name the key `alice` and choose
    **RP2350-One** and **Native**.
 3. Leave **Keep in library** off under **State & build**. In **Input & USB**,
    turn off **Confirm presence automatically** and **Export only (USB/IP)**.
@@ -106,8 +121,9 @@ prompts and replies appear.
 <a id="work-in-a-terminal"></a>**From a terminal**
 
 Run `rsk-emu doctor` and look for `"host":true`. If it is false, read
-`diagnosis` and finish the USB setup for your OS. Then start a key
-with an unused name.
+`diagnosis` and finish the USB setup for your OS. You can also
+[test a temporary connection](connections.md#test-usb-before-starting-a-key).
+Then start a key with an unused name.
 
 ```sh
 rsk-emu start --name alice
@@ -140,6 +156,10 @@ key running. Otherwise choose **Workbench → … → Stop** or run
 ## Automation and SDKs
 
 Install the [Python SDK](sdk/python.md) or [TypeScript SDK](sdk/node.md).
+Both projects publish their examples and source on GitHub
+([Python](https://github.com/RS-Key/python-rs-key-sdk),
+[TypeScript](https://github.com/RS-Key/typescript-rs-key-sdk)).
+
 Use the terminal key `alice` in an isolated test session. Each example
 approves the first presence prompt it sees. Run **one** example, then
 click **Sign in** on the local site within 30 seconds. If you have not

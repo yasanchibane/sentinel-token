@@ -3,10 +3,10 @@
 
 # Run existing tests
 
-<a id="use-an-existing-usb-test"></a>If your tests already work with a
-physical USB key, start a virtual key and run the same test command
-from your project. You can keep your existing test runner, dependencies
-and working directory. This path requires no RS-Key checkout or SDK.
+<a id="use-an-existing-usb-test"></a>Start a virtual key, select its
+USB device and run your usual test command from your project directory.
+You can keep your runner and dependencies. You need the emulator but
+no RS-Key checkout or SDK.
 
 For a quick check, unplug physical keys and use a disposable account.
 

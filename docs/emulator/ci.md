@@ -3,10 +3,14 @@
 
 # Run your own tests in CI
 
-If your tests already work with a physical key, [wrap the command](#a-reusable-shell-step)
-you run today. If you want one result for Native and another for Picoem,
-[run the same pytest case twice](#run-both-backends). The examples below use
-Bash on Linux or macOS. Your project can keep its own runner and build system.
+[Wrap your existing test command](#a-reusable-shell-step) to use a
+virtual key in CI. To compare Native and Picoem, [run the same pytest
+case on each](#run-both-backends). The shell examples use Bash on Linux
+or macOS and work with your project's runner and build system.
+
+For a first job with a test framework, choose [pytest](sdk/pytest.md)
+or [Playwright](sdk/playwright.md). Both use
+[rsk-emu](install/source.md) on the runner.
 
 [![A CI job starts a temporary key, runs the client, stops the key and keeps diagnostics for that attempt](../images/emulator/jobs.svg)](../images/emulator/jobs.svg)
 

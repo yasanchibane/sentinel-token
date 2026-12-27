@@ -3,9 +3,9 @@
 
 # Command reference
 
-For a first session, [start a key and answer a request](../control.md).
-Here each table entry follows `rsk-emu`. To check the options your
-binary accepts, ask for help at the level you plan to use.
+Prefix each command in the tables with `rsk-emu`. To [start a key and
+answer a request](../control.md), follow the CLI walkthrough. For the
+options your installed binary accepts, run `--help` at the relevant level.
 
 ```sh
 rsk-emu --version
@@ -127,6 +127,7 @@ Cargo features, [prepare the variant](../builds.md) before launching.
 | `restore` | Reset a running disposable key to its initial state |
 | `restore DEVICE --snapshot NAME --yes` | Back up the stopped key, then restore the named snapshot |
 | `doctor [--build] [--json]` | Bare doctor prints JSON even when prerequisites are missing. With options check exit status. Defaults to both engines |
+| `doctor --usb [--wait-pcsc] [--json]` | [Attach and remove a temporary USB key](../connections.md#test-usb-before-starting-a-key). Choose one backend. No saved device or profile |
 | `build [--source DIR]` | Resolve a trusted checkout, selected revision or bundled sources. `doctor --build` also takes `--source` |
 | `cache list`, `cache info ID`, `cache clean [ID] [--apply]` | Inspect prepared builds. Clean previews by default. All accept `--cache DIR` |
 

@@ -3,9 +3,8 @@
 
 # Repeat a test with isolated state
 
-You registered Alice once. How do you run a sign-in test twice without
-the first attempt changing the second? Save the registered key as a
-snapshot and start a fresh copy for each test.
+Save a snapshot after Alice registers. Start a fresh copy for each
+sign-in test so one attempt cannot change the next test's starting state.
 
 | What should survive the test? | Use |
 | --- | --- |
@@ -371,7 +370,12 @@ Replace `native` with `picoem` in any of the three commands to exercise
 the firmware. Each command registers once per invocation. Both forks
 must report the requested backend.
 
+<details>
+<summary>Counters for the two copies</summary>
+
 [![Python on Native and TypeScript on Picoem both register once and verify signatures with counters 1, 2 and 1](../../images/emulator/fork-counters.png)](../../images/emulator/fork-counters.png)
+
+</details>
 
 | Observation | What to check |
 | --- | --- |
@@ -625,7 +629,12 @@ npx tsc --strict --target ES2022 --module NodeNext --types node reopen.ts
 node reopen.js native
 ```
 
+<details>
+<summary>Interfaces before and after reconnect</summary>
+
 [![After the old interfaces disappear Python reopens FIDO and PIV on attachment 2. Node checks that the attachment advances.](../../images/emulator/sdk-reopen.png)](../../images/emulator/sdk-reopen.png)
+
+</details>
 
 A reconnect preserves `session` and advances `attachment`. A new
 fork starts another session. Discard old event cursors and request

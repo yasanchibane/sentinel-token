@@ -3,10 +3,9 @@
 
 # Follow a request through Events
 
-When a sign-in fails, find the request that asked for your touch and
-check what the key sent back. One sign-in can produce several
-`GetAssertion` calls. The last successful reply you saw might belong
-to an earlier check.
+A single sign-in can produce several `GetAssertion` calls. Find the
+one that asked for a touch and follow it to its reply. A successful
+response from an earlier check can look like a successful sign-in.
 
 In **Timeline**, select a marker or a row for a read-only view.
 **Reconstructed** redraws the selected screen with the firmware renderer.
@@ -28,7 +27,12 @@ The inspector keeps a selection per key. A live session retains the
 last 512 events. If the selection leaves that window, choose a row
 or click **Navigate → Latest**. Use **Return to live** to answer a request.
 
+<details>
+<summary>Sources in Timeline</summary>
+
 [![Live Timeline showing USB/IP, CTAPHID, CCID, OTP HID, input and session activity](../../images/emulator/timeline.png)](../../images/emulator/timeline.png)
+
+</details>
 
 ## Follow a refusal and a retry
 
@@ -50,7 +54,12 @@ inspector to open **Events**. Start a sign-in and leave the prompt open.
 
 ### While the key waits
 
+<details>
+<summary>Request 12 waiting for input</summary>
+
 [![Request 2 is waiting for input. USB request 12 names demo.example and has no response yet](../../images/emulator/request-wait.png)](../../images/emulator/request-wait.png)
+
+</details>
 
 The banner follows the live key. The inspector follows your selection.
 Here **Request 2** is the prompt waiting for a person. **Request #12**
@@ -63,21 +72,36 @@ for `#12` to find the command and its reply.
 
 ### After Deny
 
+<details>
+<summary>Response 16 after denial</summary>
+
 [![Response 16 points to request 12 and contains one status byte, 27 Operation denied](../../images/emulator/request-denied.png)](../../images/emulator/request-denied.png)
+
+</details>
 
 **Response #16 → request #12** links the refusal to the sign-in.
 The one-byte reply `27` means **Operation denied**. To see the action
 that caused it, clear any filters and choose **Previous error** at
 the bottom of the stream. A CTAPHID filter hides the input event.
 
+<details>
+<summary>Cleared request at event 15</summary>
+
 [![Event 15 shows the request being cleared and waiting changing from true to false](../../images/emulator/previous-error.png)](../../images/emulator/previous-error.png)
+
+</details>
 
 Event **#15** cleared the prompt. If you also see **pause** or
 **resume**, check whether [another client has control](handoff.md#when-a-person-answers-a-live-prompt).
 
 ### After Confirm
 
+<details>
+<summary>Response 21 after retry</summary>
+
 [![Response 21 points to request 17. User present is true and User verified is false](../../images/emulator/request-retry.png)](../../images/emulator/request-retry.png)
+
+</details>
 
 The retry has its own request **#17**. The key recorded **Confirmed**
 and returned **#21** with status `00`. **User present** is true because
@@ -109,7 +133,12 @@ outside that filter if the window has retained it.
 Open [**Raw · hex** on a request](../../images/emulator/assertion.png)
 to see the reassembled command. Expand **Response · hex** for the reply.
 
+<details>
+<summary>Masked bytes for the matched reply</summary>
+
 [![Response 21 for request 17 starts with 90 00. The remaining bytes are masked](../../images/emulator/pair-response.png)](../../images/emulator/pair-response.png)
+
+</details>
 
 In this reply, `90` identifies CTAPHID CBOR and `00` means CTAP
 success. A [card reply](exchanges.md#ccid-and-card-applications)

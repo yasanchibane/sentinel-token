@@ -3,11 +3,10 @@
 
 # TypeScript declarations
 
-These are the public declarations of `@rs-key/sdk` `3.0.0-rc.2`.
-Use Node.js 22 or later. [Set up an ES module project](node.md#install-in-another-project)
-and [compile the examples](operations.md#run-the-examples) with
-`--strict`. The optional [Playwright fixtures](playwright.md) have a
-separate import path.
+Use Node.js 22 or later with `@rs-key/sdk` `3.0.0-rc.2`.
+[Set up an ES module project](node.md#install-in-another-project) and
+[compile the examples](operations.md#run-the-examples) with `--strict`.
+The optional [Playwright fixtures](playwright.md) use a separate import path.
 
 | Task | Declarations |
 | --- | --- |

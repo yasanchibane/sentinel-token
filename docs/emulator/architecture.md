@@ -3,9 +3,10 @@
 
 # What runs where
 
-Your browser and the emulator window can both be talking to the same
-key. They use different connections. Close the window while the browser
-is waiting for a touch and you can still answer from a terminal.
+Close the desktop window while your browser waits for a touch.
+You can still answer from a terminal. On [one workstation](overview.md#how-it-works),
+the application and the client that controls input each have their own
+connection to the running key.
 
 - **From the top**, follow a button press. The desktop, CLI or SDK
   asks the owner of the running key to deliver input to its worker.
@@ -14,9 +15,6 @@ is waiting for a touch and you can still answer from a terminal.
   reply to the browser. The browser never opens the Control API.
 
 [![Control clients reach one instance owner. Its worker runs Native or Picoem. The USB listener belongs to the owner for Native and to the worker for Picoem. An application can use the key locally or in a VM.](../images/emulator/owner.svg)](../images/emulator/owner.svg)
-
-[Open the full diagram](../images/emulator/owner.svg) ·
-[See a single workstation](../images/emulator.svg)
 
 ## One owner per running key
 
@@ -133,7 +131,11 @@ restore the registration.
 
 ## Find the implementation
 
-Start in `tools/emu/src/`. If the owner no longer answers, check for
+The paths below start in [rsk-emu/src](https://github.com/RS-Key/rsk-emu/tree/main/src).
+The desktop and browser share the [board model](https://github.com/RS-Key/rsk-emu/tree/main/chip/src).
+The [browser host](web.md) lives in [web/](https://github.com/RS-Key/rsk-emu/tree/main/web).
+
+If the owner no longer answers, check for
 [an interrupted session](recovery.md) before opening another copy.
 
 | Boundary | Source files |

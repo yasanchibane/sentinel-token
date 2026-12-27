@@ -3,11 +3,10 @@
 
 # Test verification and retry budgets
 
-To test a website, require user verification (UV) and check the
-signed assertion at the server. To test PIN retries or a PIN change,
-use a disposable key and talk to it directly. A browser can reuse a
-verification token, so counting browser prompts can give you the
-wrong answer.
+For a website, require user verification (UV) and check the signed
+assertion at the server. For PIN changes and retry counts, talk directly
+to a disposable key. A browser can reuse a verification token and skip
+a prompt.
 
 | Question | Where to check |
 | --- | --- |
@@ -60,7 +59,12 @@ The screenshot below shows a separate run. Select the last successful
 names `localhost` and **Response #55** shows `00`, **User present** and
 **User verified** both true. Event numbers depend on the session.
 
+<details>
+<summary>Verified assertion at event 55</summary>
+
 [![Event inspector pairs request 51 with response 55 for localhost. The key reports success, user presence and verification.](../images/emulator/uv-accepted.png)](../images/emulator/uv-accepted.png)
+
+</details>
 
 Check the signature at the server even when both flags are set.
 With the same Python FIDO client, sign-in took two confirmations on
@@ -185,7 +189,12 @@ and reads the counter **before** trying the right PIN. It then verifies
 `04829071`, changes it to `57820164` and obtains a fresh token with the
 replacement. The file stays unchanged for the next run.
 
+<details>
+<summary>ClientPIN failure in a separate session</summary>
+
 [![A separate Native session shows a one-byte ClientPIN error 31 Incorrect PIN and masks the private request](../images/emulator/invalid-pin.png)](../images/emulator/invalid-pin.png)
+
+</details>
 
 In **Workbench → Events**, select the failed **FIDO · ClientPIN**
 reply. Here **#17** returned `31` for request **#13**. Compare the
@@ -239,7 +248,12 @@ rsk-emu attach panel
 
 ### Unlock the menus
 
+<details>
+<summary>Ready screen with locked menus</summary>
+
 [![Focus shows Ready on the firmware display. USB is connected and Unlock menus is available.](../images/emulator/unlock-display.png)](../images/emulator/unlock-display.png)
+
+</details>
 
 Once USB is ready you can use FIDO with the menus locked. To browse
 the key, tap **Unlock menus** and enter **681902**. Check `status` for
@@ -253,9 +267,19 @@ a token, read the permissions first. Hold to approve registration or a
 combined request. For sign-in alone, check for `localhost` and tap
 **Allow**. You still need to approve the actual sign-in separately.
 
+<details>
+<summary>Sign-in permission for localhost</summary>
+
 [![The key asks whether to let localhost request sign-in. Deny and Allow appear on the touchscreen.](../images/emulator/uv-access.png)](../images/emulator/uv-access.png)
 
+</details>
+
+<details>
+<summary>FIDO PIN keypad</summary>
+
 [![The firmware keypad is labelled FIDO PIN. The previous host access prompt has closed](../images/emulator/uv-keypad.png)](../images/emulator/uv-keypad.png)
+
+</details>
 
 **FIDO PIN.** Enter **481930** on the key and tap the check mark.
 For registration, verify the domain on the
@@ -264,7 +288,12 @@ For sign-in, check the domain and account again. Keep **Hold to
 approve** pressed until the key responds. A short tap leaves the
 request pending.
 
+<details>
+<summary>Approval controls for localhost</summary>
+
 [![Sign in to localhost with Deny and Hold to approve on the firmware screen](../images/emulator/uv-sign-in.png)](../images/emulator/uv-sign-in.png)
+
+</details>
 
 **Test a refusal.** Sign out and try again. Tap the back arrow on
 the FIDO PIN keypad to cancel.

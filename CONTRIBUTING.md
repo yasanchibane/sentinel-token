@@ -203,9 +203,9 @@ stage 3.
 
 - **Host**: `cargo test` across the workspace crates — part of the gate, runs
   everywhere, no hardware.
-- **On-device**: `tests/*.py`. Most of them need no board — the emulator
-  (`tools/emu`) runs the same applet crates on a socket, and one command sweeps
-  every suite that does not need real USB:
+- **On-device**: `tests/*.py`. Most run without a board.
+  [rsk-emu](https://github.com/RS-Key/rsk-emu) serves the same applet crates
+  over TCP. Run the socket suites from the firmware repository.
 
   ```sh
   nix develop -c ./scripts/testing/emu-suites.sh
@@ -214,7 +214,7 @@ stage 3.
   CI runs this suite for PRs that affect the emulator. Against a board, flash
   the **no-touch test build** first (otherwise every makeCredential waits for
   a finger that never comes). See [docs/testing.md](docs/testing.md) and
-  `tools/emu/README.md`.
+  [the emulator guide](docs/emulator/overview.md).
 - **Fuzzing**: every external-facing parser has a target —
   `nix develop .#fuzz -c cargo fuzz run <target>`. New parser, new target;
   a fuzz target that found nothing is still evidence.

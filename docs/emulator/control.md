@@ -3,10 +3,15 @@
 
 # Control a running key
 
-You can start a key in one terminal, inspect it in another and answer
-a browser prompt from either the desktop or the CLI. The key stays in
-its own process until you stop it. Run the commands as the same user
-with the same `RSK_EMU_HOME`.
+Install [rsk-emu](overview.md#start-here) and run `rsk-emu --version`
+in a terminal. To follow the registration on the
+[project site](https://rskey.dev/#emulator), [connect a local USB
+key](first-key.md#open-a-key). To explore commands first, use the
+driverless example below.
+
+Start a key in one terminal and answer its prompts from another
+terminal or the desktop. The key runs in its own process until you
+stop it. Use the same account and `RSK_EMU_HOME` in both terminals.
 
 [![The application uses USB. An observer reads events while a controller sends input to the same owner.](../images/emulator/control-clients.svg)](../images/emulator/control-clients.svg)
 
@@ -37,7 +42,12 @@ and **#2 step**. The second call waits one second and returns `[]`.
 `--after` excludes the marker itself. If your step has a different
 number, use that number instead of `2`.
 
+<details>
+<summary>Driverless CLI output</summary>
+
 [![A terminal shows a null prompt, step 2, an empty page and the expected rejection of connect on an export-only key.](../images/emulator/cli-demo.png)](../images/emulator/cli-demo.png)
+
+</details>
 
 The last line shows what happens if you try `rsk-emu connect demo`.
 This key expects an [external USB consumer](external-usb.md).

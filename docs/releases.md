@@ -1,23 +1,25 @@
 # Releases & verification
 
-Download firmware and desktop packages from
-[GitHub Releases](https://github.com/TheMaxMur/RS-Key/releases).
-The [release workflow](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/release.yml)
-rebuilds each firmware image, checks the desktop packages and signs a
-single checksum manifest for the `v*` tag.
+For a board, [choose a firmware image](hardware.md#tested-boards) from
+[RS-Key releases](https://github.com/RS-Key/RS-Key/releases) and
+[verify the download](#verify-a-download) before flashing.
+For a virtual key, [download rsk-emu](https://github.com/RS-Key/rsk-emu/releases)
+and [check the emulator package](#check-one-desktop-package).
 
-A manual run from a branch or a different tag now stops before the build.
-Tags through v0.4.11 still carry the old workflow. A run started there
-could build a different tag under the old tag's name. Pin the release tag
-in step 1 below and in `gh attestation verify --source-ref`
-([supply-chain.md](supply-chain.md#3-build-provenance-github-attestation),
-step 3).
+The [firmware release workflow](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/release.yml)
+rebuilds each image and signs the checksum manifest for the `v*` tag.
+
+> **Pin the tag you intended to download.** Manual builds from another
+> ref stop before the build. Tags through v0.4.11 still use a workflow
+> that could publish a different build under the old tag. Check the tag
+> in both the [signature](#check-a-complete-download) and
+> [provenance](supply-chain.md#3-build-provenance-github-attestation).
 
 ## What a release contains
 
-- **Sixteen firmware images**: `rs-key-<tag>-<flavor>.uf2`. Every published image
-  requires a physical touch; the `no-touch` test builds are never released (a
-  signed presence-bypass asset would remove the consent gate):
+- **Sixteen firmware images**: `rs-key-<tag>-<flavor>.uf2`. Release builds keep
+  physical confirmation enabled. The `no-touch` test feature is excluded.
+  For silent FIDO assertions, see [presence policy](guides/fido2.md#touch-and-silent-assertions).
 
   | flavor | flags | use |
   |---|---|---|
@@ -31,7 +33,7 @@ step 3).
   | `always-uv-pqc` | + both | |
   | `strict-up` | + strict-up | **not spec-conformant:** a touch on *every* assertion, so a WebAuthn `allowCredentials` login asks for two touches ([build.md](build.md)). Pick it only if you want that stricter stance |
   | `strict-up-pqc` | + both | |
-  | `display` | + display | experimental trusted-display build (Waveshare RP2350-Touch-LCD-2.8, [guides/display.md](guides/display.md)) |
+  | `display` | + display | [Waveshare RP2350-Touch-LCD-2.8 V1](guides/display.md). [Check the revision](hardware.md#trusted-display) before flashing. V2 needs its own build |
   | `2mb` | `FLASH_SIZE=2M KVMAIN=896K` | 2 MB boards (Seeed XIAO RP2350, Waveshare RP2350-Zero-CM) |
   | `16mb` | `FLASH_SIZE=16M` | 16 MB boards (e.g. TenStar RP2350-USB) |
   | `romu` | `BOARD=romu` | Bitmerse Romu's 2 MiB flash, discrete RGB and capacitive touch |
@@ -39,13 +41,9 @@ step 3).
   | `strict-config` | + strict-config | the historical strict admin-write posture: config writes stay presence/PIN-gated and the ungated transport writes are refused ([build.md](build.md), [threat-model.md](threat-model.md)). The `default` build is now the permissive full-ykman admin surface |
 
   All sixteen present the default **RS-Key** USB identity: `0x1209:0xF1D2`
-  from build `0x0A8A`; older images use the test PID `0x1209:0x0001`. For the
+  (builds before `0x0A8A` use the test PID `0x1209:0x0001`). For the
   YubiKey-interop identity, build `VIDPID=Yubikey5` yourself ([build.md](build.md)).
-- **RS-Key Emulator** ships as a tarball, DEB and RPM for Linux x86-64 and
-  ARM64, an Arch package for x86-64, a DMG for Apple silicon, and a ZIP and
-  per-user MSI for Windows x64. Each platform has a CycloneDX SBOM.
-  The SDK has its own release cycle.
-- **`SHA256SUMS`** covers every UF2, package and SBOM.
+- **`SHA256SUMS`** covers every UF2 and both firmware SBOMs.
 - **`SHA256SUMS.sigstore.json`** contains the keyless
   [cosign](https://docs.sigstore.dev/) signature of `SHA256SUMS`.
   Sigstore/Fulcio uses the GitHub OIDC identity of the reusable workflow
@@ -72,6 +70,10 @@ Download the files, `SHA256SUMS` and its signature. Use
 `SHA256SUMS.sigstore.json` or, through v0.4.10, `SHA256SUMS.cosign.bundle`.
 Substitute the downloaded filename and replace `<tag>` with the release tag.
 
+These commands pin the publisher to `RS-Key/RS-Key`. For an earlier
+release, use the owner that signed that tag in every repository and
+workflow check. A transfer leaves existing certificates unchanged.
+
 ```sh
 # 1. the checksums file is authentic (keyless cosign — needs cosign >= 2.0)
 #    The signer is the *reusable* build workflow (release-build.yml), not the
@@ -81,10 +83,10 @@ Substitute the downloaded filename and replace `<tag>` with the release tag.
 #    the last flag pins the repository of the run.
 cosign verify-blob \
   --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/TheMaxMur/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$' \
+  --certificate-identity-regexp '^https://github\.com/RS-Key/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$' \
   --certificate-github-workflow-ref refs/tags/<tag> \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  --certificate-github-workflow-repository TheMaxMur/RS-Key \
+  --certificate-github-workflow-repository RS-Key/RS-Key \
   SHA256SUMS
 
 # 2. check every file in a complete download
@@ -96,21 +98,12 @@ repository's release workflow. The second matches each file to the manifest.
 
 ### Check one desktop package
 
-For one desktop download, put the package, `SHA256SUMS`, the Sigstore bundle
-and the release’s `.intoto.jsonl` file together. From a trusted checkout,
-use Python 3.11 or later, cosign and the GitHub CLI. Set `version` to the
-numeric release version, `commit` to the full commit ID you expect and
-`file` to the downloaded package path.
-
-```sh
-python3 tools/emu/packaging/release.py --version "$version" --revision "$commit" verify-download "$file"
-```
-
-This checks the signed manifest, the file digest and the provenance for
-that commit, tag and workflow. The same check applies to all ten packages.
-There is no RPM or Arch signing key, Apple Developer ID notarization or
-Windows Authenticode signature. The operating system may warn about the
-publisher when you open the installer.
+Choose the package for [Linux](emulator/install/linux.md),
+[macOS](emulator/install/macos.md) or [Windows](emulator/install/windows.md).
+Use the [emulator verifier](emulator/install/source.md#verify-a-release-package)
+with the tag, commit and signed manifest from
+[rsk-emu releases](https://github.com/RS-Key/rsk-emu/releases).
+The platform SBOM identifies the firmware revision inside the app.
 
 ### Check and flash a firmware image
 

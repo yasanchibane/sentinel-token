@@ -3,10 +3,9 @@
 
 # Control API v1
 
-Use the local API to drive a running key from your own language or
-test harness. Your application still talks to the key over USB. Your
-harness can watch the exchange, answer a prompt and correlate the reply
-with the application step that triggered it.
+Use the local Control API to observe a running key, answer prompts
+and match replies to steps in your test. The application still sends
+requests over USB. Your test harness can use any language.
 
 If you already use [Python or TypeScript](sdk.md), the SDK handles
 discovery, deadlines and lease renewal. The two examples here use only

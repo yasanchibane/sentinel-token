@@ -3,9 +3,13 @@
 
 # Supply chain
 
-Each [release](releases.md#what-a-release-contains) includes 16 firmware
-images, desktop packages, CycloneDX dependency lists (SBOMs), a signed
-checksum manifest and a copy of the build provenance.
+<span id="what-every-release-carries"></span>A [firmware release](releases.md#what-a-release-contains) includes
+board images, CycloneDX dependency lists (SBOMs), a signed checksum
+manifest and a copy of the build provenance.
+
+For [rsk-emu](https://github.com/RS-Key/rsk-emu/releases), use the
+[emulator package verifier](emulator/install/source.md#verify-a-release-package).
+Each project signs its own manifest.
 
 ## Verifying a download
 
@@ -26,22 +30,24 @@ skips provenance. An outdated `gh` without `--source-ref`, a missing
 signature, an ambiguous tag or a failed check stops verification.
 Reserve `--local-build` for your own builds. It skips all release checks.
 
-**Check a desktop package.** Follow [Check one desktop package](releases.md#check-one-desktop-package)
-to verify the file against the expected commit using the release copy of
-the provenance, `rs-key-<tag>.intoto.jsonl`.
-
 **Manual verification.** Run each step in the download directory. Stop if
 any check fails.
 
+<span id="2-checksum-signature-keyless-cosign"></span>
+
 ### 1. Checksum signature (keyless cosign)
+
+These commands pin the publisher to `RS-Key/RS-Key`. For an earlier
+release, use the owner that signed that tag in every repository and
+workflow check. A transfer leaves existing certificates unchanged.
 
 ```sh
 cosign verify-blob \
   --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/TheMaxMur/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$' \
+  --certificate-identity-regexp '^https://github\.com/RS-Key/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$' \
   --certificate-github-workflow-ref refs/tags/<tag> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-github-workflow-repository TheMaxMur/RS-Key \
+  --certificate-github-workflow-repository RS-Key/RS-Key \
   SHA256SUMS
 ```
 
@@ -71,14 +77,15 @@ sha256sum -c SHA256SUMS
 
 ```sh
 gh attestation verify rs-key-<tag>-default.uf2 \
-  --repo TheMaxMur/RS-Key \
-  --signer-workflow TheMaxMur/RS-Key/.github/workflows/release-build.yml \
+  --repo RS-Key/RS-Key \
+  --signer-workflow RS-Key/RS-Key/.github/workflows/release-build.yml \
   --source-ref refs/tags/<tag>
 ```
 
-Substitute each filename you want to check. The attestation identifies
-the signing workflow and source tag. The signing runner cannot establish
-how each platform compiled and packaged its executables.
+Substitute the filename of each image you want to check.
+The attestation identifies the signing workflow and source tag.
+
+<span id="1-reproducible-build"></span>
 
 ## Reproducing the build
 
@@ -91,18 +98,19 @@ nix build .#firmware
 sha256sum result/firmware.uf2
 ```
 
-CI rebuilds each firmware image and rejects any byte difference. For DMG
-and MSI packages, compare the installed executables because installer
-metadata can vary. A matching build says nothing about whether the
-compiler preserved the source's safety properties.
+CI rebuilds each firmware image and rejects any byte difference.
+Matching builds alone cannot establish that the compiler preserved
+the source's safety properties.
 
 Release images ship unencrypted and without a secure-boot seal. For
 secure boot, [seal a verified image with your own key](production.md).
 
+<span id="dependency-review--cargo-vet"></span>
+
 ## Dependency review
 
 `nix develop -c cargo vet --locked` requires an audit or an explicit
-[exemption](https://github.com/TheMaxMur/RS-Key/tree/main/supply-chain)
+[exemption](https://github.com/RS-Key/RS-Key/tree/main/supply-chain)
 for each covered dependency. An exemption records a gap in review.
 The separate TUI workspace uses `cargo-deny` and Dependabot.
 

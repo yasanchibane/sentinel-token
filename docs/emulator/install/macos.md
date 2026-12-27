@@ -26,13 +26,13 @@ macOS 14 or later and supports Apple silicon and Intel. We tested the
 
 ## Get the emulator
 
-Check the **Assets** section of [RS-Key releases](https://github.com/TheMaxMur/RS-Key/releases)
-for a macOS application. [Version 0.5.0](https://github.com/TheMaxMur/RS-Key/releases/tag/v0.5.0)
-ships firmware for physical boards and has no emulator app. For this
-guide, use a matching source checkout if the app is missing.
+On Apple silicon, look for `rsk-emu-vX.Y.Z-macos-arm64.dmg` under
+**Assets** in the [emulator releases](https://github.com/RS-Key/rsk-emu/releases).
+If the app is unavailable, [build from source](#build-from-source)
+or [use Nix](#use-nix) with flakes enabled.
 
-If you have a standalone app archive for your Mac, unpack it and drag
-**RS-Key Emulator.app** to **Applications**. Continue to
+[Verify the download](source.md#verify-a-release-package), open the disk
+image and drag **RS-Key Emulator.app** to **Applications**. Continue to
 [Install MacUSBIP](#install-macusbip). For terminal commands or the SDKs,
 make the executable in the bundle available in your shell.
 
@@ -51,47 +51,43 @@ If you already have Xcode or its tools, skip this command.
 xcode-select --install
 ```
 
-After the installer finishes, open Terminal in your checkout or clone
-the repository.
+Open a terminal and clone the [rsk-emu repository](https://github.com/RS-Key/rsk-emu).
 
 ```sh
-git clone https://github.com/TheMaxMur/RS-Key.git
-cd RS-Key
+git clone https://github.com/RS-Key/rsk-emu.git
+cd rsk-emu
 ```
 
-Use the revision that contains this guide. If `tools/emu/src/app` is
-missing, your checkout predates the desktop commands.
-
-A standard build runs **Native**. To run firmware on the emulated RP2350
-with **Picoem**, [prepare the two firmware images and boot ROM](source.md#include-picoem)
-before invoking Cargo. The host target below selects your Mac's CPU.
+For Native, build for your host as follows. To boot firmware on an
+emulated RP2350, [build with Picoem](source.md#include-picoem) instead.
 
 ```sh
 host=$(rustc --print host-tuple)
-cargo build --release --locked --manifest-path tools/emu/Cargo.toml --target "$host"
+cargo build --release --locked --target "$host"
 mkdir -p "$HOME/.local/bin"
-install -m 755 "tools/emu/target/$host/release/rsk-emu" "$HOME/.local/bin/rsk-emu"
+install -m 755 "target/$host/release/rsk-emu" "$HOME/.local/bin/rsk-emu"
 export PATH="$HOME/.local/bin:$PATH"
 rsk-emu --version
 ```
 
-If you use `CARGO_TARGET_DIR`, replace `tools/emu/target` with that
+If you use `CARGO_TARGET_DIR`, replace `target` with that
 directory. Keep the `export PATH` line in `~/.zshrc` for future zsh
 sessions. The same executable opens the window when you run `rsk-emu`
 without arguments. Continue to [Install MacUSBIP](#install-macusbip).
 
 ### Use Nix
 
-With flakes enabled, run `nix shell .#rsk-emu` in the checkout for a
-temporary shell, or `nix profile install .#rsk-emu` for a persistent CLI.
-The flake includes Native, Picoem and firmware for both boards.
+The [RS-Key flake](source.md#build-with-nix) provides both backends
+and firmware for both boards. To try the CLI in a temporary shell, run
+`nix shell github:RS-Key/RS-Key#rsk-emu`. To keep it on PATH, run
+`nix profile install github:RS-Key/RS-Key#rsk-emu`.
 
-<a id="open-a-bundle-built-with-nix"></a>Run `nix run .#rsk-emu` to open
-the desktop. To open the app bundle through Launch Services, use these
-commands in the checkout.
+<a id="open-a-bundle-built-with-nix"></a>Run `nix run github:RS-Key/RS-Key#rsk-emu`
+to open the desktop. To open the app bundle through Launch Services,
+use a directory where Nix can create `result`.
 
 ```sh
-nix build .#rsk-emu
+nix build github:RS-Key/RS-Key#rsk-emu
 open "result/Applications/RS-Key Emulator.app"
 ```
 
@@ -124,13 +120,18 @@ shell where you installed it.
 1. Open **Settings → USB/IP → Open**. **USB client detected**
    means the emulator found the MacUSBIP executable. If the check
    fails, read the diagnostic in the same window.
-2. Click **New key**. In **Device**, keep the name `default` and choose
+2. Select **New virtual key** in Focus, or **New key** on the toolbar. In **Device**, keep the name `default` and choose
    **RP2350-One** and **Native**. In **State & build**, turn off
    **Keep in library** for a temporary key.
 3. Under **Input & USB**, turn off **Confirm presence automatically**
    and **Export only (USB/IP)**. Click **Start key**.
 
+<details>
+<summary>Native button key settings</summary>
+
 [![New virtual key on a Mac before client setup. The footer reports that the USB client is unavailable.](../../images/emulator/native-new.png)](../../images/emulator/native-new.png)
+
+</details>
 
 If your footer looks like the screenshot, finish MacUSBIP setup first.
 For a local connection, wait for **Connected** next to `default` in
@@ -199,7 +200,12 @@ and use the USB data type listed on your Mac. On macOS 27.3 the command
 was `system_profiler SPUSBHostDataType`. The older `SPUSBDataType`
 returned no devices on that system.
 
+<details>
+<summary>The key in System Information</summary>
+
 [![Selected lines from System Information for a Native key, showing USB vendor ID 0x1209 and product ID 0xf1d2.](../../images/emulator/mac-usb-report.png)](../../images/emulator/mac-usb-report.png)
+
+</details>
 
 A [custom profile](../profiles.md) can change the name and IDs. When
 several devices match, use the `hid` from the current status to select
@@ -221,7 +227,12 @@ Check `reader` and [select the PIV applet](../integrations.md#select-piv-with-pc
 Here the reader returned `9000` for PIV SELECT and FIDO GetInfo
 reported the supported versions. Both interfaces disappeared after stop.
 
+<details>
+<summary>HID and reader checks during import</summary>
+
 [![One Native reader and one FIDO device appeared during the test. The matching device counts returned to zero after stop.](../../images/emulator/mac-reader.png)](../../images/emulator/mac-reader.png)
+
+</details>
 
 Stop the key with **Workbench → … → Stop** or `rsk-emu stop alice`. If macOS
 cannot distinguish multiple readers, test one CCID key at a time.

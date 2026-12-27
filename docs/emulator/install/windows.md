@@ -25,17 +25,15 @@ emulator with the ARM64 driver still needs testing.
 ## Get the emulator
 
 Open **Settings → System → About** and check **System type**. For an
-x64-based PC, look for a Windows x64 build of `rsk-emu` under **Assets**
-in [RS-Key releases](https://github.com/TheMaxMur/RS-Key/releases).
-[Version 0.5.0](https://github.com/TheMaxMur/RS-Key/releases/tag/v0.5.0)
-ships `.uf2` firmware for physical boards. If the Windows executable is
-missing, [build from a matching checkout](#build-from-source).
+x64-based PC, open the
+[emulator releases](https://github.com/RS-Key/rsk-emu/releases).
+If a package is unavailable, [build from source](#build-from-source).
 
-If you have a Windows package, check its SHA-256 against the value
-provided with the release or by the person who built it. In PowerShell,
-run `Get-FileHash .\rsk-emu.exe -Algorithm SHA256` for a standalone
-executable. If the checksum covers an archive, use the archive's file
-name and compare before choosing **Extract All** in File Explorer.
+Choose `rsk-emu-vX.Y.Z-windows-x64.zip` for a portable folder or
+`rsk-emu-vX.Y.Z-windows-x64.msi` for the installer.
+[Verify the download](source.md#verify-a-release-package) before opening it.
+For the MSI, use the installer’s destination when you set PATH. For
+the ZIP, choose **Extract All** in File Explorer.
 
 Put the extracted files in a folder you control. This guide uses
 `%LOCALAPPDATA%\Programs\RS-Key Emulator`. You can double-click
@@ -50,25 +48,19 @@ and [stable Rust](https://rust-lang.org/tools/install/). Select **Desktop
 development with C++** in Visual Studio Installer, including the x64
 build tools and Windows SDK.
 
-Open Developer PowerShell for Visual Studio. Start in your checkout or
-clone the repository.
+Open Developer PowerShell for Visual Studio and clone the
+[rsk-emu repository](https://github.com/RS-Key/rsk-emu).
 
 ```powershell
-git clone https://github.com/TheMaxMur/RS-Key.git
-Set-Location RS-Key
+git clone https://github.com/RS-Key/rsk-emu.git
+Set-Location rsk-emu
 ```
 
-Use the revision that contains this guide. If `tools\emu\src\app` is missing,
-your checkout predates the desktop CLI. Build from the repository root.
-Keep the whole checkout, including `scripts\build`.
-
-A standard build runs **Native**. To include **Picoem**, set the paths
-to the [firmware images and boot ROM](source.md#include-picoem) before
-building. Use the x64 MSVC target explicitly. The repository defaults
-to the microcontroller.
+For Native, build for Windows x64 as follows. To boot firmware on an
+emulated RP2350, [build with Picoem](source.md#include-picoem) instead.
 
 ```powershell
-cargo build --release --locked --manifest-path tools/emu/Cargo.toml --target x86_64-pc-windows-msvc
+cargo build --release --locked --target x86_64-pc-windows-msvc
 ```
 
 After the build succeeds, copy the executable to your application folder.
@@ -76,7 +68,7 @@ After the build succeeds, copy the executable to your application folder.
 ```powershell
 $bin = "$env:LOCALAPPDATA\Programs\RS-Key Emulator"
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item .\tools\emu\target\x86_64-pc-windows-msvc\release\rsk-emu.exe $bin
+Copy-Item .\target\x86_64-pc-windows-msvc\release\rsk-emu.exe $bin
 ```
 
 If you set `CARGO_TARGET_DIR`, look for `x86_64-pc-windows-msvc\release`
@@ -133,13 +125,18 @@ Double-click `rsk-emu.exe` or run `rsk-emu` without arguments.
 
 1. Open **Settings → USB/IP → Open**. **USB client detected** means
    the app found `usbip.exe`. The next steps test the driver.
-2. Click **New key**. In **Device**, keep the name `default`, choose
+2. Select **New virtual key** in Focus, or **New key** on the toolbar. In **Device**, keep the name `default`, choose
    **RP2350-One** and select **Native**. Turn off **Keep in library**
    in **State & build**.
 3. Under **Input & USB**, turn off **Confirm presence automatically**
    and **Export only (USB/IP)**. Click **Start key**.
 
+<details>
+<summary>Board selection in a narrow window</summary>
+
 [![Shared New virtual key dialog with three boards and the Native backend selected.](../../images/emulator/narrow.png)](../../images/emulator/narrow.png)
+
+</details>
 
 In **Focus**, wait for **Connected** next to `default`. Open **Workbench**
 and select **Device & build** from the **…** menu. Look for **FIDO** in
@@ -206,7 +203,12 @@ the virtual USB controller, look for the **USB Composite Device**
 that appeared when you started the key. Open its **Properties**,
 then select **Details → Hardware Ids**. Look for `USB\VID_1209&PID_F1D2`.
 
+<details>
+<summary>The composite device in Device Manager</summary>
+
 [![Device Manager shows the default USB composite device with vendor ID 1209 and product ID F1D2.](../../images/emulator/windows-device-manager.png)](../../images/emulator/windows-device-manager.png)
+
+</details>
 
 You can also compare the devices present before and after starting the key.
 
@@ -228,7 +230,12 @@ rsk-emu connect alice
 rsk-emu status alice
 ```
 
+<details>
+<summary>Windows PnP before and after reconnect</summary>
+
 [![Windows finds the Picoem HID and reader twice, then reports zero matching entries after stop.](../../images/emulator/windows-pnp.png)](../../images/emulator/windows-pnp.png)
+
+</details>
 
 This example used Picoem with PC/SC enabled. The reader kept its name
 while `attachment` advanced from 1 to 2. Read the current paths from
@@ -272,7 +279,12 @@ Look for a running **Smart Card** service and a reader name.
 reader. The expected status word is `9000`. Stop the key with
 `rsk-emu stop alice`.
 
+<details>
+<summary>FIDO and smart card checks on Windows 11</summary>
+
 [![Windows 11 x64 with Native. FIDO GetInfo succeeded, the Smart Card service was running and PIV SELECT returned 9000. After stop the filter matched no devices.](../../images/emulator/windows-reader.png)](../../images/emulator/windows-reader.png)
+
+</details>
 
 ## Choose the side of the WSL boundary
 

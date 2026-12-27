@@ -3,27 +3,35 @@
 
 # Find the right key in the desktop
 
-Open `rsk-emu` to see running keys in **Focus**. If the last selected
-saved key is running, Focus selects it. Otherwise it selects the first
-running key. Closing and reopening the window leaves stopped keys stopped.
+Run `rsk-emu` and look for the key name in **Focus**. The desktop
+selects the last saved key you used if it is running, or the first
+running key otherwise. Reopening the window leaves stopped keys stopped.
 
-When the last key stops, the window returns to **Focus**. **Workbench**
-and **Timeline** and their shortcuts **2** and **3** stay disabled until
-a key starts. **Key library** still opens your saved keys and **Open
-recording** opens a saved session read-only.
+When the last key stops, **Focus** returns to the board picker.
+**Workbench**, **Timeline**, shortcuts **2** and **3** and the recording
+controls stay disabled until a key starts. You can still
+[read a recording](../recordings.md#inspect-a-recording-in-timeline) in a browser.
+
+With saved keys, choose **Key library** or click **0 connected**.
+Select your key in **Devices** and click **Start**. With an empty
+library the count only shows status.
 
 Select a board to preview it. **New virtual key** opens the form with
 that board selected. Previewing a board never starts a key or attaches USB.
 
-[![Focus before starting a key, with the three board choices and the two library actions](../../images/emulator/focus-empty.png)](../../images/emulator/focus-empty.png)
+<details>
+<summary>Board selection before startup</summary>
+
+[![Focus with an empty library, three board choices and New virtual key](../../images/emulator/focus-empty.png)](../../images/emulator/focus-empty.png)
+
+</details>
 
 Click the key name in any live view to switch keys.
 The **Workbench** sidebar and the connection count in the footer
 also open the key list. In **Focus**, **+N** opens the keys that do not
-fit beside the active key. To restart a saved key, click the connection
-count in the lower left and choose **Library → Devices**. Select the
-key in the table and choose **Start**. **New key** opens a separate
-creation form.
+fit beside the active key. The count tracks USB connections. A running
+key with USB disconnected still gives you access to the full menu.
+**New key** opens a separate creation form.
 
 | View | Shortcut | What you can do |
 | --- | --- | --- |
@@ -31,7 +39,17 @@ creation form.
 | [Workbench](events.md) | 2 | Switch keys in the sidebar, inspect traffic, check the build or run a reconnect test |
 | [Timeline](../recordings.md) | 3 | Review events from a running key or a saved session without taking control |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../images/emulator/focus-button-dark.webp">
+  <img src="../../images/emulator/focus-button-light.webp" width="1440" height="900" loading="lazy" alt="Focus shows the BOOT button and a pending MakeCredential request.">
+</picture>
+
+<details>
+<summary>Button prompt and key selectors in Focus</summary>
+
 [![Focus shows a live button key with a pending request and two key selectors](../../images/emulator/focus-button.png)](../../images/emulator/focus-button.png)
+
+</details>
 
 Use **Settings** for desktop preferences. Use **Key settings** for the
 selected device, including its USB interfaces, firmware and board.
@@ -44,7 +62,12 @@ selected device, including its USB interfaces, firmware and board.
 | USB/IP | **Open** the host diagnostics and connection test |
 | Font licenses | Read the licenses for the bundled fonts |
 
+<details>
+<summary>Appearance settings</summary>
+
 [![Appearance settings for the emulator window](../../images/emulator/desktop-settings.png)](../../images/emulator/desktop-settings.png)
+
+</details>
 
 Choose **Apply settings** to keep changes in `desktop.toml` in the
 emulator data directory. **T** changes the window theme only.
@@ -63,7 +86,12 @@ an external USB connection even when the host has no local client.
 
 ## Choose where the next registration will live
 
+<details>
+<summary>Board selection in a narrow window</summary>
+
 [![New key at 940 by 660 with the three board choices and Start key visible](../../images/emulator/narrow.png)](../../images/emulator/narrow.png)
+
+</details>
 
 | You want to… | In **New key** | When you stop |
 | --- | --- | --- |
@@ -94,7 +122,12 @@ Select **Workbench**. Leave its export unattached. Ask the [local site](../first
 to register a credential on `alice`. You should now see two rows but
 only one connection.
 
+<details>
+<summary>Two waiting keys in Workbench</summary>
+
 [![Workbench with two simultaneous prompts. The button key is selected.](../../images/emulator/workspace.png)](../../images/emulator/workspace.png)
+
+</details>
 
 This capture uses two temporary keys named `button-lab` and `touch-lab`.
 Both have pending input. In the exercise with `alice` and `observer`,
@@ -136,7 +169,12 @@ beside **Inspect events** in Focus. For a local attachment, use
 For an export-only key, disconnect and reconnect the external USB/IP
 client instead.
 
+<details>
+<summary>The Actions menu on a running key</summary>
+
 [![Connected Native key in Workbench with the actions menu open beside Restart. Stop is the last item.](../../images/emulator/connected.png)](../../images/emulator/connected.png)
+
+</details>
 
 On Picoem, **Actions → Enter BOOTSEL** switches USB/IP to
 [PICOBOOT and mass storage](../backends.md#use-picotool-with-picoem).
@@ -150,7 +188,12 @@ To finish, choose **Actions → Stop**. Check the name **and** the storage
 warning before confirming. This last screenshot is from a separate run
 with a **temporary** `alice`. Choose **Cancel** if you still need it.
 
+<details>
+<summary>The warning before stopping a temporary key</summary>
+
 [![Stop confirmation for temporary alice warns that its state will be deleted and offers Cancel or Stop](../../images/emulator/stop-check.png)](../../images/emulator/stop-check.png)
+
+</details>
 
 A saved key's dialog says its store will remain on disk. After stopping,
 look under **Saved keys** for **Stopped**. Start that same device next

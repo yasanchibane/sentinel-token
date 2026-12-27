@@ -3,10 +3,10 @@
 
 # Keep evidence across attempts
 
-Start with the failed attempt in the test runner. Read its assertion
-or fixture error, then open the recording for **that session**. A key
-can shut down cleanly after a failed test. Two recordings can even have
-identical sequence numbers while belonging to different attempts.
+Find the failed attempt in the test runner. Read its assertion or
+fixture error, then open the recording for the matching **session**.
+Sequence numbers can repeat across attempts. A clean key shutdown
+can follow a failed test.
 
 Save the following reader as `key_report.py` in your project. It uses
 the Python standard library. Run it on trusted local results before
@@ -176,7 +176,12 @@ python key_report.py playwright runs/retry/results.json
 npx playwright show-report runs/retry/html
 ```
 
+<details>
+<summary>First attempt and successful retry</summary>
+
 [![One flaky Playwright test. Run failed and Retry #1 passed in another worker with its own attachments.](../../images/emulator/pw-retries.png)](../../images/emulator/pw-retries.png)
+
+</details>
 
 Open **Run** first. Its error should be `Deliberate retry fixture`.
 Then select **Retry #1**. The report reader printed the following

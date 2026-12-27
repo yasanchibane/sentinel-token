@@ -3,11 +3,12 @@
 
 # Python signatures
 
-Use `from rs_key import Emulator, Library, after, expect` in a script.
-For asyncio import the same names from `rs_key.async_api`. The two
-modules export the same 16 names in `rs-key-sdk` `3.0.0rc2`. Use the
-device returned on context entry. Keep the `Emulator` if you need to
-share its endpoint or copy its store after shutdown.
+Import `Emulator`, `Library`, `after` and `expect` from `rs_key` or
+`rs_key.async_api`. Both modules export the same 16 names in
+`rs-key-sdk` `3.0.0rc2`.
+
+Use the device returned on context entry. Keep the `Emulator` to share
+its endpoint or copy its store after shutdown.
 
 | I have… | Go to |
 | --- | --- |

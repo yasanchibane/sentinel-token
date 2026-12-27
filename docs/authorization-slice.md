@@ -3,10 +3,10 @@
 
 # FIDO authorization slice — design
 
-**RS-Key is not formally verified**. This is the original design and
-measurement plan for `SEC-FIDO-001` (`NoAuthorizationBypass`). The plan
-predates the proof code. It adds no checks, closes no obligations and
-changes no property status. For results, see [Implementation](#implementation).
+**RS-Key is not formally verified**. For the results for `SEC-FIDO-001`
+(`NoAuthorizationBypass`), go to [Implementation](#implementation).
+The design and measurement plan below predates the proof code.
+It adds no checks, closes no obligations and changes no property status.
 
 The goal was to measure the cost of connecting a requirement to its model
 and production code. The design builds on three completed pilots covering
@@ -34,7 +34,7 @@ column identifies the work each one leaves open.
 | `formal/RSKeyTokenExport.tla`, `scripts/formal/export_token_relation.py`, `scripts/formal/generate_token_edges.py` | the A relation serialized to Rust and checked exhaustively on the host, so A's semantics cannot drift from the generated table | give A an oracle *independent* of A: the export is A, so it can only catch transcription errors |
 | `assurance/token_refinement.toml` + `scripts/checks/token_refinement_gate.py` | the ownership ledger for the token half: 11 volatile writers, 14 persistent writers, 7 outcome producers, each with a derived-and-checked disposition | own anything outside the token: the retry budget, the soft lock, the reset window and the walk owner have no ledger anywhere |
 | `formal/RSKeySecurityState.tla` | tier B: 53 actions, the named invariants counted from `Shipped.cfg` in the testing evidence report — six of them are the ones `formal/README.md` maps to Rust, and this cell read `six` for the whole set — `Guard`/`Policy` separation so an invariant can be falsified rather than restated | close the ghost's completeness — see the B map below, where the count is off by ten |
-| `formal/TraceSecurity*.tla`, `scripts/formal/security_trace.py`, `formal/traces/security-phase4.jsonl` | runtime correspondence: a 40-line recorded emulator session replayed as 74 steps, 41 state boundaries, 15 outcome boundaries, 7 gate boundaries, with `R4c` predicting the gate's answer, and eight `TraceSecurityBad*.cfg` — seven registered RED with the invariant each must break named, one a deliberate GREEN control — proving the replay can refuse | reach the property. The row itself prints `distinct_actions=22` of the model's 53, and only **10 of the 21** actions that record this invariant are among them — the whole `credentialManagement` family is unreached, which is the family the one existing Kani harness is about. Nor does it witness a board: the apparatus is `tools/emu` and its fidelity is an assumption nothing here discharges |
+| `formal/TraceSecurity*.tla`, `scripts/formal/security_trace.py`, `formal/traces/security-phase4.jsonl` | runtime correspondence: a 40-line recorded emulator session replayed as 74 steps, 41 state boundaries, 15 outcome boundaries, 7 gate boundaries, with `R4c` predicting the gate's answer, and eight `TraceSecurityBad*.cfg` — seven registered RED with the invariant each must break named, one a deliberate GREEN control — proving the replay can refuse | reach the property. The row itself prints `distinct_actions=22` of the model's 53, and only **10 of the 21** actions that record this invariant are among them — the whole `credentialManagement` family is unreached, which is the family the one existing Kani harness is about. Nor does it witness a board: the apparatus is [`rsk-emu`](https://github.com/RS-Key/rsk-emu) and its fidelity is an assumption nothing here discharges |
 | `formal/comutants.toml` + `scripts/checks/comutate.py` | 69 patched code twins and 4 recorded-unreachable, floored at 0 pending; 11 of them belong to `NoAuthorizationBypass` and all 11 are `expect = "killed"` | falsify a **proof**. Measured: 0 of the 69 `slice` invocations run `cargo kani` — every one is a `cargo test -p …`. The property's only Kani harness is reddened by no recorded mutant |
 | `assurance/configurations.toml` + `scripts/checks/matrix_gate.py` + [assurance matrix](assurance-matrix.md) | the configuration axis: 40 P0-family properties × 31 build configurations = 1240 cells, of which 37 covered, 139 equivalent, 0 conditional, 106 out-of-scope and 958 gap | decide this row's 24 gaps. `SEC-FIDO-001` is `covered` on `firmware`, `equivalent` on `firmware-pico` and `waveshare-one`, `out-of-scope` on the four `no-touch` images, and `gap` on the other 24 |
 | `assurance/threat_clauses.toml` + `scripts/checks/threat_gate.py` | the root: `SEC-FIDO-001`'s `source` names a clause of the [threat model](threat-model.md), `TM-HOST-GATES`, and 39 of 40 P0-family properties are traced across 50 clauses (37 defence, 13 context), 1 untraced | say anything about *sufficiency* — a clause is an anchor, not an argument that the property covers it |
@@ -286,7 +286,7 @@ appear in a reachable definition. Other assumption classes use the
 
 | id | Assumption | Class | Who could discharge it | Expressible in `assumption_gate` today |
 |---|---|---|---|---|
-| `AS-AUTH-1` | `tools/emu` implements the same authorization gates as the firmware, so a recorded session is evidence about the firmware | tool fidelity | a board recording of the same session, compared boundary by boundary | **no** — not a model constant |
+| `AS-AUTH-1` | `rsk-emu` implements the same authorization gates as the firmware, so a recorded session is evidence about the firmware | tool fidelity | a board recording of the same session, compared boundary by boundary | **no** — not a model constant |
 | `AS-AUTH-2` | The build does not ship `always-uv`, so `gate.alwaysUv` is a free state variable rather than pinned true | build configuration | the [matrix](assurance-matrix.md)'s `firmware-always-uv` column, whose settling question already names `SEC-FIDO-001` | **yes, with work** — its *content* is a boolean over `gate.alwaysUv`, which reachable definitions already read (`UvRequired`, `McTokenlessPolicy`, the `mc`/`ga` guards) and `ConfigOp` already flips. A constant pinning it in `Init` and disabling that flip, generated both ways by `gen-configs.sh`, is the same shape `PowerOnClearsScratch2` needed. The obstacle is work, not the gate |
 | `AS-AUTH-3` | A CTAPHID channel id is a routing label the sender writes, so channel ownership is a scoping rule and never an authentication one | threat model | a clause of the [threat model](threat-model.md); `state.rs` states it in prose today | **no** |
 | `AS-AUTH-4` | `PowerOnClearsScratch2` — a real power-on clears the watchdog word the soft lock rides in | platform | the board measurement `assurance/assumptions.toml` already describes | **registered, but not against this slice.** The constant is declared and read only in `RSKeyBootHardening`, and the overlap between the 13 configurations that assign it and the 46 that check `NoAuthorizationBypass` is **zero** (`comm -12` over the two `grep -lw` lists). The soft lock is this slice's clause 3 and the assumption underneath it is the boot module's; borrowing the row without saying so would be the same slice-boundary error this page is written against |
@@ -504,5 +504,5 @@ Only a measurement can replace the estimate.
 
 The [token refinement](token-refinement.md) page describes the implemented
 relation, its Rust checks and its scope. The
-[implementation record](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/authorization-slice-results.md)
+[implementation record](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/authorization-slice-results.md)
 contains the measurements and follow-up from the design exercise.

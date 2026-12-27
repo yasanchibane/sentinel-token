@@ -3,10 +3,10 @@
 
 # Recover without losing the original state
 
-Start with `rsk-emu list` in the [same library](library.md#where-the-files-live).
-Match the saved `id` and name before you change anything. If a PIN change,
-registration or reset lost its reply, check what the application and the
-key recorded before sending another request.
+**Check what changed before retrying.** A lost reply can hide a
+successful PIN change, registration or reset. Run `rsk-emu list` in
+the [same library](library.md#where-the-files-live), match the saved
+`id` and name, then compare the key's state with the application record.
 
 The **owner** holds the store lock and answers the control API. Its
 **worker** runs Native or Picoem. The desktop can close while both
@@ -61,7 +61,12 @@ or listening on a private `--control` path. In the last case, a normal
 `list` can show `reserved` with `process: false` even though the owner
 is healthy. The disabled buttons protect the open store.
 
+<details>
+<summary>A reserved key in Library</summary>
+
 [![Library shows alice In use and waits for its control endpoint. Start and file actions are disabled.](../images/emulator/reserved.png)](../images/emulator/reserved.png)
+
+</details>
 
 Open **Library → Devices** and choose **Refresh**. If the launcher
 used a private path, get the exact path from the launcher and run `rsk-emu status --control PATH` with that value.
@@ -73,6 +78,10 @@ session that opened that path. Never remove lock files or rename live
 directories to force a second writer.
 
 ## The worker stopped
+
+In **Focus**, choose **Inspect events**. Save the failure details before
+using **Key actions (…) → Restart**. Dismissing the warning leaves
+the key unavailable.
 
 In **Workbench**, select the key marked **Unavailable**. Expand the
 inspector and select **Backend failed** in **Events**. In the example,
@@ -91,7 +100,12 @@ For a long session, continue from your [last event cursor](reference/events.md#s
 Keep any [recording](recordings.md) before starting a new one. The
 worker failure can leave it incomplete.
 
+<details>
+<summary>The failed worker and Restart control</summary>
+
 [![Unavailable with Restart in the upper right. Event 2 is backend-failed and fault changes to true.](../images/emulator/worker-failed.png)](../images/emulator/worker-failed.png)
+
+</details>
 
 Here the owner returned the following fields after its worker exited.
 `inspect` also asks for the current prompt. That part can fail with
@@ -117,7 +131,12 @@ rsk-emu restart alice
 rsk-emu status alice
 ```
 
+<details>
+<summary>Recovery in the original session</summary>
+
 [![Events in one session show listening, backend-failed, power-cycle and listening again. The key is exporting.](../images/emulator/worker-up.png)](../images/emulator/worker-up.png)
+
+</details>
 
 In this export-only run, **#2** records the fault, **#3** the restart
 and **#4** the new listener. Check `fault: false` and `listening: true`.
@@ -140,9 +159,19 @@ write. Preserve them before starting the original.
 3. Open **Related snapshots** and select the new entry. Check **Copied
    from** against the original key ID.
 
+<details>
+<summary>Interrupted session warning</summary>
+
 [![The previous session warning on alice with after-interruption entered next to Save snapshot](../images/emulator/interrupted.png)](../images/emulator/interrupted.png)
 
+</details>
+
+<details>
+<summary>Snapshot saved after the interruption</summary>
+
 [![The new after-interruption snapshot refers to alice while the sidebar still marks alice Interrupted](../images/emulator/preserved.png)](../images/emulator/preserved.png)
+
+</details>
 
 The equivalent terminal sequence leaves the original stopped.
 
@@ -176,7 +205,12 @@ The first start reports `interrupted: true` and
 `previous-session-interrupted`. A clean stop clears the marker.
 Refresh **Devices** and check for **Stopped** on the same ID.
 
+<details>
+<summary>Identity after a clean stop</summary>
+
 [![After a clean stop alice retains its ID and the interruption warning is gone](../images/emulator/recovered.png)](../images/emulator/recovered.png)
+
+</details>
 
 If the copy fails an application check, keep the interruption snapshot.
 Try an earlier [known-good snapshot](snapshots.md#discard-the-first-sign-in)

@@ -3,9 +3,9 @@
 
 # Playwright with a USB key
 
-This test registers Alice, refuses her first sign-in and lets her try
-again. It checks the account on the server after each action. A browser
-error alone cannot tell you whether the server created a session.
+Register Alice, deny the first sign-in and approve the retry. Check
+the active account on the server after each action. A browser error
+alone cannot tell you whether the server created a session.
 
 The `page` fixture drives the site. `securityKey` controls the emulated
 device. WebAuthn goes through the browser's USB stack. Run the browser,
@@ -255,7 +255,12 @@ In the local run the trace recorded `input` with `action=deny` on the
 first login. The next assertion reached `Fido2Server.authenticate_complete`
 and the server returned the verified flags.
 
+<details>
+<summary>Passing registration, denial and retry</summary>
+
 [![Passing display test with register, decline and login steps above the four key attachments](../../images/emulator/pw-site.png)](../../images/emulator/pw-site.png)
+
+</details>
 
 Expand **Attachments**. `rs-key-usb` identifies the key at startup.
 `rs-key-interval` bounds this attempt. Open `rs-key-report` to read the

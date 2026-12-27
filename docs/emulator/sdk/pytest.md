@@ -3,10 +3,9 @@
 
 # pytest
 
-Use the `rskey` fixture to give each test a [Device](python-api.md#device).
-pytest starts a temporary key before the test and closes it afterwards.
-A fixture in your project can request `rskey` and pass just the HID path
-to an existing client. The client can be written in any language.
+Request the `rskey` fixture for a temporary [Device](python-api.md#device).
+pytest starts one key per test and closes it afterwards. A project
+fixture can pass just the HID path to an existing client in any language.
 
 ## Install the plugin
 
@@ -204,7 +203,12 @@ python -m pytest -q -n 2 phases.py --rskey-backend both --rskey-export-only \
   --rskey-trace retain-on-failure --rskey-artifacts artifacts --junitxml=phases.xml
 ```
 
+<details>
+<summary>Test failures and fixture errors</summary>
+
 [![pytest reports two failed calls and four fixture errors. JUnit counts eight tests, two failures, four errors and zero skips.](../../images/emulator/pytest-phases.png)](../../images/emulator/pytest-phases.png)
+
+</details>
 
 | Case on each backend | What pytest counted | Archives across both |
 | --- | --- | --- |

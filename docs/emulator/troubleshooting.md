@@ -3,13 +3,16 @@
 
 # Troubleshoot by symptom
 
-Keep the failing key running while you inspect it. Stopping a temporary
-key discards its credentials. If the owner has already gone away,
-[check the saved state](recovery.md) before starting a replacement.
+**Keep the key running.** Stopping a temporary key discards its
+credentials. If its process has already exited, [check the saved
+state](recovery.md) before starting a replacement.
 
 | What you see | Where to start |
 | --- | --- |
 | The shell cannot find the command or the key | [Check the executable and owner](#find-the-running-key) |
+| The USB client is installed but the first connection fails | [Check a temporary USB connection](connections.md#test-usb-before-starting-a-key) |
+| The screen says **Unavailable** after a worker failure | [Read the events and restart the key](recovery.md#the-worker-stopped) |
+| A saved device needs its original build | [Supply the matching worker or board image](library.md#reopen-a-key-with-its-previous-build) |
 | The window shows a key but the application sees nothing | [Find the USB connection](#where-is-the-usb-device) |
 | Linux reports a missing library, an attach failure or no OTP device | [Linux](#linux) |
 | The Mac has USBIP Client.app but startup fails | [macOS](#macos) |
@@ -156,7 +159,12 @@ advanced from 1 to 2. Both client probes worked again. A cached path
 can look identical after a reconnect. Open a new handle from the latest
 status even in that case.
 
+<details>
+<summary>Windows device checks across reconnection</summary>
+
 [![Windows 11. GetInfo finds no local interface after disconnect. After connect the attachment advances to 2, GetInfo returns the versions and PIV SELECT returns 9000.](../images/emulator/windows-reopen.png)](../images/emulator/windows-reopen.png)
+
+</details>
 
 If `session` changed, discard the previous cursor and prompt tokens.
 For `listening=no`, check [display setup](desktop/input.md#touchscreen)
@@ -209,7 +217,12 @@ The [FIDO-only profile](reference/profile.md#expose-only-fido) produced `ready=y
 `otp_hid=no`. Its `build.interfaces` contained only `fido`. Installing
 a keyboard driver would leave that configuration unchanged.
 
+<details>
+<summary>FIDO-only and default builds on Linux</summary>
+
 [![Linux ARM64. The FIDO-only build has no OTP handle. On a separate default key the OTP firmware report reads 5.8.0.](../images/emulator/linux-otp-check.png)](../images/emulator/linux-otp-check.png)
+
+</details>
 
 The lower half shows a different temporary key after reconnect. To
 check the default interfaces, save [otp_status.py](integrations.md#otp-status-py)
@@ -359,7 +372,12 @@ On the default Native key all three systems passed GetInfo but
 The helper looks up the reader selected by the owner. By default the
 owner watches only the two HID paths on this configuration.
 
+<details>
+<summary>PC/SC discovery on macOS</summary>
+
 [![macOS with MacUSBIP. With CCID configured, the first run shows reader=no. A separate launch with --wait-pcsc gets reader=yes and PIV SELECT 9000.](../images/emulator/mac-pcsc-check.png)](../images/emulator/mac-pcsc-check.png)
+
+</details>
 
 First read `build.interfaces` in `rsk-emu status alice`. If `ccid` is
 absent, enabling the wait alone fails with `--wait-pcsc needs CCID`.

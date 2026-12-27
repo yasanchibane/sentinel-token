@@ -3,10 +3,9 @@
 
 # TypeScript and Node.js
 
-Use `@rs-key/sdk` from Node.js 22 or later. You can start a key,
-answer a browser prompt or run [a USB test with `node:test`](#test-usb-with-node-alone).
-The package exports ES modules and TypeScript declarations. The
-[Playwright integration](playwright.md) is optional.
+Use Node.js 22 or later. The `@rs-key/sdk` package exports ES modules
+and TypeScript declarations. Start with a [USB test using `node:test`](#test-usb-with-node-alone)
+or [drive a sign-in with Playwright](playwright.md).
 
 ## Install in another project
 
@@ -124,7 +123,12 @@ npx tsc --strict --target ES2022 --module NodeNext --types node reconnect.test.t
 node --test --test-reporter=spec reconnect.test.js
 ```
 
+<details>
+<summary>Both Node USB reconnect tests</summary>
+
 [![node:test passes both USB reconnect tests with zero failures and zero skips](../../images/emulator/sdk-reconnect.png)](../../images/emulator/sdk-reconnect.png)
+
+</details>
 
 The **session** stays the same and the **attachment** increases.
 While unplugged, `hid` is `null`. After reconnect, open the new

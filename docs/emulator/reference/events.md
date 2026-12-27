@@ -3,11 +3,10 @@
 
 # Status, events and failures
 
-Run `rsk-emu status alice` to see what the key is doing now. To
-explain how it got there, follow one `session` through the event log.
-For example, a `confirmed` event tells you the user answered. The
-corresponding `usb-response` tells you how the key answered the host.
-Only the application can tell you whether the login succeeded.
+Run `rsk-emu status alice` for the current state. To diagnose a sign-in,
+follow one `session` through the log. A `confirmed` event records the
+user's input. The matching `usb-response` records the key's reply.
+Check the account in the application to see whether sign-in succeeded.
 
 ## Read status
 
@@ -70,7 +69,12 @@ We used a Python FIDO client with the [sample site](../first-key.md)
 and a Native button key on macOS. We refused one login and approved
 the next.
 
+<details>
+<summary>Denial and retry in events 53–69</summary>
+
 [![Event 57 answers 53 with status 27. After marker 58, event 69 answers 65 with status 00.](../../images/emulator/watch-login.png)](../../images/emulator/watch-login.png)
+
+</details>
 
 | Rows | Interpretation |
 | --- | --- |

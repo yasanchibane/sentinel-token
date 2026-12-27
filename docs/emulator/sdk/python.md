@@ -3,10 +3,9 @@
 
 # Python
 
-Use `rs_key` from a script or a synchronous test. If your application
-already runs an event loop, use [asyncio](asyncio.md) from the same
-package. Both need Python 3.10 or later and a separate
-[`rsk-emu` executable](../overview.md#start-here).
+Install Python 3.10 or later and the [emulator](../overview.md#start-here)
+separately. Import `rs_key` in a synchronous test or use the package's
+[asyncio API](asyncio.md) if your application runs an event loop.
 
 ## Install in your project
 
@@ -166,7 +165,12 @@ and select **GetAssertion**. In this run the row labelled **← #44**
 points back to request 44. The selected reply has `seq` 50,
 `request_seq` 44 and `status_code` `00`.
 
+<details>
+<summary>A recorded GetAssertion reply</summary>
+
 [![The recorded GetAssertion reply points to request 44 on attachment 1](../../images/emulator/sdk-response.png)](../../images/emulator/sdk-response.png)
+
+</details>
 
 Sequence numbers vary. Use `request_seq` to pair each response with
 its request. If the client exits with an error, the script can exit

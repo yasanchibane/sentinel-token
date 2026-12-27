@@ -3,10 +3,9 @@
 
 # Tested combinations
 
-For a local USB application, start with the row for the OS that runs
-the application. If a VM imports the key, check the guest's interfaces.
-A working [control connection](control.md) alone tells you nothing about
-the browser or smart card service.
+Find the OS that opens the USB device. For a VM, check the guest's
+interfaces. Even with a working [control connection](control.md), you
+still need to verify that the browser or smart card service sees the key.
 
 ## Local USB on three systems
 
