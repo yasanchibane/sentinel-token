@@ -81,11 +81,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798286147,
-        "narHash": "sha256-F81KG18bEUDcJUy2TFBTm55koE0NqLByXVNCQ7tOYrw=",
+        "lastModified": 1798403480,
+        "narHash": "sha256-CQPTj003s5tk3Q19iYlt7jvepChGmWkFPwMjXEvl1dw=",
         "owner": "RS-Key",
         "repo": "python-rs-key-sdk",
-        "rev": "10bae5b918dbd1076b67e97665f94f2e980dcf20",
+        "rev": "3c5a02c19ea5f47e610c9efd8ac21c24d8acdf10",
         "type": "github"
       },
       "original": {
@@ -117,11 +117,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798288127,
-        "narHash": "sha256-ILoLZA9SHZFH2ywKfB73zhNf65u1NkObhejWiok3gOE=",
+        "lastModified": 1798403478,
+        "narHash": "sha256-ayjMs+s7xcQEXUs7ReKXl2N2mGGiU9ak2aibrfzjrPs=",
         "owner": "RS-Key",
         "repo": "rsk-cli",
-        "rev": "a1e250a1e570e3a0a00857b45f6b55207baabb33",
+        "rev": "78599e8c3122c9525b6e06374757f4b2708eed60",
         "type": "github"
       },
       "original": {
@@ -133,11 +133,11 @@
     "rsk-emu": {
       "flake": false,
       "locked": {
-        "lastModified": 1798389859,
-        "narHash": "sha256-KMm6FvMEW+YJSXAVbl4pywDewgMyQFSQ3d9zhhrgk2E=",
+        "lastModified": 1798403831,
+        "narHash": "sha256-UABoltAAD5nf10+UVHbuHK+BJYy6wX9LxHLxxCSuN6A=",
         "owner": "RS-Key",
         "repo": "rsk-emu",
-        "rev": "a7569445b4573e3ef09b17189a399186d82e02a6",
+        "rev": "15c03fcb28a234520da97065110ff1a99e080c1b",
         "type": "github"
       },
       "original": {
@@ -159,11 +159,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798286147,
-        "narHash": "sha256-TAPRCVcd/UiNXUs3Vr1LnYiglk6ns8SsGSz7nCsjGmw=",
+        "lastModified": 1798403495,
+        "narHash": "sha256-deNcdmRslQv+y4qgwGYhMn4DxVog2Ja+c0D0AAX/pdM=",
         "owner": "RS-Key",
         "repo": "rsk-tui",
-        "rev": "595e03e180e425df7985b02a65b5120161afe390",
+        "rev": "1682f5c5c9fa8539df1fa6e17538ace782e1cf5c",
         "type": "github"
       },
       "original": {
@@ -214,11 +214,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798286147,
-        "narHash": "sha256-84hRxvq8nA/LyOaBs0Ar3hrfreSMvXS4gEgRPxj28+U=",
+        "lastModified": 1798403481,
+        "narHash": "sha256-yZbLf9pZkeDpNHUeA9pl6KexMfJntkD2qglD0xXqois=",
         "owner": "RS-Key",
         "repo": "typescript-rs-key-sdk",
-        "rev": "12abd5d09544b4a51f0caedef3eaa7dd7079c47b",
+        "rev": "edeed6f716af1747c4805bd65d44ded2f3806056",
         "type": "github"
       },
       "original": {
