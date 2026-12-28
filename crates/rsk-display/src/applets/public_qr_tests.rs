@@ -6,6 +6,30 @@ use crate::applets::admin_tests::{back, taps};
 use crate::tests::{Env, nowhere};
 
 #[test]
+fn each_scan_shows_its_page_number_and_whether_more_scans_are_needed() {
+    let env = Env::new();
+    let bytes = [0; PAGE + 1];
+    for (size, title, page, total) in [
+        (PAGE, "Public data", 1, 1),
+        (PAGE + 1, "Scan in order", 1, 2),
+        (PAGE + 1, "Scan in order", 2, 2),
+    ] {
+        let taps_before_exit = usize::from(page == 2);
+        let mut ui = env.ui(taps(&[nowhere(), back()][1 - taps_before_exit..]));
+        env.local(&mut ui).public_qr(Format::X509, &bytes[..size]);
+        assert!(ui.touch.0.is_empty());
+        let mut expected = env.ui(taps(&[]));
+        rsk_ui::render_key_bytes(&mut expected.frame(), title, &[], page, total).unwrap();
+        // The QR blit follows the title and page counter in a separate transfer.
+        assert_eq!(
+            ui.panel.frame_hashes.last(),
+            Some(&expected.panel.raster_hash()),
+            "{page}/{total}"
+        );
+    }
+}
+
+#[test]
 fn each_export_page_draws_a_centered_matrix_with_a_white_quiet_zone() {
     let env = Env::new();
     let data = [0; PAGE + 1];
