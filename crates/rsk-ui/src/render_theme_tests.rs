@@ -22,6 +22,25 @@ fn splash_edges_blend_into_the_panel_outside_and_the_logo_inside() {
 }
 
 #[test]
+fn primary_and_secondary_buttons_keep_their_own_caption_colors() {
+    for palette in [Theme::Dark, Theme::Light, Theme::Nord] {
+        for (rect, label, fill, ink) in [
+            (ALLOW_RECT, "Allow", theme::APPROVE, theme::ON_ACTION),
+            (BACKUP_SEAL_RECT, "Seal backup", theme::KEY_BG, theme::TEXT),
+        ] {
+            let mut panel = Rec::new();
+            palette
+                .with(|| button(&mut panel, rect, label, fill))
+                .unwrap();
+            assert!(
+                has_color(&panel, rect, palette.color(ink)),
+                "{palette:?} {label}"
+            );
+        }
+    }
+}
+
+#[test]
 fn theme_picker_marks_only_the_selected_row_and_keeps_swatches_in_their_own_colors() {
     assert_eq!(Theme::on_page(0).next(), Some(Theme::Dark));
     assert_eq!(Theme::on_page(0).nth(1), Some(Theme::Light));

@@ -4,6 +4,62 @@
 use super::*;
 
 #[test]
+fn theme_ids_keep_their_order_across_pages_and_a_missing_custom_slot() {
+    use Theme::*;
+    let first = [Dark, Light, Mocha, Nord, Gruvbox];
+    let second = [TokyoNight, RosePine, Solarized, Tomorrow];
+    assert!(Theme::on_page(0).eq(first));
+    assert!(Theme::on_page(1).eq(second));
+    assert!(Theme::on_page(2).next().is_none());
+    for (id, theme) in (0u8..).zip(first.into_iter().chain(second).chain([Custom])) {
+        assert_eq!(Theme::from_id(id), theme);
+        assert_eq!(theme as u8, id);
+    }
+    assert_eq!(Theme::from_id(u8::MAX), Dark);
+    assert_eq!(Gruvbox.page(), 0);
+    assert_eq!(TokyoNight.page(), 1);
+    assert_eq!(Custom.page(), 0);
+}
+
+#[test]
+fn custom_colors_keep_the_warning_and_deny_colors_intact() {
+    let colors = [
+        [8, 8, 8],
+        [32, 44, 56],
+        [64, 64, 64],
+        [240, 240, 240],
+        [80, 160, 240],
+    ];
+    Theme::Custom.restore(Some(colors));
+    assert_eq!(Theme::current(), Theme::Custom);
+    assert_eq!(Theme::Custom.page(), 1);
+    assert_eq!(Theme::on_page(1).last(), Some(Theme::Custom));
+    for (role, slot) in [
+        (BG, 0),
+        (SURFACE, 1),
+        (KEY_BG, 2),
+        (CHIP, 2),
+        (TEXT, 3),
+        (TEXT_2, 3),
+        (ACCENT, 4),
+        (ACCENT_TEXT, 4),
+        (BORDER_FIELD, 4),
+    ] {
+        let [r, g, b] = colors[slot];
+        let expected = rgb(r, g, b);
+        assert_ne!(expected, role, "fixture must change the RGB565 value");
+        assert_eq!(color(role), expected);
+    }
+    assert_eq!(color(APPROVE), color(ACCENT));
+    for role in [DENY, ON_ACTION, WARN, DANGER] {
+        assert_eq!(color(role), role);
+    }
+    Theme::Custom.restore(None);
+    assert_eq!(Theme::current(), Theme::Dark);
+    assert_eq!(Theme::choices().last(), Some(Theme::Tomorrow));
+}
+
+#[test]
 fn reference_frames_restore_the_callers_palette() {
     assert_eq!(Theme::current(), Theme::Dark);
     Theme::Light.with(|| {

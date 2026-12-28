@@ -972,7 +972,13 @@ fn piv_extra_body_frame(d: &mut Rec, rows: &[PivExtraRow], page: u16, total: u16
     if page_count(total) > 1 {
         render_pager(d, page, page_count(total)).unwrap();
     }
-    render_hold_button(d, crate::RETIRED_ACTION, "Choose slot", theme::ACCENT_FILL).unwrap();
+    render_hold_button(
+        d,
+        crate::Rect::new(13, 282, 214, 34),
+        "Choose slot",
+        theme::ACCENT_FILL,
+    )
+    .unwrap();
 }
 
 fn piv_extra_frame(d: &mut Rec, rows: &[PivExtraRow], page: u16, total: u16) {
