@@ -125,7 +125,7 @@ pub fn public_key<S: Storage>(fs: &mut Fs<S>, role: Role, out: &mut [u8]) -> Res
 }
 
 fn digest(key: &[u8]) -> Result<[u8; 20], Sw> {
-    let mut tmp = [0; PUBLIC_MAX + 3];
+    let mut tmp = [0; FINGERPRINT_CAPACITY];
     let mut w = Writer::new(&mut tmp);
     w.prefix(key)?;
     Ok(rsk_crypto::sha1(w.bytes()?))
@@ -169,7 +169,7 @@ impl<S: Storage> Signer<'_, S> {
         let algo = *self.primary.get(5).ok_or(Sw::WRONG_DATA)?;
         let fp = digest(self.primary)?;
         let mut stamp = self.primary.get(1..5).ok_or(Sw::WRONG_LENGTH)?;
-        let mut payload = [0; PUBLIC_MAX * 2 + 64];
+        let mut payload = [0; BINDING_CAPACITY];
         let mut w = Writer::new(&mut payload);
         w.prefix(self.primary)?;
         if role == Role::Sign {
@@ -253,6 +253,11 @@ impl<S: Storage> Signer<'_, S> {
         out.packet(PacketHeader::Signature, s.bytes()?)
     }
 }
+
+// The v4 fingerprint input starts with 0x99 and a two-byte packet length.
+const FINGERPRINT_CAPACITY: usize = PUBLIC_MAX + 3;
+// A binding covers the primary key and a subkey, their prefixes and the signature metadata.
+const BINDING_CAPACITY: usize = PUBLIC_MAX * 2 + 64;
 
 // Reserve both MPI lengths for EC signatures and the widest possible RSA
 // signature for the selected modulus. Reject oversized sets before any PSO.

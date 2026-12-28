@@ -43,6 +43,14 @@ fn offline_card() {
         assert!(!fs.has_key(EF_PK_SIG));
         apply(&dev, &mut fs, &mut rng, ADMIN, setup()).unwrap();
         assert!(apply(&dev, &mut fs, &mut rng, ADMIN, setup()).is_err());
+        let mut public = [0; PUBLIC_MAX];
+        let size = public_key(&mut fs, Role::Decrypt, &mut public).unwrap();
+        let kdf = if matches!(algo, Algorithm::P384) {
+            [3, 1, 9, 8]
+        } else {
+            [3, 1, 8, 7]
+        };
+        assert!(public.get(..size).unwrap().ends_with(&kdf));
         let mut deny = Decline;
         assert_eq!(
             certificate(&dev, &mut fs, &mut rng, ADMIN, USER, b"Test", &mut deny),
@@ -78,6 +86,16 @@ fn offline_card() {
             let (body, next) = rest.split_at_checked(len).unwrap();
             if tag == 0xcd {
                 assert_eq!(body, uid);
+            } else if tag == 0xc2 {
+                // Skip the hashed fields, issuer and two digest bytes. EC signatures have two MPIs.
+                let mut values = body.get(29..).unwrap();
+                for _ in 0..2 {
+                    let (bits, rest) = values.split_first_chunk::<2>().unwrap();
+                    let bits = usize::from(u16::from_be_bytes(*bits));
+                    assert!((1..=384).contains(&bits));
+                    values = rest.get(bits.div_ceil(8)..).unwrap();
+                }
+                assert!(values.is_empty());
             } else {
                 assert_eq!(body.first(), Some(&4));
             }
@@ -92,6 +110,164 @@ fn offline_card() {
 }
 
 #[test]
+fn certificate_requires_locally_generated_subkeys() {
+    let dev = device();
+    let mut fs = Fs::new(RamStorage::new());
+    let mut rng = Rand(0);
+    let setup = Action::Set {
+        algo: Algorithm::P256,
+        time: 1,
+        touch: Touch::On,
+    };
+    apply(&dev, &mut fs, &mut rng, ADMIN, setup).unwrap();
+    origin::mark(&mut fs, EF_PK_DEC, origin::ORIGIN_IMPORTED).unwrap();
+    let mut yes = rsk_sdk::AlwaysConfirm;
+    assert_eq!(
+        certificate(&dev, &mut fs, &mut rng, ADMIN, USER, b"Test", &mut yes),
+        Err(Sw::CONDITIONS_NOT_SATISFIED)
+    );
+    assert_eq!(crate::info::read_info(&mut fs).sig_count, 0);
+    assert!(!fs.has_data(EF_CH_1));
+}
+
+#[test]
+fn local_generation_checks_the_timestamp_and_requested_key_size() {
+    for (algo, bits) in [
+        (Algorithm::Rsa2048, Some(2048)),
+        (Algorithm::Rsa3072, Some(3072)),
+        (Algorithm::Rsa4096, Some(4096)),
+        (Algorithm::P256, None),
+    ] {
+        assert_eq!(algo.rsa_bits(), bits);
+    }
+    let dev = device();
+    let mut fs = Fs::new(RamStorage::new());
+    let mut rng = Rand(0);
+    for (algo, time) in [(Algorithm::P256, 0), (Algorithm::Rsa2048, 1)] {
+        let action = Action::Generate {
+            role: Role::Sign,
+            algo,
+            time,
+            touch: Touch::On,
+            rsa: None,
+        };
+        assert_eq!(
+            apply(&dev, &mut fs, &mut rng, ADMIN, action),
+            Err(Sw::WRONG_DATA)
+        );
+        assert!(!fs.has_key(EF_PK_SIG));
+        assert!(!fs.has_data(EF_TS_SIG));
+    }
+}
+
+#[test]
+fn admin_check_and_touch_policy_follow_the_selected_slot() {
+    let dev = device();
+    let mut fs = Fs::new(RamStorage::new());
+    let mut rng = Rand(0);
+    assert!(verify_admin(&dev, &mut fs, &mut rng, b"00000000").is_err());
+    verify_admin(&dev, &mut fs, &mut rng, ADMIN).unwrap();
+    for (touch, mode) in [
+        (Touch::On, 1),
+        (Touch::Off, 0),
+        (Touch::Permanent, UIF_PERMANENT),
+    ] {
+        apply(
+            &dev,
+            &mut fs,
+            &mut rng,
+            ADMIN,
+            Action::Touch(Role::Decrypt, touch),
+        )
+        .unwrap();
+        let mut policy = [0; 2];
+        assert_eq!(fs.read(EF_UIF_DEC, &mut policy), Some(2));
+        assert_eq!(policy, [mode, 0x20]);
+    }
+}
+
+#[test]
+fn a_single_remaining_public_record_keeps_a_slot_occupied() {
+    let dev = device();
+    let mut fs = Fs::new(RamStorage::new());
+    prepare(&dev, &mut fs, &mut Rand(0)).unwrap();
+    let role = Role::Sign;
+    for fid in [EF_PB_SIG, EF_FP_SIG, EF_TS_SIG] {
+        assert_eq!(vacant(&mut fs, role, Touch::On), Ok(()));
+        fs.put(fid, &[1]).unwrap();
+        assert_eq!(
+            vacant(&mut fs, role, Touch::On),
+            Err(Sw::CONDITIONS_NOT_SATISFIED)
+        );
+        fs.force_delete(fid).unwrap();
+    }
+}
+
+#[test]
+fn a_certificate_or_an_rsa_request_independently_blocks_bulk_generation() {
+    let dev = device();
+    let mut fs = Fs::new(RamStorage::new());
+    let mut rng = Rand(0);
+    prepare(&dev, &mut fs, &mut rng).unwrap();
+    for algo in [Algorithm::Rsa2048, Algorithm::P256] {
+        if matches!(algo, Algorithm::P256) {
+            fs.put(EF_CH_1, b"existing").unwrap();
+        }
+        let action = Action::Set {
+            algo,
+            time: 1,
+            touch: Touch::On,
+        };
+        assert_eq!(
+            apply(&dev, &mut fs, &mut rng, ADMIN, action),
+            Err(Sw::CONDITIONS_NOT_SATISFIED)
+        );
+        assert!(ROLES.iter().all(|role| !fs.has_key(role.key())));
+    }
+}
+
+#[test]
+fn cardholder_fields_write_only_their_own_records() {
+    let mut fs = Fs::new(RamStorage::new());
+    let dev = device();
+    let mut rng = Rand(0);
+    for action in [
+        Action::Name(b"Example"),
+        Action::Login(b"test"),
+        Action::Language(b"en"),
+    ] {
+        apply(&dev, &mut fs, &mut rng, ADMIN, action).unwrap();
+    }
+    for invalid in [b"e".as_slice(), b"ENG", b"eN", b"eng"] {
+        assert_eq!(
+            apply(&dev, &mut fs, &mut rng, ADMIN, Action::Language(invalid)),
+            Err(Sw::WRONG_DATA)
+        );
+    }
+    for (fid, value) in [
+        (EF_CH_NAME, b"Example".as_slice()),
+        (EF_LOGIN_DATA, b"test"),
+        (EF_LANG_PREF, b"en"),
+    ] {
+        let mut buf = [0; 32];
+        let n = fs.read(fid, &mut buf).unwrap();
+        assert_eq!(buf.get(..n), Some(value));
+    }
+}
+
+#[test]
+fn both_pin_fields_can_reach_the_card_limit_in_one_change() {
+    let dev = device();
+    let mut fs = Fs::new(RamStorage::new());
+    let mut rng = Rand(0);
+    let old = [b'2'; PIN_MAX_LEN];
+    let new = [b'3'; PIN_MAX_LEN];
+    apply(&dev, &mut fs, &mut rng, USER, Action::ChangeUser(&old)).unwrap();
+    apply(&dev, &mut fs, &mut rng, &old, Action::ChangeUser(&new)).unwrap();
+    login(&dev, &mut fs, &mut rng, PW1_MODE81, &new).unwrap();
+}
+
+#[test]
 fn offline_recovery_changes_only_the_selected_secret() {
     let mut fs = Fs::new(RamStorage::new());
     let dev = device();
@@ -102,11 +278,18 @@ fn offline_recovery_changes_only_the_selected_secret() {
     run(ADMIN, Action::ChangeAdmin(b"13579113")).unwrap();
     assert!(run(ADMIN, Action::ResetCode(b"02468024")).is_err());
     run(b"13579113", Action::ResetCode(b"02468024")).unwrap();
+    assert_eq!(
+        run(b"0246802", Action::Recover(USER)),
+        Err(Sw::WRONG_LENGTH)
+    );
     assert!(run(b"02468025", Action::Recover(USER)).is_err());
     run(b"02468024", Action::Recover(USER)).unwrap();
     run(USER, Action::ChangeUser(b"135791")).unwrap();
     run(b"13579113", Action::ResetCode(&[])).unwrap();
-    assert!(run(b"02468024", Action::Recover(USER)).is_err());
+    assert_eq!(
+        run(b"02468024", Action::Recover(USER)),
+        Err(Sw::WRONG_LENGTH)
+    );
     run(b"13579113", Action::Unblock(USER)).unwrap();
     login(&dev, &mut fs, &mut rng, PW1_MODE81, USER).unwrap();
 }
