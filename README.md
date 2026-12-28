@@ -4,8 +4,8 @@
 <p align="center">
   <a href="https://rskey.dev/">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RS-Key/.github/main/profile/assets/cover-dark.webp">
-      <img src="https://raw.githubusercontent.com/RS-Key/.github/main/profile/assets/cover-light.webp" width="100%" alt="RS-Key firmware on a Waveshare RP2350-One and a touchscreen key asking you to approve a GitHub sign-in">
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RS-Key/.github/8ef401e499b16b30350b83956924eb3f6fbdd02f/profile/assets/cover-dark.webp">
+      <img src="https://raw.githubusercontent.com/RS-Key/.github/8ef401e499b16b30350b83956924eb3f6fbdd02f/profile/assets/cover-light.webp" width="100%" alt="RS-Key firmware on a Waveshare RP2350-One and a touchscreen key asking you to approve a GitHub sign-in">
     </picture>
   </a>
 </p>
