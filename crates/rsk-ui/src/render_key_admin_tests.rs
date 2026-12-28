@@ -20,6 +20,42 @@ fn openpgp_identity_shows_the_user_id_and_clears_it_after_the_last_backspace() {
 }
 
 #[test]
+fn confirmation_keeps_both_notice_lines_above_the_hold_button() {
+    let mut actual = Rec::new();
+    render_key_confirm(
+        &mut actual,
+        "Delete?",
+        &["First", "Second"],
+        "Delete",
+        theme::DANGER_FILL,
+    )
+    .unwrap();
+    let mut expected = Rec::new();
+    back_button(&mut expected, PK_BACK_RECT, theme::ACCENT).unwrap();
+    text(
+        &mut expected,
+        "Delete?",
+        EgPoint::new(MIDX, 78),
+        Role::Strong,
+        FG,
+    )
+    .unwrap();
+    for (line, y) in [("First", 116), ("Second", 141)] {
+        text(
+            &mut expected,
+            line,
+            EgPoint::new(MIDX, y),
+            Role::Body,
+            theme::TEXT_2,
+        )
+        .unwrap();
+    }
+    render_hold_button(&mut expected, DEL_HOLD_RECT, "Delete", theme::DANGER_FILL).unwrap();
+    assert_eq!(actual.px, expected.px);
+    assert!(!actual.oob && !expected.oob);
+}
+
+#[test]
 fn card_controls_draw_their_content_and_clear_the_previous_page_in_both_themes() {
     for palette in [theme::Theme::Dark, theme::Theme::Light] {
         palette.with(|| {

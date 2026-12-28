@@ -75,6 +75,14 @@ fn retired_slot_titles_number_from_the_wire_value() {
     assert_eq!(retired_title(0x81, &mut buf), "Retired #0");
     assert_eq!(retired_title(0x82, &mut buf), "Retired #1");
     assert_eq!(retired_title(0x95, &mut buf), "Retired #20");
+    for (slot, title) in [
+        (0x9a, "9A Auth"),
+        (0x9c, "9C Sign"),
+        (0x9d, "9D Key Mgmt"),
+        (0x9e, "9E Card Auth"),
+    ] {
+        assert_eq!(retired_title(slot, &mut buf), title);
+    }
 }
 
 #[test]
@@ -663,6 +671,53 @@ fn piv_slot_frame(d: &mut Rec, v: &PivSlotView) {
     )
     .unwrap();
     render_hold_button(d, KEY_ACTION, "Manage slot", theme::ACCENT_FILL).unwrap();
+}
+
+#[test]
+fn empty_piv_slots_show_the_right_setup_hint_and_permitted_action() {
+    for (slot, cert, hint, action) in [
+        (0xf9, false, "Attestation only.", None),
+        (
+            0x9a,
+            true,
+            "Certificate stored, no key.",
+            Some("Manage slot"),
+        ),
+        (
+            0x9a,
+            false,
+            "Choose a key and policies.",
+            Some("Generate key"),
+        ),
+    ] {
+        let mut actual = Rec::new();
+        render_piv_slot(
+            &mut actual,
+            &PivSlotView {
+                slot,
+                cert,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut expected = Rec::new();
+        empty_slot(&mut expected, Glyph::Cpu, "No key in this slot", hint).unwrap();
+        if let Some(label) = action {
+            render_hold_button(
+                &mut expected,
+                Rect::new(13, 270, 214, 40),
+                label,
+                theme::ACCENT_FILL,
+            )
+            .unwrap();
+        }
+        let body = 120 * usize::from(PANEL_W);
+        assert!(
+            actual.px[body..] == expected.px[body..],
+            "{slot:02x} {hint}"
+        );
+        assert!(!actual.oob && !expected.oob);
+    }
 }
 
 #[test]

@@ -5,6 +5,21 @@ use super::*;
 use crate::theme::Theme;
 
 #[test]
+fn onboarding_lock_has_a_tinted_background_only_in_light_mode() {
+    for (palette, disc) in [
+        (Theme::Dark, theme::SURFACE),
+        (Theme::Light, theme::TINT_BLUE),
+        (Theme::Nord, theme::SURFACE),
+    ] {
+        let mut panel = Rec::new();
+        palette
+            .with(|| render(&mut panel, &Screen::Onboard))
+            .unwrap();
+        assert_eq!(panel.at(96, 68), palette.color(disc), "{palette:?}");
+    }
+}
+
+#[test]
 fn splash_edges_blend_into_the_panel_outside_and_the_logo_inside() {
     let blue = theme::LOGO_BLUE;
     let white = Rgb565::new(31, 63, 31);
