@@ -3,6 +3,10 @@
 
 use super::*;
 
+#[cfg(feature = "pqc-attestation")]
+#[path = "vendor_pq_tests.rs"]
+mod pq_tests;
+
 #[path = "vendor_channel_tests.rs"]
 mod channel;
 
@@ -2275,8 +2279,12 @@ fn undefined_vendor_subcommand_is_invalid_parameter() {
     let (mut fs, mut rng, mut st) = setup();
     let mut req = [0u8; 128];
     let mut out = [0u8; 64];
-    // 0x10 is the first id past the last one served (CONFIG_COMMANDS, 0x0F).
-    for subcmd in [0x00u64, 0x10, 0x7F] {
+    let first_unknown = if cfg!(feature = "pqc-attestation") {
+        0x15
+    } else {
+        0x10
+    };
+    for subcmd in [0x00u64, first_unknown, 0x7F] {
         for parameters in [false, true] {
             let mut enc = Encoder::new(Cursor::new(&mut req[..]));
             enc.map(1 + u64::from(parameters))
@@ -2934,7 +2942,7 @@ fn an_att_chain_stored_by_a_build_with_a_larger_cap_does_not_fault_the_state_pro
 
 /// `vendor::pin_gate` takes the device-PIN branch only when the presence backend
 /// can COLLECT one, and `uv_available()` is false on every backend but the
-/// trusted display (`crates/rsk-sdk/src/presence.rs:92`). `EF_DEVICE_PIN` is not a
+/// trusted display (`crates/rsk-sdk/src/presence.rs[fn uv_available]`). `EF_DEVICE_PIN` is not a
 /// display-only record: `is_fido_fid` keeps it, so it survives a reflash from a
 /// display image to a screenless one — and then the branch that would ask for it
 /// cannot run, `EF_PIN` is absent, and the gate falls through to `Ok(())`.
@@ -3641,6 +3649,9 @@ mod config_lock;
 /// module's fixtures.
 #[path = "vendor_caps_tests.rs"]
 mod config_commands;
+
+#[path = "vendor_theme_tests.rs"]
+mod vendor_theme_tests;
 
 #[path = "vendor_pad_tests.rs"]
 mod vendor_pad_tests;

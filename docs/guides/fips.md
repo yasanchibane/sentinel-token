@@ -1,26 +1,25 @@
-# FIPS-style profile (`fips-profile`)
+# FIPS-style profile
 
-An **opt-in build flavor** that bakes a locked, FIPS-style algorithm policy
-into the image. Nothing is removed from the codebase or from the default
-build. Without the flag the firmware is byte-for-byte the usual one. With
-it, the policy is part of the signed image. Once
-[secure boot](../production.md#stage-2--secure-boot) is enabled the device
-runs nothing but that signed image: a policy you cannot toggle off at
-runtime, because there is no runtime knob to toggle.
+<span id="fips-style-profile-fips-profile"></span>Use this profile to test how your deployment handles a restricted
+set of FIDO and PIV algorithms. **RS-Key has no FIPS 140-3 validation.**
+There is no CMVP certificate, validated module boundary or tested
+entropy source.
+
+First [check the current profile](#verifying-a-device-runs-the-profile)
+and [review existing credentials](#migrating-a-device-into-the-profile).
+The profile is part of the firmware image. To enforce it with
+[Secure Boot](../production.md#stage-1--secure-boot), control which images
+you sign with the keys the board trusts.
+
+From the firmware checkout, choose one of these builds.
 
 ```sh
 bash scripts/build.sh --features fips-profile
 # or the reproducible Nix target (same flag):
 nix build .#firmware-fips
-# then sign + flash as usual (production.md)
 ```
 
-> **A profile, not a validation.** Nothing here is FIPS 140-3 *validated*:
-> no CMVP certificate, no validated module boundary, no tested entropy
-> source. This profile restricts the device to FIPS-approved *algorithms*
-> and documents exactly where the line is drawn. If your compliance regime
-> needs a certificate number, this is not it. If it needs "the device will
-> not negotiate a non-approved algorithm," this is exactly it.
+Follow [production setup](../production.md) for signing and installation.
 
 ## What the profile locks
 
@@ -44,8 +43,8 @@ Two things worth reading carefully:
   asks for `-47` anyway, `makeCredential` maps it to "unsupported" and
   declines. There is no path to a *new* secp256k1 FIDO credential.
 - **RSA-1024 is blocked on two independent gates**: the generation template
-  parser (`crates/rsk-piv/src/keygen.rs:48-51`) and the separate import path
-  (`crates/rsk-piv/src/keygen.rs:610-612`), which does not go through that parser. So neither
+  parser (`crates/rsk-piv/src/keygen.rs:49-52`) and the separate import path
+  (`crates/rsk-piv/src/keygen.rs:671-673`), which does not go through that parser. So neither
   `ykman piv keys generate ... RSA1024` nor importing an external 1024-bit
   key onto a slot succeeds. Both return `6A 80` (incorrect data).
 
@@ -107,58 +106,31 @@ ykman fido info        # Minimum PIN length: 6
 ykman info             # firmware version, applet capabilities
 ```
 
-A profile build shows `Minimum PIN length: 6`. The absence of `-47` (ES256K)
-is *not* something `ykman fido info` prints. It lists the AAGUID, options,
-PIN retries and minimum PIN length, but not the COSE `algorithms` array. To
-confirm secp256k1 is gone you need a raw `getInfo` dump (e.g. `fido2-token -I`
-or python-fido2): read the `0x0A` array and confirm `-47` is absent.
-
-That advertisement is *evidence*, not *proof* on its own. A default build
-can have its minimum PIN raised to 6 by hand, which makes the PIN field
-alone ambiguous. The proof is the image signature. Combined with secure
-boot, the firmware's own signature is the policy attestation: the fuses boot
-only your signed profile image, and that image is the only code present, so
-"the device enforces the profile" reduces to "the device booted, and your
-signature is the only one it accepts."
-
-```mermaid
-flowchart TD
-    src["Source (one tree)"] --> def["Default image"]
-    src --> fips["fips-profile image"]
-    fips --> sign["Sign + flash"]
-    sign --> sb["Secure boot fuses<br/>boot only your key"]
-    sb --> dev["Device runs only<br/>the signed profile"]
-    dev --> att["getInfo + signature<br/>= the attestation"]
-```
+1. Look for `Minimum PIN length: 6`. The default build also allows
+   an administrator to set this value.
+2. Read the `algorithms` array (`0x0A`) in a raw `getInfo` response with
+   `fido2-token -I` or python-fido2. Check that ES256K (`-47`) is absent.
+   `ykman fido info` reports the AAGUID, options and PIN information,
+   but omits that array.
+3. Check the image signature and your Secure Boot provisioning records.
+   A key trusted to sign both default and profile images can authorize
+   either one. Keep the signing policy with the deployment record.
 
 ## Why compile-time, not a runtime switch
 
-A runtime "FIPS mode" toggle is one admin command away from not being FIPS
-mode, and one malware-driven APDU away from being turned off without you
-noticing. A compile-time profile under secure boot is a different object:
-the restricted menu is the *only* code in the image, the image is signed,
-and the fuses only boot your signatures. Changing the policy means signing
-and flashing a different image. That is exactly the auditable, physical
-event you want a policy change to be, rather than a silent state flip.
-
-This mirrors how the rest of RS-Key's hardening works: every knob is
-[compile-time](../build.md), and the irreversible posture lives in
-[OTP fuses](../otp-fuses.md), not in mutable runtime state.
+The [build flag](../build.md) removes the runtime choice. An administrator
+cannot disable the restrictions with a configuration command. Changing
+them requires another firmware image. With Secure Boot enabled, the
+[OTP policy](../otp-fuses.md) determines which signers may supply it.
 
 ## Honest limits
 
-- **No CMVP certificate, no validated boundary.** Read the first callout
-  again: this is an algorithm policy, not a validation. The
-  [limitations](../limitations.md) and [threat model](../threat-model.md)
-  pages apply unchanged.
-- **The entropy source is the RP2350's, untested against SP 800-90B.** A
-  validated module needs a validated RNG. This profile does not provide one.
-- **OpenPGP and OATH are not narrowed by the flag.** If your policy needs
-  approved-only algorithms there too, you enforce that through the applets'
-  own configuration, not through `fips-profile`.
-- **"Approved algorithm" ≠ "approved usage."** The profile keeps you from
-  negotiating a disapproved primitive. It does not audit key sizes,
-  rotation, or how you use the device. That part is on you.
+- The RP2350 entropy source has no SP 800-90B validation.
+- OpenPGP and OATH retain their own policies. Configure those applets
+  separately if you need restrictions there.
+- The profile cannot check your key rotation, every choice of key size
+  or how applications use a key. The [limitations](../limitations.md)
+  and [threat model](../threat-model.md) still apply.
 
 ## Related
 

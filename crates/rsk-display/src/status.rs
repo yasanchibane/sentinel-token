@@ -33,13 +33,23 @@ pub(super) fn adjust_sleep(delta: i8) -> bool {
     next != cur
 }
 
-/// Map the LED status engine's index ([`Hooks::led_status`]) onto the on-screen
-/// status, so the panel shows the same idle/working/touch state the LED would.
-fn status_to_kind(s: u8) -> StatusKind {
-    match s {
-        rsk_led::STATUS_IDLE => StatusKind::Idle,
+// Slow hosts get a short enumeration window before Home offers cable advice.
+const USB_SETUP_GRACE_MS: u64 = 3_000;
+
+fn status_to_kind(hooks: &impl Hooks) -> StatusKind {
+    match hooks.led_status() {
         rsk_led::STATUS_PROCESSING => StatusKind::Processing,
         rsk_led::STATUS_TOUCH => StatusKind::Touch,
+        // A PIN prompt can restore a stale LED state after USB configuration.
+        rsk_led::STATUS_IDLE | rsk_led::STATUS_BOOT => {
+            if hooks.usb_configured() {
+                StatusKind::Idle
+            } else if hooks.attach_elapsed_ms() < USB_SETUP_GRACE_MS {
+                StatusKind::Boot
+            } else {
+                StatusKind::NoUsbData
+            }
+        }
         _ => StatusKind::Boot,
     }
 }
@@ -61,6 +71,7 @@ fn same_surface(prev: Option<Screen>, next: Screen) -> bool {
             } = a;
             pin_set == b.pin_set && passkeys == b.passkeys
         }
+        (Some(Screen::Locked(_)), Screen::Locked(_)) => true,
         (Some(a), b) => a == b,
         (None, _) => false,
     }
@@ -115,11 +126,14 @@ where
     /// Paint `screen` and remember it as the one on the panel. The pair is never
     /// useful apart: a repaint whose `shown` is not updated repaints for ever, and
     /// a `shown` without the repaint makes the loop believe a frame it never drew.
+    #[inline(never)]
     fn paint(&mut self, screen: Screen) {
         if let (Some(Screen::Home(previous)), Screen::Home(next)) = (self.shown, screen) {
             // Home owns stable status/nav chrome. A typed component repaint avoids
             // rebuilding it when only the status card or activity body changed.
             let _ = rsk_ui::render_home_change(&mut self.damage_frame(), &previous, &next);
+        } else if let Screen::Home(view) = screen {
+            self.paint_tab(rsk_ui::TabView::Home(&view));
         } else {
             let _ = rsk_ui::render(&mut self.frame(), &screen);
         }
@@ -129,9 +143,9 @@ where
     /// The Home card from the *cached* stats — never a per-frame flash scan. The
     /// callers that need fresh numbers refresh first; that is a decision about
     /// what just happened, not about how Home is built.
-    fn home_screen(&self) -> Screen {
+    fn home_screen(&self, status: StatusKind) -> Screen {
         Screen::Home(HomeView {
-            status: status_to_kind(self.hooks.led_status()),
+            status,
             pin_set: self.home_pin_set,
             passkeys: self.home_passkeys,
         })
@@ -149,21 +163,27 @@ where
     /// What the panel stands on when nothing else is happening: the Locked screen
     /// while the on-device UI is locked, the onboarding offer on a fresh PIN-less
     /// device, Home otherwise. `refresh` re-reads the Home card's facts, for the
-    /// callers that just left a flow which could have changed them.
+    /// callers that just left a flow which could have changed them; a store write
+    /// since the last read does so for every caller.
     ///
     /// `locked` implies a PIN and `onboarding` implies none, so the two can never
     /// both hold — which is why the post-unlock caller can share this even though
     /// it wrote no onboarding branch of its own.
     fn ambient_screen(&mut self, refresh: bool) -> Screen {
         if self.locked {
-            Screen::Locked
+            Screen::Locked(status_to_kind(&self.hooks))
         } else if self.onboarding {
             Screen::Onboard
         } else {
-            if refresh {
+            // Sample once so the input handler and the painter see the same host state.
+            let status = status_to_kind(&self.hooks);
+            if status == StatusKind::Idle
+                && !self.hooks.host_request_pending()
+                && (refresh || self.home_write_gen != Some(self.cells.fs.borrow().write_gen()))
+            {
                 self.refresh_home_stats();
             }
-            self.home_screen()
+            self.home_screen(status)
         }
     }
 
@@ -197,12 +217,15 @@ where
     /// Repaint the ambient screen if it changed, then pulse the liveness overlay.
     /// Returns the status the rest of the tick gates on.
     fn ambient_repaint(&mut self, tick: u32, spin: &mut i32, breathe: &mut u8) -> StatusKind {
-        let kind = status_to_kind(self.hooks.led_status());
-        // Working / awaiting-touch is activity — never sleep mid-operation.
-        if kind != StatusKind::Idle {
+        let screen = self.ambient_screen(false);
+        let kind = match screen {
+            Screen::Home(view) => view.status,
+            Screen::Locked(status) => status,
+            _ => status_to_kind(&self.hooks),
+        };
+        if kind.is_busy() {
             note_activity();
         }
-        let screen = self.ambient_screen(false);
         if self.shown != Some(screen) {
             let new_surface = !same_surface(self.shown, screen);
             self.paint(screen);
@@ -218,14 +241,14 @@ where
         // spinner arc while busy, the breathe hint while locked. Both redraw in
         // place (no clear), so they never flicker and the idle frame is untouched.
         match screen {
-            Screen::Home(v) if v.status != StatusKind::Idle => {
+            Screen::Home(_) | Screen::Locked(_) if kind.shows_spinner() => {
                 *spin = spin.wrapping_add(SPIN_STEP_DEG);
                 assert!(
-                    rsk_ui::render_status_arc(&mut self.panel, v.status, *spin).is_ok(),
+                    rsk_ui::render_status_arc(&mut self.panel, kind, *spin).is_ok(),
                     "direct display presentation failed"
                 );
             }
-            Screen::Locked if tick.is_multiple_of(BREATHE_TICKS) => {
+            Screen::Locked(_) if tick.is_multiple_of(BREATHE_TICKS) => {
                 *breathe = breathe.wrapping_add(1);
                 assert!(
                     rsk_ui::render_locked_breathe(&mut self.panel, *breathe).is_ok(),
@@ -237,7 +260,7 @@ where
         kind
     }
 
-    /// A tap while locked: any tap opens the unlock pad. Repaint the result at
+    /// Unlock menus opens the device PIN pad. Repaint the result at
     /// once — Home if the correct PIN dropped the lock, else Locked — so the pad's
     /// last frame never lingers through `collect_pin`'s ambient-quiet window.
     fn tap_locked(&mut self) {
@@ -271,6 +294,8 @@ where
     /// destination, so the user switches tab→tab directly (e.g. Passkeys →
     /// Settings) without a Home detour.
     fn tap_nav(&mut self, p: rsk_ui::Point) {
+        // Keep paint and the three modal entry points out of line. Otherwise
+        // LTO reserves their large scene buffers throughout nested navigation.
         let mut target = rsk_ui::hit_nav(p);
         let opened_tab = matches!(
             target,
@@ -295,7 +320,8 @@ where
             // The menu closed with the UI locked (a sub-flow slept + locked
             // without blanking is impossible, so this is unreachable today, but
             // keeps Locked from lingering).
-            self.paint(Screen::Locked);
+            let screen = Screen::Locked(status_to_kind(&self.hooks));
+            self.paint(screen);
         } else if opened_tab && !self.hooks.host_request_pending() {
             // Closing a tab back to idle repaints Home now (not next poll) so it
             // feels instant. Skip if a host command is queued — the worker paints
@@ -311,14 +337,10 @@ where
     /// local gesture — those paths bump the activity stamps themselves and may
     /// already have slept or locked, so the deadline check below stands down.
     ///
-    /// Input and the auto-lock must not depend on the USB configuration state.
-    /// `kind` is a *display* concern (which glyph to paint), and it sits at `Boot`
-    /// until a host completes SET_CONFIGURATION — so gating touch on `Idle` left
-    /// the panel animating but deaf on charger or battery power.
-    /// Processing/Touch stay excluded because a dispatch or ceremony owns the
-    /// executor then anyway.
+    /// Local navigation works on charger power. Only an active dispatch or
+    /// ceremony owns the panel.
     fn handle_local_input(&mut self, kind: StatusKind) -> bool {
-        if !matches!(kind, StatusKind::Idle | StatusKind::Boot) {
+        if kind.is_busy() {
             return false;
         }
         if self.wake_pressed() {
@@ -334,7 +356,9 @@ where
         };
         note_local_activity();
         if self.locked {
-            self.tap_locked();
+            if rsk_ui::UNLOCK_RECT.contains(p) {
+                self.tap_locked();
+            }
         } else if self.onboarding {
             self.tap_onboarding(p);
         } else {
@@ -375,13 +399,14 @@ where
             // ceremony loop nor "Display sleep: Off" holds the panel unlocked. It
             // only re-arms the lock — blanking stays the sleep setting's business
             // — so repaint the Locked screen now.
-            self.paint(Screen::Locked);
+            let screen = Screen::Locked(status_to_kind(&self.hooks));
+            self.paint(screen);
         }
     }
 }
 
-/// Ambient status screen: after letting the splash linger, repaint the idle/working
-/// status whenever [`Hooks::led_status`] changes. The confirm prompt is painted by
+/// After the splash, refresh Home as USB configuration and activity change.
+/// The confirm prompt is painted by
 /// [`TouchPresence`] (which holds the same [`Ui`]); a synchronous confirm occupies
 /// this executor, so this loop never runs mid-confirm and the two never collide on
 /// the panel (the `try_borrow_mut` is belt-and-suspenders).
@@ -417,6 +442,7 @@ where
         tick = tick.wrapping_add(1);
         // Wrap-safe deadline checks (millis truncated to u32 wrap every ~49 days).
         let now = Instant::now().as_millis() as u32;
+        let mut interval = STATUS_TICK_MS;
         if let Ok(mut u) = ui.try_borrow_mut() {
             let mut u = Local::new(&mut u, cells);
             if u.asleep {
@@ -433,14 +459,26 @@ where
                 if !local_input && !u.asleep {
                     u.tick_deadlines();
                 }
+                if quiet_over {
+                    interval = status_interval(u.shown.as_ref());
+                }
             }
         }
-        Timer::after_millis(STATUS_TICK_MS).await;
+        Timer::after_millis(interval).await;
     }
 }
 
 const STATUS_TICK_MS: u64 = 100;
 const STATUS_BOOT_DELAY_MS: u64 = 600;
+
+// Keep the spinner and locked hint at their animation cadence. Home needs
+// the same touch latency as the other tabs even when there is nothing to draw.
+fn status_interval(shown: Option<&Screen>) -> u64 {
+    match shown {
+        Some(Screen::Home(view)) if !view.status.shows_spinner() => TOUCH_POLL_MS,
+        _ => STATUS_TICK_MS,
+    }
+}
 
 #[cfg(test)]
 #[path = "status_tests.rs"]

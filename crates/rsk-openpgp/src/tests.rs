@@ -3511,7 +3511,7 @@ fn put_data_judges_the_tag_before_the_body_length() {
     );
 }
 
-// Derived by co-refutation (`scripts/comutate.py`): re-injecting the model's
+// Derived by co-refutation (`scripts/checks/comutate.py`): re-injecting the model's
 // `BugSigPinNotSpent` left every host test green. The one-shot rule was carried
 // by `RSKeyAppletSeams` and by nothing under it.
 #[test]
@@ -4082,3 +4082,36 @@ fn direct_uif_checks_use_the_generic_caption_for_an_unknown_file() {
 
 #[path = "mutation_tests.rs"]
 mod mutation;
+
+#[test]
+fn offline_rsa_roles_issue_a_transferable_certificate() {
+    use crate::panel::{self, Action, Algorithm, Touch};
+    let mut fs = Fs::new(RamStorage::new());
+    let mut rng = LcgRng(31);
+    for role in panel::ROLES {
+        let key = rsk_rsa::generate_rsa(&mut crate::keys::RsaRng(&mut rng), 2048).unwrap();
+        let generate = Action::Generate {
+            role,
+            algo: Algorithm::Rsa2048,
+            time: 1704067200,
+            touch: Touch::On,
+            rsa: Some(&key),
+        };
+        panel::apply(&dev(), &mut fs, &mut rng, consts::PW3_DEFAULT, generate).unwrap();
+    }
+    let mut yes = rsk_sdk::AlwaysConfirm;
+    panel::certificate(
+        &dev(),
+        &mut fs,
+        &mut rng,
+        consts::PW3_DEFAULT,
+        consts::PW1_DEFAULT,
+        b"RS-Key <test@example.org>",
+        &mut yes,
+    )
+    .unwrap();
+    assert_eq!(info::read_info(&mut fs).sig_count, 3);
+    let mut buf = [0; panel::CERT_MAX];
+    let len = fs.read(consts::EF_CH_1, &mut buf).unwrap();
+    assert!(len > 1500 && len <= panel::CERT_MAX);
+}

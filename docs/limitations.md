@@ -1,8 +1,16 @@
 # Limitations — what RS-Key does not do, and why
 
-RS-Key is experimental firmware. Its security review is project-led.
-The [threat model](threat-model.md) describes the security boundary, and
-[Testing](testing.md) describes the checks and their scope.
+RS-Key is experimental. The project team has reviewed the firmware,
+but there has been no independent security audit. Read the
+[threat model](threat-model.md) for the security boundary and
+[Testing](testing.md) for what the checks cover.
+
+| Before you… | Check |
+|---|---|
+| Provision a board | [Seals and PINs](#seals-and-pins) and [hardware limits](#hardware--physical) |
+| Upgrade or replace a key | [Backup and migration](#backup--migration) |
+| Rely on counter history | [Flash storage](#flash-storage) and [audit retention](#operational) |
+| Choose a client or issuer | [Protocol compatibility](#protocol--compatibility) and [algorithms](#algorithms-and-implementations) |
 
 ## Cryptography
 
@@ -23,15 +31,18 @@ The [threat model](threat-model.md) describes the security boundary, and
   path when migration and the fresh flash scrub finish and page 58 is
   sealed. This does not authenticate a legacy map imported at boot after all
   v2 witnesses have been removed. See [OTP fuses](otp-fuses.md).
-- **Freshness is limited to a live backend instance.** The main directory
-  and counter banks retain the latest authority they have accepted in
-  RAM. Replacing both counter banks with an older copy during a live mount
-  is rejected, including for PIN retries. Reads authenticate the
-  requested value, so unrelated damage may surface only at mutation or
-  recovery. After a cold boot, replaying older valid flash state can
-  restore old records and counters. The BOOTSEL partition table limits
-  access to the store. Firmware anti-rollback applies to images. See
+
+- **Flash rollback detection depends on RAM.** Remounting the same storage
+  backend preserves the last accepted state of the main directory and
+  the counter journal. If both counter banks revert to an older snapshot,
+  reading a changed PIN retry count fails. Reads check the requested
+  value, so unrelated changes may surface only during a write or recovery.
+  A cold boot clears the in-memory state. An older valid snapshot can
+  then restore earlier records and retry counts. The BOOTSEL partition
+  table limits access to the store. Firmware anti-rollback applies to
+  images. See
   [Flash snapshot rollback](threat-model.md#flash-snapshot-rollback-the-pin-counter-reset).
+
 - **Legacy import remains possible after the latch.** Removing every v2
   manifest, activation item, directory and counter bank can make a raw-flash
   rewrite look like a legacy store. Boot imports that unauthenticated file set
@@ -41,6 +52,7 @@ The [threat model](threat-model.md) describes the security boundary, and
   does not prevent the genuine firmware from importing it. Migration remains
   enabled for existing devices; H1 is open. OpenPGP's PIN-wrapped DEK and a
   soft-locked seed without an older unlocked record retain their own protection.
+
 - **Mirroring consumes erase cycles.** In a software NOR run of 20,000
   updates to one four-byte counter, v2 programmed 1,941,056 bytes and
   erased each of its ten counter sectors 47 times. The legacy backend
@@ -57,11 +69,13 @@ The [threat model](threat-model.md) describes the security boundary, and
   from opening under the public root. A legacy lock can deny BOOTSEL
   reads while the latch still awaits completion. See
   [Production setup](production.md#stage-1--otp-master-key).
+
 - **Legacy PIN verifiers remain readable by the applets.** The verifier
   format permits a fallback to the old root after the latch closes.
   Substituting a verifier also requires flash state that the
   authenticated store will accept. A substituted verifier does not
   unwrap the original OpenPGP data-encryption key (DEK).
+
 - **PIN-dependent migration needs the PIN.** Present each existing PIN
   or update its reference as directed during provisioning. This includes
   the PIV PUK and the OpenPGP admin PIN and resetting code, which ordinary
@@ -70,6 +84,7 @@ The [threat model](threat-model.md) describes the security boundary, and
   reference migrated. See `PLAT-THREAT-002` in
   [Platform assumptions](platform-assumptions.md) and the
   [production procedure](production.md#stage-1--otp-master-key).
+
 - **PIV data objects can be visible in a flash dump.** The card requires
   PIN verification to read Cardholder Fingerprints (`5FC103`), Facial
   Image (`5FC108`), Printed Information (`5FC109`) and Iris Images
@@ -85,6 +100,7 @@ The [FIPS-style profile guide](guides/fips.md) covers its validation status.
 - **OpenPGP curves.** The applet supports brainpoolP256r1 and brainpoolP384r1.
   Its supported set excludes brainpoolP512r1, X448 and Ed448. The
   advertised algorithm list reflects the implemented curves.
+
 - **RSA decryption exposes a padding result.** A host that can drive
   OpenPGP `PSO:DECIPHER` with PW1 verified can distinguish a successful
   PKCS#1 v1.5 decrypt from a refusal. That provides a padding oracle to
@@ -95,6 +111,7 @@ The [FIPS-style profile guide](guides/fips.md) covers its validation status.
   Latency varies with board, build and the number of candidates rejected.
   The firmware sends keepalives while supported transports wait. See
   [RSA on core1](architecture.md#rsa-on-core1).
+
 - **ML-DSA needs client support.** RS-Key supports ML-DSA-44, -65 and -87
   for FIDO2. `advertise-pqc` enables their advertisement in getInfo. A
   client can request the algorithms with that flag off. Unknown-algorithm
@@ -109,18 +126,19 @@ The [FIPS-style profile guide](guides/fips.md) covers its validation status.
 
 ### Dependency advisories
 
-The firmware uses `heapless` 0.9.3. `cargo-deny` permits the following
-advisories after reviewing the affected APIs against
-the root, emulator and fuzz workspaces, including the display build.
-These are applicability exceptions, not backported fixes.
+The project reviewed the affected APIs in the root, emulator and fuzz
+workspaces, including the display build. The `cargo-deny` exceptions below
+apply to `heapless` 0.9.3 because these workspaces do not use the affected
+paths. The firmware carries no backported fixes for them.
 
-The direct users in `rsk-fs` and `rsk-store` use `Vec<u16, _>` and
-`Vec<Entry, _>`; `Entry` is `Copy`. Transitive consumers are the pinned
-Embassy USB, synchronization and timer queues, and the vendored
-`sequential-storage` codecs. They use vectors, strings,
-and deques; they do not use the linked-list, index-map, SPSC or pool APIs
-below. Embassy creates its deques with `Deque::new()` and does not call
-`make_contiguous`. The `heapless/zeroize` feature is disabled.
+- **Direct users.** `rsk-fs` and `rsk-store` use `Vec<u16, _>` and
+  `Vec<Entry, _>`. `Entry` implements `Copy`.
+- **Transitive users.** The pinned Embassy USB, synchronization and timer
+  queues and the vendored `sequential-storage` codecs use vectors, strings
+  and deques. They avoid the linked-list, index-map, SPSC and pool APIs
+  below. Embassy creates deques with `Deque::new()` and never calls
+  `make_contiguous`.
+- **Features.** The `heapless/zeroize` feature is disabled.
 
 | Advisory | Why the affected path is not used |
 |---|---|
@@ -140,18 +158,20 @@ can resolve to fixed releases.
 
 ## Backup & migration
 
-- **Seed backup recovers the deterministic FIDO identity.** Restoring
-  the seed can recover non-resident credentials when the client or
-  relying party still has their credential IDs. Resident passkeys,
-  OpenPGP and PIV private keys, OATH credentials and OTP slots require
-  separate migration or re-enrolment.
-- **Finalizing closes the export window.** Retain the phrase or enough
-  SLIP-39 shares before finalizing. A factory reset reopens the window
-  for a new identity. The `fips-profile` build blocks seed export.
-  See the [seed backup guide](guides/seed-backup.md).
-- **Flash geometry is part of the upgrade contract.** Keep `FLASH_SIZE`
-  and `KVMAIN` when updating a provisioned key. Changing either can move
-  the partitions away from existing data. See [Build options](build.md#flash-size-and-the-memory-map).
+**What a backup restores.** A seed backup recovers the deterministic FIDO
+identity. Non-resident credentials work again if the client or relying
+party retains their IDs. Plan separate migration or re-enrollment for
+resident passkeys, OpenPGP and PIV private keys, OATH credentials and OTP
+slots.
+
+**Before finalizing.** Save the phrase or enough SLIP-39 shares. Finalizing
+closes the export window. A factory reset opens a new window for a new
+identity. The `fips-profile` build blocks seed export. See the
+[seed backup guide](guides/seed-backup.md).
+
+**Before updating.** Preserve `FLASH_SIZE` and `KVMAIN` on a provisioned
+key. Changing either can move partitions away from existing data.
+See [Build options](build.md#flash-size-and-the-memory-map).
 
 ## Hardware / physical
 
@@ -164,12 +184,14 @@ can resolve to fixed releases.
   page 58. The application of the debug attack to those rows is an
   inference from their access policy. See the [threat model](threat-model.md#platform-silicon-the-rp2350-security-challenges)
   and [Ledger Donjon's experiment](https://donjon.ledger.com/blog/rp2350-secure-debug-laser-fault-injection/).
+
 - **TRNG health checks and entropy.** The firmware leaves the RP2350's
   continuous health checks enabled. Their success does not quantify
   entropy from a degraded source. A raw-source measurement under desk
   conditions is pending in `PLAT-TRNG-002`. Qualification across supply,
   temperature and process is an accepted gap in `PLAT-TRNG-003`. See
   [Platform assumptions](platform-assumptions.md).
+
 - **Flash failures can look like absence to callers.** The storage API
   has both lossy reads and probes that distinguish absence from failure.
   Security-sensitive provisioning and authorization paths use fallible
@@ -177,6 +199,9 @@ can resolve to fixed releases.
   program or erase is a separate hardware question. The supply-cut
   assumption in `PLAT-FLASH-001` is pending. See the
   [threat model](threat-model.md#1-a-hostile-host-malware-on-the-computer).
+
+### Boot and execution
+
 - **External-flash XIP has a time-of-check gap.** Secure Boot verifies
   the image, then the CPU fetches instructions from flash. An interposer
   on the external flash bus can serve different bytes at those stages.
@@ -185,12 +210,14 @@ can resolve to fixed releases.
   external flash chip from that attack path. The FIDO2 demonstration on
   Romu used Bitmerse's RS-Key port. See [Hardware](hardware.md) and the
   [RP2350 datasheet](https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf).
+
 - **TrustZone separates USB framing from Secure services.** Secure owns
   the USB controller and lifecycle, applets, storage and OTP. Non-secure
   code sees plaintext that crosses its transport, including a host PIN
   sent in a plain CCID APDU. Secure applets share one trust domain. See
   [Architecture](architecture.md#trustzone) for the boundary and
   [Testing](testing.md#trustzone-on-hardware) for the scope of board results.
+
 - **Anti-rollback is an image policy.** The OTP version floor has 48
   one-way steps. The boot ROM checks a versioned image against the floor.
   `ROLLBACK_REQUIRED` requires a rollback version on signed images.
@@ -199,6 +226,9 @@ can resolve to fixed releases.
   RS-Key uses signed XIP images. The RP2350's encrypted-boot mechanism
   loads a payload into SRAM. See the
   [RP2350 datasheet](https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf).
+
+### Display clock and transfer limits
+
 - **The display build runs beyond the nominal clock ratings.** It sets
   the RP2350 to 160 MHz, above the 150 MHz rating. The write-only PIO link
   clocks the panel at 80 MHz. The ST7789T3 specifies a minimum serial
@@ -209,12 +239,22 @@ can resolve to fixed releases.
 
 ## Protocol / compatibility
 
+### Readers and presence
+
 - **USB identity affects discovery.** The default identity is
   `0x1209:0xF1D2` with the RS-Key reader name. `ykman` and Yubico
   Authenticator look for the Yubico reader name and use the opt-in
   `VIDPID=Yubikey5` build for interop. Linux device permissions and CCID
   driver recognition are separate from application discovery. See
   [Build options](build.md) and [Linux setup](linux.md).
+- **The available presence input depends on the board.** Ordinary builds
+  use BOOTSEL or a configured GPIO. The display adds on-device PIN entry
+  and a named prompt for operations that require confirmation. The
+  shipped builds use PINs for user verification and offer no biometric
+  reader. See [Hardware](hardware.md) and the [threat model](threat-model.md).
+
+### Attestation and issuer trust
+
 - **FIDO attestation can identify the device.** Ordinary packed basic
   attestation carries a stable per-device certificate. A client that
   receives that certificate can correlate registrations. A CTAP client
@@ -222,14 +262,21 @@ can resolve to fixed releases.
   statement when enterprise attestation is not performed. An eligible
   enterprise request can return the provisioned organization's chain.
   See [Attestation](guides/attestation.md).
-- **PIV attestation uses a device-generated identity.** Host import into
-  slot `f9` and replacement of object `5FFF01` are refused after
-  management authentication, with `6A80`. `ATTEST` uses the device's
-  identity. See the [PIV guide](guides/piv.md).
+
+- **PIV attestation depends on the enrolled F9 issuer.** A management-key
+  holder can replace either half. An imported issuer key can have off-card
+  copies. Require a trusted chain and verify each statement. Accept one
+  uncompressed issuer certificate and keep the rest of the chain on the
+  verifier. PIV reset and device reset retain F9. See the
+  [compatibility matrix](guides/piv.md#compatibility-with-yubikey-5).
+
 - **OpenPGP attestation uses a device-generated identity.** Its
   certificate is self-signed. Host writes to attributes `DA` or
   certificate `FC` return `6B00`. Import and generation requests for
   the attestation slot return `6A80`. See the [OpenPGP guide](guides/openpgp.md).
+
+### Smart-card commands
+
 - **PIV retry budgets must be nonzero.** With PIN and management
   authentication in place, `SET RETRIES` returns `6A80` for a zero
   PIN or PUK budget and leaves the counters intact.
@@ -238,11 +285,6 @@ can resolve to fixed releases.
 - **OpenPGP secure messaging is unavailable.** OpenPGP commands use
   ordinary APDUs. Access still depends on the command's PIN and presence
   policy.
-- **The available presence input depends on the board.** Ordinary builds
-  use BOOTSEL or a configured GPIO. The display adds on-device PIN entry
-  and a named prompt for operations that require confirmation. The
-  shipped builds use PINs for user verification and offer no biometric
-  reader. See [Hardware](hardware.md) and the [threat model](threat-model.md).
 
 ## Operational
 
@@ -256,10 +298,12 @@ can resolve to fixed releases.
   protects the seed with a separate off-device key. See
   [Soft-lock](guides/soft-lock.md) and the [threat model](threat-model.md).
 
-The audit journal has a finite 128-entry detail window. Silent FIDO assertions,
-U2F authentication and config writes reuse their newest matching live entry,
-including across reboots. Their first timestamp and detail remain; saturated
-repeat counters do not retain exact totals or each boot boundary. New events can
-still fill the window. Evicted entries remain folded into its hash epoch, but
-their details cannot be recovered from the device. Export checkpoints and entries
-to an external archive when longer retention is required.
+**Audit retention.** The journal retains details for 128 entries. Silent
+FIDO assertions, U2F authentication and configuration writes reuse their
+newest matching live entry across reboots. The first timestamp and detail
+remain. Saturated repeat counters lose exact totals and individual boot
+boundaries.
+
+New events can fill the window. Evicted entries still contribute to the
+hash epoch, but the device cannot recover their details. Export checkpoints
+and entries to an external archive for longer retention.

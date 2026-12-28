@@ -23,9 +23,9 @@ use crate::files::{DoSource, FuncDo, source};
 const E_HI: u8 = RSA_E_BITS_BE[0];
 const E_LO: u8 = RSA_E_BITS_BE[1];
 const ATTR_RSA1K: &[u8] = &[6, ALGO_RSA, 0x04, 0x00, E_HI, E_LO, 0x00];
-const ATTR_RSA2K: &[u8] = &[6, ALGO_RSA, 0x08, 0x00, E_HI, E_LO, 0x00];
-const ATTR_RSA3K: &[u8] = &[6, ALGO_RSA, 0x0C, 0x00, E_HI, E_LO, 0x00];
-const ATTR_RSA4K: &[u8] = &[6, ALGO_RSA, 0x10, 0x00, E_HI, E_LO, 0x00];
+pub(crate) const ATTR_RSA2K: &[u8] = &[6, ALGO_RSA, 0x08, 0x00, E_HI, E_LO, 0x00];
+pub(crate) const ATTR_RSA3K: &[u8] = &[6, ALGO_RSA, 0x0C, 0x00, E_HI, E_LO, 0x00];
+pub(crate) const ATTR_RSA4K: &[u8] = &[6, ALGO_RSA, 0x10, 0x00, E_HI, E_LO, 0x00];
 pub(crate) const ATTR_P256K1: &[u8] = &[6, ALGO_ECDSA, 0x2b, 0x81, 0x04, 0x00, 0x0a];
 pub(crate) const ATTR_P256R1: &[u8] = &[
     9, ALGO_ECDSA, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07,

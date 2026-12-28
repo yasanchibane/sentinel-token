@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
 
-"""Run an on-device test against `tools/emu` instead of a board.
+"""Run an on-device test against `rsk-emu` instead of a board.
 
-    cargo run --manifest-path tools/emu/Cargo.toml --target "$HOST"   # in one shell
+    rsk-emu raw   # in one shell
     python tests/emu.py tests/10_fido_getinfo.py                      # in another
 
 It installs a fake `hid` module whose one device is the emulator's CTAPHID socket
@@ -31,6 +31,7 @@ import os
 import runpy
 import socket
 import sys
+import time
 import types
 
 REPORT_LEN = 64
@@ -38,6 +39,7 @@ DEFAULT_ADDR = "127.0.0.1:7799"
 DEFAULT_CCID_ADDR = "127.0.0.1:7800"
 ENV_ADDR = "RSK_EMU"
 ENV_CCID_ADDR = "RSK_EMU_CCID"
+INSPECT_CONNECT_SLICE_S = 1
 
 # The emulator's card-socket opcodes: a whole CCID message, or the power cycle
 # CCID has no message for. The suites that reset need the CTAP 2.1 §6.6 power-up
@@ -124,7 +126,7 @@ IMAGE_ONLY = {
 # flag is given, so listing them would claim a capability the emulator has.
 # Defaulting the value is not the fix either — both want a clientPIN already set,
 # which is a fact about the store in front of you and not a constant.
-# `scripts/emu-suites.sh` gives them a session with that PIN; this is for the
+# `scripts/testing/emu-suites.sh` gives them a session with that PIN; this is for the
 # hand-run, and it turns a suite it has not been told about into a skip.
 NEEDS_ARGS = {
     "16_always_uv_gate": "--pin",
@@ -144,6 +146,22 @@ FIDO_USAGE_PAGE = 0xF1D0
 def _addr(env=ENV_ADDR, default=DEFAULT_ADDR):
     host, _, port = os.environ.get(env, default).rpartition(":")
     return (host or "127.0.0.1", int(port))
+
+
+def connect_inspector(port, timeout):
+    """Retry a stalled loopback handshake, never a command that might have run."""
+    deadline = time.monotonic() + timeout
+    remaining = timeout
+    while True:
+        try:
+            sock = socket.create_connection(("127.0.0.1", port), timeout=min(remaining, INSPECT_CONNECT_SLICE_S))
+        except TimeoutError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+        else:
+            sock.settimeout(timeout)
+            return sock
 
 
 def _recv_frame(sock):

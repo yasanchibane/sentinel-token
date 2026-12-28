@@ -1,43 +1,57 @@
-# OATH — TOTP / HOTP codes
+# OATH codes
 
-The device stores authenticator-app secrets and computes the 6/8-digit codes
-on-card, over Yubico's YKOATH protocol (CCID). The HMAC secret is written once
-and never leaves the chip again: every code is derived inside the firmware and
-only the digits come back. Up to **255 accounts**.
+<span id="oath--totp--hotp-codes"></span>If a site asks you to scan a QR code with an authenticator app, you can
+store the account secret on RS-Key. The app asks the key for a code and
+you enter it on the site. Most services use time-based codes (**TOTP**).
+Choose **HOTP** only when the service expects a counter.
 
-An existing empty access-code or OTP-PIN record keeps its authentication
-gate closed. It cannot open the password safe or authorize a replacement PIN.
-An access-code record without secret key material cannot validate a session.
+RS-Key supports up to **255 accounts** and 6, 7 or 8 digits. It speaks
+YKOATH over CCID. To type a code directly into the active window with a
+button press, use an [HOTP keyboard slot](otp.md#oath-hotp-slots).
 
-Clients are the stock Yubico tooling: `ykman oath` on the command line and the
-**Yubico Authenticator** desktop/mobile app over USB. There is no `rsk oath`
-subcommand; OATH is driven entirely through those. Both `ykman oath` and the
-Yubico Authenticator gate on a `Yubico YubiKey` reader name, so they only see
-the device on the opt-in `VIDPID=Yubikey5` build; the default RS-Key build
-enumerates as `RS-Key Security Key` (VID:PID `0x1209:0xF1D2`) and stays invisible
-to them. Build that flavor when you want to drive OATH from the Yubico tools
-([build.md](../build.md)).
+## Check that the app sees the key
 
-On Linux this needs `pcscd` running plus the polkit rule from
-[linux.md](../linux.md); if you also use `gpg`, the `disable-ccid` line there
-keeps `scdaemon` from grabbing the reader and locking `ykman` out.
+**Use the [`VIDPID=Yubikey5` build](../build.md) for Yubico clients.**
+Both `ykman oath` and the **Yubico Authenticator** desktop/mobile app over
+USB look for a `Yubico YubiKey` reader. They cannot see the default
+`RS-Key Security Key` (VID:PID `0x1209:0xF1D2`). Use those clients for
+OATH operations. There is no `rsk oath` subcommand.
 
-```sh
-ykman oath info        # applet version + whether an access password is set
-```
+On Linux, set up [PC/SC and the polkit rule](../linux.md). If you also
+use GnuPG, set `disable-ccid` as described there. Run `ykman oath info`.
+Look for the applet version and the access password status. If it cannot
+find the reader, [check the USB identity](#troubleshooting).
+
+## Set up your first code
+
+1. Leave a working session open on the service. In its two-factor settings,
+   choose **Authenticator app** and save any recovery codes privately.
+2. Open Yubico Authenticator with the key connected. Choose **Scan QR code**
+   while the enrollment code is on screen. Check the issuer and account
+   before saving. For the CLI, [enter the setup secret](#add-accounts).
+3. Read the code for this account and enter it on the service. Wait for
+   the service to confirm enrollment. Test another sign-in before removing
+   any previous method.
+
+If a fresh TOTP code fails, check the computer’s clock and the account
+name. For HOTP, [avoid advancing the counter](#get-codes) between attempts.
 
 ## Add accounts
 
-```sh
-# Interactive: paste the base32 secret when prompted.
-ykman oath accounts add github --issuer GitHub
+**Check for an existing name first.** Reusing it replaces the saved
+secret. Run `ykman oath accounts list` and choose a unique label.
+For example, to label an account `GitHub:me@example.com`, run the
+following and paste the Base32 setup secret at the prompt.
 
-# Straight from an otpauth:// URI (everything — secret, issuer, digits,
-# algorithm, period — is parsed out of the URI):
-ykman oath accounts uri 'otpauth://totp/GitHub:me@example.com?secret=BASE32SECRET&issuer=GitHub'
+```sh
+ykman oath accounts add me@example.com --issuer GitHub
+ykman oath accounts code me@example.com
 ```
 
-The account name shown in lists is `issuer:account` (here `GitHub:me@example.com`).
+If you have the full URI, `ykman oath accounts uri` reads the issuer,
+digits, algorithm and period from it. A URI contains the account secret.
+Use the prompt or QR scanner to keep it out of shell history.
+
 Most sites hand you the secret two ways at enrollment: a QR code and a
 "can't scan it?" base32 string. Either works:
 
@@ -71,44 +85,14 @@ ykman oath accounts code            # every TOTP account at once
 ykman oath accounts code github     # one account by name substring
 ```
 
-`code` with no name runs the bulk path (CALCULATE ALL). Two kinds of account
-are *not* computed there and show a placeholder instead:
+With no account name, `code` runs CALCULATE ALL. It shows a placeholder
+for two kinds of account.
 
-- **Touch-required accounts** are listed but not calculated. Name them
-  explicitly (`ykman oath accounts code github`) and the firmware waits for the
-  press, then prints the code. This is deliberate: a bulk read can never make a
-  touch account leak a code without the button.
-- **HOTP accounts** are never computed in bulk either (it would silently burn
-  the counter). Name them to step the counter once.
-
-Build `0x0B55` reduces repeated storage checks during HOTP updates. Existing
-accounts and counters need no reset or migration; each counter advance still
-becomes durable before its code is returned.
-
-Build `0x0B66` also reduces shared-backend cleanup work during HOTP advances
-and PIN updates. It skips historical bodies of published files during the
-read-only orphan walk, while authenticating every published value before
-cleanup or garbage collection. Both durable publications remain required.
-
-Build `0x0B70` replaces the closing history replay with a fresh check of both
-complete banks against the exact expected append. HOTP still returns its code
-only after both publications are durable; payload authentication, erased-tail
-checks and power-loss recovery retain their existing contracts.
-
-Build `0x0B83` reduces repeated directory HMAC setup during HOTP's storage update.
-All payload checks and durable publications remain; existing accounts need no
-migration or reset.
-
-From `0x0BA8`, HOTP advances a separately encrypted counter in the mirrored
-journal instead of rewriting the credential. Existing counters migrate on
-their next use; rename preserves the current counter, while replacing or
-deleting an account starts a new owner. OATH PIN retries use the same journal.
-After migration, earlier v2 firmware refuses the store. Reinstall this build or
-later to resume it without resetting accounts.
-
-Build `0x0BB0` combines counter header and value programming to shorten HOTP
-updates. Both copies remain durable before a code is returned; the `0x0BA8`
-format and existing accounts need no further migration.
+- **Touch required.** Request the account by name
+  (`ykman oath accounts code github`) and press the button. A bulk
+  request never releases the code.
+- **HOTP.** Request the account by name to advance its counter once.
+  A bulk request leaves the counter unchanged.
 
 The **Yubico Authenticator** GUI shows all TOTP codes live and re-derives them
 each period. Touch and HOTP entries get a tap-to-reveal button instead.
@@ -133,21 +117,17 @@ press used by FIDO and OpenPGP UIF; only one prompt is outstanding at a time.
 
 ## Accounts that only go forward
 
-The YKOATH protocol has a second per-account property beside touch, *only
-increasing*, and the firmware enforces it the way a YubiKey does. A TOTP account
-carrying it remembers the highest challenge it has served and refuses anything at
-or below that, so its codes can only move forward in time. That is worth having
-against brief physical access: nobody can walk your clock backwards and harvest
-the windows you already used, and if someone does read a *future* window, your
-next legitimate code fails — which is how you find out.
+YKOATH's *only increasing* property is independent of touch. As on a
+YubiKey, each enrolled TOTP account with this property records the highest
+challenge served. It refuses equal or lower challenges. Someone with brief
+physical access cannot retrieve past windows by winding the clock back.
+If they retrieve a future code, the next legitimate request fails.
 
-The cost is that the account is only as usable as your clock. If the host's time
-jumps backwards (a bad NTP correction, a timezone-confused VM, a dual-boot
-machine with a local-time RTC), the account stops answering until real time
-catches up, and there is no way to lower the mark short of re-adding the account.
-`ykman` does not expose the property today; a client that does will say so.
-Ordinary accounts are unaffected — the mark exists only where the property was
-set at enrollment.
+**Clock changes.** A bad NTP correction, a VM with the wrong timezone or a
+dual-boot machine using a local-time RTC can move time backwards. Wait for
+the clock to pass the recorded value or re-add the account to clear it.
+Only accounts enrolled with this property are affected. `ykman` does not
+expose it today. Check your client's enrollment options.
 
 ## The OATH access password
 
@@ -160,61 +140,62 @@ ykman oath access remember          # cache it for this host (keyring)
 ykman oath access forget            # drop the cached password
 ```
 
-How it works on-card: the password becomes an HMAC key (PBKDF2 over the
-password, salted with the device serial, done host-side by `ykman`). Selecting
-the applet issues a random challenge, and the host must answer with
-`HMAC(key, challenge)` before any account command is allowed. The card answers
-the host's challenge with the same key (mutual proof). The proof then holds, as
-on a YubiKey, until another application is selected, the card is reset, or the
-key is unplugged; a SELECT of OATH while it is already selected keeps it. The
-compare is constant-time and full-length, so a truncated or guessed response
-can't brute-force its way in one byte at a time.
+### Session authentication
 
-Footguns:
+`ykman` derives an HMAC key on the host using PBKDF2 with the device serial
+as salt. Selecting the applet issues a random challenge. The host must
+return `HMAC(key, challenge)` before the card accepts account commands.
+The card proves it holds the same key by answering the host's challenge.
+The full-length, constant-time comparison prevents byte-by-byte guessing
+with partial responses.
 
-- The password gates **listing and computing** codes over CCID. At rest the
-  secrets are protected separately: every credential record — name, secret,
-  HOTP counter — and the access password's own validation key are individually
-  AES-256-GCM-sealed before they reach flash, under the device key `kbase`
-  (accounts enrolled before that landed are re-sealed on the next boot). The
-  password is not part of the sealing key, deliberately: codes have to compute
-  without a separate at-rest unlock, exactly like PIV slot keys. So the seal is
-  **device-bound, not password-bound**. Once the OTP master key is burned a
-  flash dump on its own no longer yields your secrets
-  ([threat-model.md](../threat-model.md)); what it never buys is protection from
-  something that can drive *this* chip's firmware — that is what the access
-  password and `--touch` are for.
-- There is **no recovery** for a forgotten access password short of
-  `ykman oath reset`, which wipes every account with it.
-- `--touch` per account and the access password are independent hardenings.
-  Use either, both, or neither.
+As on a YubiKey, authentication lasts until you select another application,
+reset the card or unplug the key. Reselecting OATH keeps the session open.
+
+An existing empty access-code or OTP-PIN record keeps its authentication
+gate closed. It cannot open the password safe or authorize a replacement PIN.
+An access-code record without secret key material cannot validate a session.
+
+### What the password protects
+
+The password controls listing accounts and computing codes over CCID.
+Per-account `--touch` works independently. You can use either, both or
+neither.
+
+At rest, AES-256-GCM seals each credential record (name, secret and HOTP
+counter) and the password validation key separately under `kbase`. Older
+accounts are re-sealed on the next boot. As with PIV slot keys, using the
+device key lets the firmware compute codes without another storage unlock.
+After the OTP master key burn, a flash dump alone cannot recover the secrets
+([threat-model.md](../threat-model.md)). Use the access password and
+`--touch` to restrict callers that can use the firmware on this chip.
+
+> **A forgotten password cannot be recovered.** The only way back is
+> `ykman oath reset`, which erases every account.
 
 ### The OTP PIN and the password safe
 
-Alongside the OATH accounts the applet can store a login, a password and a note
-per credential — the password-safe extension `nitropy` speaks. Those fields are
-secrets in a way a TOTP code is not: a code expires, a stored password does not.
+The `nitropy` password-safe extension lets you store a login, a password
+and a note with each credential. A TOTP code expires. The stored password
+remains usable.
 
-They are read by `GET CREDENTIAL`, and **the rule is that an OTP PIN, once set,
-is always required for it** — on a fresh connection, whether or not an access
-password is also configured, and again after every re-select. `VERIFY CODE` is
-gated the same way. Set the PIN with `nitropy nk3 secrets set-pin`; the card
-demands a touch when no access password is set. With an access password,
-the authenticated OATH session authorizes setting the OTP PIN without a touch. An access password set later keeps the PIN: the password
-then opens the applet and the PIN the safe, and the PIN alone opens nothing
-else.
+**Set an OTP PIN or an access password before storing passwords.** With
+neither set, any CCID client can read the safe and list credentials. This
+is the same default as on a YubiKey.
 
-With **neither** a PIN nor an access password the store is open to anything on
-the CCID interface, exactly as the credential list is — that is the code-less
-default this applet shares with a YubiKey, not an oversight. If you keep
-passwords on the key, set one of the two.
+Set the PIN with `nitropy nk3 secrets set-pin`. Without an access password,
+the card requires a touch. If you have an access password, an authenticated
+OATH session can set the PIN without a touch.
 
-A failed PIN attempt shuts the safe again, whether it arrives as a verify or as
-a PIN *change* with the wrong old PIN, and either way it spends a retry. So
-walking away mid-session no longer leaves the safe readable to whoever tries the
-PIN next: the three failed guesses that lock the card also close what the last
-correct PIN opened. A malformed request is not an attempt — it costs no retry
-and changes nothing.
+Once set, the OTP PIN is required for `GET CREDENTIAL` and `VERIFY CODE`
+on each new connection and after every re-select. Setting an access
+password later keeps the PIN. The password opens the applet and the PIN
+opens the safe. The PIN alone grants no other access.
+
+A wrong PIN closes the safe immediately, even in a previously authorized
+session. Verification with a wrong PIN and a PIN change with a wrong old
+PIN each cost one retry. Three failed guesses lock the card. A malformed
+request leaves the retry counter and session unchanged.
 
 ## Manage
 
@@ -232,11 +213,24 @@ is a no-op error. `reset` clears all accounts, the access password, and the OTP
 password-PIN. Nothing outside OATH is affected (FIDO/PIV/OpenPGP survive). To
 wipe the whole key instead, see `rsk offboard`.
 
+<a id="upgrading-an-existing-key"></a>
+
+## Counter storage and recovery
+
+HOTP keeps a separately encrypted counter in the mirrored journal.
+The first use migrates an existing counter. Renaming an account preserves
+its count. Replacing or deleting the account ends that counter's lifetime.
+OATH PIN retries use the same journal.
+
+**If the store stops opening after a downgrade**, reinstall `0x0BA8` or
+later. Earlier v2 firmware cannot open the migrated store. You can
+resume without resetting accounts.
+
 ## Notes
 
-- Secrets live in device flash, each record sealed to this chip (see the
-  footgun above). Codes are computed on-card, so the secret never returns to
-  the host after `add`.
+- The [device key seals each record](#what-the-password-protects) in flash.
+  The card computes codes locally. After `add`, the secret never returns
+  to the host.
 - OATH accounts are **not** covered by the [seed backup](seed-backup.md) and
   do not come back on a [backup key](backup-key.md): they are sealed to *this*
   chip, not derived from the FIDO seed. Keep your `otpauth://` URIs/QRs
@@ -257,7 +251,7 @@ wipe the whole key instead, see `rsk offboard`.
   changes no code, because HMAC pads its key with zeros anyway.
 - OATH interop (add → list → calculate → delete, plus TOTP crypto-verified
   against RFC vectors, via both `ykman oath` and Yubico Authenticator) is
-  tracked in the [OATH interop results](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#oath--otp).
+  tracked in the [OATH interop results](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md#oath--otp).
 
 ## Troubleshooting
 
@@ -283,3 +277,17 @@ wipe the whole key instead, see `rsk offboard`.
   the press.
 - **Forgot the access password:** there is no unlock; `ykman oath reset` is the
   only way out, and it deletes every account.
+
+## Firmware and storage notes
+
+### HOTP counter updates
+
+The key returns a code only after both journal banks hold the new counter.
+It combines header and value programming in the `0x0BA8` format and
+reuses directory HMAC setup. A final check compares both full banks
+with the expected append, including erased tails, without replaying
+the history.
+
+The read-only orphan scan skips historical bodies of published files.
+Cleanup and garbage collection still require authentication of every
+published value. Power-loss recovery applies to both counter copies.

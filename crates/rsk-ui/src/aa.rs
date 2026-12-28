@@ -111,6 +111,7 @@ static CIRCLE_6: [u8; 36] = circle_mask::<6, 36>();
 static CIRCLE_8: [u8; 64] = circle_mask::<8, 64>();
 static CIRCLE_10: [u8; 100] = circle_mask::<10, 100>();
 static CIRCLE_12: [u8; 144] = circle_mask::<12, 144>();
+static CIRCLE_28: [u8; 784] = circle_mask::<28, 784>();
 static CIRCLE_39: [u8; 1521] = circle_mask::<39, 1521>();
 static CIRCLE_58: [u8; 3364] = circle_mask::<58, 3364>();
 static CIRCLE_61: [u8; 3721] = circle_mask::<61, 3721>();
@@ -183,7 +184,8 @@ const fn status_arc_coverages() -> [u8; STATUS_ARC_PHASES * STATUS_ARC_PIXELS] {
                 }
                 sy += 1;
             }
-            out[phase * STATUS_ARC_PIXELS + index] = (min_coverage(ring) << 4) | min_coverage(arc);
+            out[phase * STATUS_ARC_PIXELS + index] =
+                (sample_coverage(ring) << 4) | sample_coverage(arc);
             index += 1;
         }
         phase += 1;
@@ -193,12 +195,11 @@ const fn status_arc_coverages() -> [u8; STATUS_ARC_PHASES * STATUS_ARC_PIXELS] {
 
 static STATUS_ARC_COVERAGES: [u8; STATUS_ARC_PHASES * STATUS_ARC_PIXELS] = status_arc_coverages();
 
-const fn min_coverage(value: u8) -> u8 {
-    if value > COVERAGE_MAX {
-        COVERAGE_MAX
-    } else {
-        value
-    }
+// A 4 × 4 mask has 17 coverage levels. Reserve solid ink for a completely
+// covered pixel when quantizing the fringe to the four-bit blend ramp.
+const fn sample_coverage(value: u8) -> u8 {
+    const TOTAL: u16 = (SAMPLES * SAMPLES) as u16;
+    ((value as u16 * COVERAGE_MAX as u16 + TOTAL / 2) / TOTAL) as u8
 }
 
 fn fixed_circle_coverage(diameter: u32, x: usize, y: usize) -> Option<u8> {
@@ -208,6 +209,7 @@ fn fixed_circle_coverage(diameter: u32, x: usize, y: usize) -> Option<u8> {
         8 => Some(CIRCLE_8[index]),
         10 => Some(CIRCLE_10[index]),
         12 => Some(CIRCLE_12[index]),
+        28 => Some(CIRCLE_28[index]),
         39 => Some(CIRCLE_39[index]),
         58 => Some(CIRCLE_58[index]),
         61 => Some(CIRCLE_61[index]),
@@ -575,6 +577,7 @@ pub fn filled_circle<D: DrawTarget<Color = Rgb565>>(
     let d = diameter as i32;
     let cx = (top_left.x * 2 + d) * SAMPLE_SCALE / 2;
     let cy = (top_left.y * 2 + d) * SAMPLE_SCALE / 2;
+    let [fill, bg] = [fill, bg].map(crate::theme::color);
     let radius = d * SAMPLE_SCALE / 2;
     let area = Rectangle::new(top_left, Size::new(diameter, diameter));
     t.fill_contiguous(
@@ -587,7 +590,7 @@ pub fn filled_circle<D: DrawTarget<Color = Rgb565>>(
                     (py - top_left.y) as usize,
                 )
                 .unwrap_or_else(|| circle_coverage(px, py, cx, cy, radius));
-                blend_coverage(fill, bg, coverage)
+                blend_coverage(fill, bg, sample_coverage(coverage))
             })
         }),
     )
@@ -608,6 +611,7 @@ pub fn circle<D: DrawTarget<Color = Rgb565>>(
     let d = diameter as i32;
     let cx = (top_left.x * 2 + d) * SAMPLE_SCALE / 2;
     let cy = (top_left.y * 2 + d) * SAMPLE_SCALE / 2;
+    let [color, bg] = [color, bg].map(crate::theme::color);
     let outer = d * SAMPLE_SCALE / 2;
     let inner = (outer - width as i32 * SAMPLE_SCALE).max(0);
     let area = Rectangle::new(top_left, Size::new(diameter, diameter));
@@ -632,7 +636,7 @@ pub fn circle<D: DrawTarget<Color = Rgb565>>(
                     circle_coverage(px, py, cx, cy, inner)
                 };
                 let coverage = outer_coverage.saturating_sub(inner_coverage);
-                blend_coverage(color, bg, coverage)
+                blend_coverage(color, bg, sample_coverage(coverage))
             })
         }),
     )
@@ -641,6 +645,23 @@ pub fn circle<D: DrawTarget<Color = Rgb565>>(
 /// Draw a rounded rectangle with an optional fill and inside border.
 #[allow(clippy::too_many_arguments)]
 pub fn rounded_rect<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    rect: Rect,
+    corner_diameter: u32,
+    fill: Option<Rgb565>,
+    border: Option<(Rgb565, u16)>,
+    bg: Rgb565,
+) -> Result<(), D::Error> {
+    let palette = crate::theme::Theme::current();
+    let fill = fill.map(|c| palette.color(c));
+    let bg = palette.color(bg);
+    let border = border.map(|(c, w)| (palette.color(c), w));
+    rounded_rect_rgb(t, rect, corner_diameter, fill, border, bg)
+}
+
+/// Palette samples already carry panel colors. Resolving those as roles again
+/// would recolor the other themes whenever the selected theme changes.
+pub(crate) fn rounded_rect_rgb<D: DrawTarget<Color = Rgb565>>(
     t: &mut D,
     rect: Rect,
     corner_diameter: u32,
@@ -732,6 +753,7 @@ pub fn ring_arc<D: DrawTarget<Color = Rgb565>>(
         return Ok(());
     }
     let d = diameter as i32;
+    let [track, mark, bg] = [track, mark, bg].map(crate::theme::color);
     let left = center.x - d / 2;
     let top = center.y - d / 2;
     let cx = center.x * SAMPLE_SCALE;
@@ -774,7 +796,7 @@ pub fn ring_arc<D: DrawTarget<Color = Rgb565>>(
                         }
                     }
                 }
-                blend_three(mark, track, bg, arc, ring)
+                blend_three(mark, track, bg, sample_coverage(arc), sample_coverage(ring))
             })
         }),
     )

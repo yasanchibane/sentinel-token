@@ -10,7 +10,7 @@
 //! comparing first left the `LyingStorage` half of that window open.
 //!
 //! Driven through the real APDUs with `DyingStorage` (the software half of
-//! `tools/emu --power-cut`, ported from `rsk-openpgp`'s `pin_tests.rs`) rather
+//! `rsk-emu raw --power-cut`, ported from `rsk-openpgp`'s `pin_tests.rs`) rather
 //! than by hand-building a torn store, so the property is stated over the
 //! commands a host can actually send.
 

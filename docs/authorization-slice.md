@@ -3,52 +3,46 @@
 
 # FIDO authorization slice — design
 
-The scope, the maps, the bounds, the mutants and the exit for the first
-end-to-end assurance slice: `SEC-FIDO-001`, `NoAuthorizationBypass`. This page is
-the **design and the measurement plan**, written before any of the proof code it
-describes exists. It closes nothing, moves no property status, and adds no gate
-row.
+**RS-Key is not formally verified**. For the results for `SEC-FIDO-001`
+(`NoAuthorizationBypass`), go to [Implementation](#implementation).
+The design and measurement plan below predates the proof code.
+It adds no checks, closes no obligations and changes no property status.
 
-**RS-Key is not formally verified**, and a design page is the easiest place to
-forget it: nothing below is evidence, and the closed slice it plans does not make
-the firmware proven either.
+The goal was to measure the cost of connecting a requirement to its model
+and production code. The design builds on three completed pilots covering
+[token ownership](token-refinement.md), [cross-reset behavior](reset-refinement.md)
+and [storage](store-refinement.md). See the [formal model](formal.md)
+for an overview. Baseline measurements use the tree at the design commit
+and the commands listed below.
 
-Its purpose is narrow and worth stating so nobody reads more into it: fix a scope
-that can be checked, so that the cost of actually closing the slice can be
-*observed* rather than estimated. The three completed pilots — [token](token-refinement.md),
-[cross-reset](reset-refinement.md) and [store](store-refinement.md) — are the
-rehearsals this plans against; [Formal model](formal.md) is the overview. Every number below was measured on the tree at
-the commit this page landed in, with the command named beside it.
-
-One warning belongs at the top rather than at the bottom. `SEC-FIDO-001` leads
-the registry on all four of the evidence columns — 46 configurations, 11 model
-mutants, 11 co-refuted, and 4 Kani harnesses against `SEC-STORE-002`'s three,
-which is the tree's next-best. On the axes this slice is about it is the strongest row there
-is, so the cost of closing it is a **floor and not a price**. The weak-end counterpart is designed alongside it, at the end of this
-page, for exactly that reason.
+**Interpreting the cost.** At that point `SEC-FIDO-001` led all four
+evidence columns with 46 configurations, 11 model mutants, 11 co-refuted
+mutants and 4 Kani harnesses. The next highest harness count was three for
+`SEC-STORE-002`. This unusually strong starting point gives a lower bound
+on effort. The [calibration cases](#the-calibration-counterpart) start
+with less evidence.
 
 ## What the tree already discharges
 
-The slice is mostly assembly. Nine mechanisms already exist; each discharges part
-of the obligation and none discharges the whole, and the value of this section is
-the second column.
+Nine existing mechanisms each cover part of the obligation. The last
+column identifies the work each one leaves open.
 
 | Artifact | Discharges | Does **not** |
 |---|---|---|
 | `formal/RSKeyTokenAbstract.tla` | tier A: 44 abstract token states, 11 `Ops`, 3 `Outcomes`, one four-argument `AllowedEventRel`, outcomes as *labels* so an unauthorized success stays distinguishable from a stutter | state `NoAuthorizationBypass` at all — A carries no invariant, and has no presence, channel, retry, soft-lock or reset-window vocabulary |
 | `formal/RSKeyTokenRefinement.tla`, `RSKeyTokenView.tla` | native `INSTANCE` refinement B→A over `TokenGamma`, plus `R1oStep`'s outcome obligation and `R1oOutcomeCoverage`'s equality guard on 23 outcome-producing action names | any coverage guard on the `viol` ghost — the outcome set and the authorization-recording set are different sets |
-| `formal/RSKeyTokenExport.tla`, `scripts/export_token_relation.py`, `scripts/generate_token_edges.py` | the A relation serialized to Rust and checked exhaustively on the host, so A's semantics cannot drift from the generated table | give A an oracle *independent* of A: the export is A, so it can only catch transcription errors |
-| `assurance/token_refinement.toml` + `scripts/token_refinement_gate.py` | the ownership ledger for the token half: 11 volatile writers, 14 persistent writers, 7 outcome producers, each with a derived-and-checked disposition | own anything outside the token: the retry budget, the soft lock, the reset window and the walk owner have no ledger anywhere |
+| `formal/RSKeyTokenExport.tla`, `scripts/formal/export_token_relation.py`, `scripts/formal/generate_token_edges.py` | the A relation serialized to Rust and checked exhaustively on the host, so A's semantics cannot drift from the generated table | give A an oracle *independent* of A: the export is A, so it can only catch transcription errors |
+| `assurance/token_refinement.toml` + `scripts/checks/token_refinement_gate.py` | the ownership ledger for the token half: 11 volatile writers, 14 persistent writers, 7 outcome producers, each with a derived-and-checked disposition | own anything outside the token: the retry budget, the soft lock, the reset window and the walk owner have no ledger anywhere |
 | `formal/RSKeySecurityState.tla` | tier B: 53 actions, the named invariants counted from `Shipped.cfg` in the testing evidence report — six of them are the ones `formal/README.md` maps to Rust, and this cell read `six` for the whole set — `Guard`/`Policy` separation so an invariant can be falsified rather than restated | close the ghost's completeness — see the B map below, where the count is off by ten |
-| `formal/TraceSecurity*.tla`, `scripts/security_trace.py`, `formal/traces/security-phase4.jsonl` | runtime correspondence: a 40-line recorded emulator session replayed as 74 steps, 41 state boundaries, 15 outcome boundaries, 7 gate boundaries, with `R4c` predicting the gate's answer, and eight `TraceSecurityBad*.cfg` — seven registered RED with the invariant each must break named, one a deliberate GREEN control — proving the replay can refuse | reach the property. The row itself prints `distinct_actions=22` of the model's 53, and only **10 of the 21** actions that record this invariant are among them — the whole `credentialManagement` family is unreached, which is the family the one existing Kani harness is about. Nor does it witness a board: the apparatus is `tools/emu` and its fidelity is an assumption nothing here discharges |
-| `formal/comutants.toml` + `scripts/comutate.py` | 69 patched code twins and 4 recorded-unreachable, floored at 0 pending; 11 of them belong to `NoAuthorizationBypass` and all 11 are `expect = "killed"` | falsify a **proof**. Measured: 0 of the 69 `slice` invocations run `cargo kani` — every one is a `cargo test -p …`. The property's only Kani harness is reddened by no recorded mutant |
-| `assurance/configurations.toml` + `scripts/matrix_gate.py` + [assurance matrix](assurance-matrix.md) | the configuration axis: 40 P0-family properties × 31 build configurations = 1240 cells, of which 37 covered, 139 equivalent, 0 conditional, 106 out-of-scope and 958 gap | decide this row's 24 gaps. `SEC-FIDO-001` is `covered` on `firmware`, `equivalent` on `firmware-pico` and `waveshare-one`, `out-of-scope` on the four `no-touch` images, and `gap` on the other 24 |
-| `assurance/threat_clauses.toml` + `scripts/threat_gate.py` | the root: `SEC-FIDO-001`'s `source` names a clause of the [threat model](threat-model.md), `TM-HOST-GATES`, and 39 of 40 P0-family properties are traced across 50 clauses (37 defence, 13 context), 1 untraced | say anything about *sufficiency* — a clause is an anchor, not an argument that the property covers it |
+| `formal/TraceSecurity*.tla`, `scripts/formal/security_trace.py`, `formal/traces/security-phase4.jsonl` | runtime correspondence: a 40-line recorded emulator session replayed as 74 steps, 41 state boundaries, 15 outcome boundaries, 7 gate boundaries, with `R4c` predicting the gate's answer, and eight `TraceSecurityBad*.cfg` — seven registered RED with the invariant each must break named, one a deliberate GREEN control — proving the replay can refuse | reach the property. The row itself prints `distinct_actions=22` of the model's 53, and only **10 of the 21** actions that record this invariant are among them — the whole `credentialManagement` family is unreached, which is the family the one existing Kani harness is about. Nor does it witness a board: the apparatus is [`rsk-emu`](https://github.com/RS-Key/rsk-emu) and its fidelity is an assumption nothing here discharges |
+| `formal/comutants.toml` + `scripts/checks/comutate.py` | 69 patched code twins and 4 recorded-unreachable, floored at 0 pending; 11 of them belong to `NoAuthorizationBypass` and all 11 are `expect = "killed"` | falsify a **proof**. Measured: 0 of the 69 `slice` invocations run `cargo kani` — every one is a `cargo test -p …`. The property's only Kani harness is reddened by no recorded mutant |
+| `assurance/configurations.toml` + `scripts/checks/matrix_gate.py` + [assurance matrix](assurance-matrix.md) | the configuration axis: 40 P0-family properties × 31 build configurations = 1240 cells, of which 37 covered, 139 equivalent, 0 conditional, 106 out-of-scope and 958 gap | decide this row's 24 gaps. `SEC-FIDO-001` is `covered` on `firmware`, `equivalent` on `firmware-pico` and `waveshare-one`, `out-of-scope` on the four `no-touch` images, and `gap` on the other 24 |
+| `assurance/threat_clauses.toml` + `scripts/checks/threat_gate.py` | the root: `SEC-FIDO-001`'s `source` names a clause of the [threat model](threat-model.md), `TM-HOST-GATES`, and 39 of 40 P0-family properties are traced across 50 clauses (37 defence, 13 context), 1 untraced | say anything about *sufficiency* — a clause is an anchor, not an argument that the property covers it |
 
-Measured with `python3 scripts/assurance_gate.py`, `python3 scripts/matrix_gate.py`,
-`python3 scripts/threat_gate.py`, `python3 scripts/token_refinement_gate.py`,
-`python3 scripts/comutate.py --lint`, `python3 scripts/verdict_gate.py` and
-`python3 scripts/kani_gate.py`.
+Measured with `python3 scripts/checks/assurance_gate.py`, `python3 scripts/checks/matrix_gate.py`,
+`python3 scripts/checks/threat_gate.py`, `python3 scripts/checks/token_refinement_gate.py`,
+`python3 scripts/checks/comutate.py --lint`, `python3 scripts/checks/verdict_gate.py` and
+`python3 scripts/checks/kani_gate.py`.
 
 ## Property and configuration
 
@@ -56,32 +50,35 @@ The slice covers `SEC-FIDO-001`. The calibration cases use `SEC-FIDO-007`
 and `SEC-FIDO-008`. The [assurance vector](assurance-vector.md) links to the
 generated evidence for each property.
 
-`SEC-FIDO-001`'s configuration column is `firmware` — the default image, no
-cargo feature and no build knob. Everything below is about that column, and
-about `firmware-pico` and `waveshare-one` only through the derived
-same-cargo-features equivalence the matrix already carries.
+The target is `SEC-FIDO-001` on `firmware`, the default image with no
+extra Cargo features or build options. The matrix extends the results to
+`firmware-pico` and `waveshare-one` only through its derived equivalence
+of Cargo features.
 
 ### What is in this slice, and what is not
 
-One registry row, four clauses. **In:** the token and its permission; the retry
-budget and the soft lock; the reset window; the walk's owning channel. Those are
-the four things the invariant's ghost and its two structural conjuncts are
-about, and each gets an A/B/C treatment below.
+**Included.** The invariant's ghost and two structural conjuncts cover
+four clauses. Each has a role in the abstract relation (A), state machine
+(B) and implementation (C) discussed below.
 
-**Out, and each for a stated reason** — a slice whose edges are vague is a slice
-whose cost cannot be measured:
+1. Token and permission.
+2. Retry budget and soft lock.
+3. Reset window.
+4. Channel ownership of the walk.
+
+**Excluded from this measurement**
 
 - `SEC-FIDO-002`'s cross-transport touch obligation is a separate registry row
   with seven harnesses of its own in `crates/rsk-device/src/presence_kani.rs`,
-  two of them carrying its name. It appears here only where a mutant is shared;
+  two of them carrying its name. It appears here only where a mutant is shared.
 - `getNextAssertion` ownership. The stateful assertion walk appears in **no**
   `formal/*.tla` module, and the walk-owner harness's own "what this does not
   prove" list says the `gna` walk is not modelled. It is a stage-4 obligation
-  this slice does not take;
+  this slice does not take.
 - `EF_DEVICE_PIN` and `EF_MINPINLEN`. The model carries one PIN record and says
   so in as many words above `LocalPinEnabled` — *"the device PIN is no CTAP
   credential, and EF_DEVICE_PIN is not modelled"* — while `EF_MINPINLEN` appears
-  in no module at all. Both are stage-4, neither is here;
+  in no module at all. Both are stage-4, neither is here.
 - every configuration column but the three named above. The slice's evidence is
   produced on `firmware` and the matrix keeps it there.
 
@@ -97,26 +94,25 @@ NoAuthorizationBypassA ==
         e[3] = "Authorized" => RequiredGate(e[2], e[1])
 ```
 
-**The domain.** `AStates` has 44 elements — five permission shapes × the
-`live`/`rpBound`/`pinSet`/`persistentGrant` combinations the shape constraint
-admits, which is 12 for the empty shape and 8 for each of the other four. With 12
-`Ops` and 3 `Outcomes` the candidate tuple space is 44 × 12 × 3 × 44 = 69 696,
-which is the space the generated Rust table is already checked over
-exhaustively.
+### Domain and independent check
 
-**Where the oracle comes from, and why that is the whole design.** `RequiredGate`
-must be transcribed from CTAP 2.3 §6.5 and §6.8 — from the requirement — and
-**not** read off `AllowedEventRel`. Defined the second way it is algebraically
-the relation, the check cannot fail, and §4.3's eleventh condition refuses the
-claim regardless of the other ten. This tree has already paid for that mistake
-once, in the per-FID projection whose oracle was the code and which reported 0
-divergences over 5⁴ inputs. So the design carries a **disagreement obligation**:
-the set of tuples on which `RequiredGate` and `AllowedEventRel` differ is
-computed, enumerated and written into the bundle. If it is empty, the A map is
-degenerate and the slice does not proceed.
+`AStates` contains 44 states across five permission shapes. The empty
+shape admits 12 combinations of `live`, `rpBound`, `pinSet` and
+`persistentGrant`. Each of the other four admits 8. With 12 `Ops` and
+3 `Outcomes`, the generated Rust table exhaustively checks
+44 × 12 × 3 × 44 = 69 696 candidate tuples.
 
-**What A deliberately does not say.** This is the load-bearing limitation of the
-whole slice and it must not be discovered later:
+Derive `RequiredGate` independently from CTAP 2.3 §6.5 and §6.8. Copying
+`AllowedEventRel` would make the equality true by construction and fail
+the eleventh condition of §4.3 regardless of the other ten. The earlier
+per-FID projection used its implementation as the oracle and reported
+0 divergences over 5⁴ inputs.
+
+Enumerate every tuple on which `RequiredGate` and `AllowedEventRel`
+disagree. Record the set in the bundle. An empty set makes the A map
+degenerate and stops the slice.
+
+### Limits of the A map
 
 - A has no presence, no channel, no retry counter, no soft lock and no reset
   window. `NoAuthorizationBypass` at tier B is a **four-clause** property — the
@@ -146,24 +142,29 @@ B is `formal/RSKeySecurityState.tla`. The invariant is three conjuncts:
    with `PIN_MISMATCH_LIMIT` (`3`) and `MAX_PIN_RETRIES` (`8`) as the shipped
    constants the configuration pins.
 
-**Mechanised.** TLC checks the invariant over the whole reachable space of each
-of the 46 configurations that name it (`grep -lw NoAuthorizationBypass
-formal/*.cfg | wc -l` — `-w`, because the bare `-l` also matches the tier-A
-`NoAuthorizationBypassA` in two more and printed 48). `formal/Shipped.cfg` pins `RPs = {r1, r2}`,
-`Channels = {c1, c2}`, `MaxRetries = 8`, `MismatchLimit = 3`, `MaxClock = 1`,
-`ResetWindow = 0`; the roster as a whole is not one scope, and
-`python3 scripts/scope_gate.py` prints the spread it runs at. The
-B→A step is mechanised for the token clause only, natively: `R1sTokenStateRefinement
-== Abs!Spec` in `TokenRefinement.cfg` and `R1oTokenOutcomes` plus
-`R1oOutcomeCoverage` in `TokenRefinementOutcome.cfg`, both floored GREEN, with
-`TokenRefinementBadMap.cfg` and `TokenRefinementDeadToken.cfg` registered RED as
-the negative witnesses.
+### What TLC checks
 
-**Asserted, not mechanised — and this is the gap the slice owns.** The ghost
-clause is only as strong as the completeness of the actions that populate it. The
-invariant's own comment says *"Those eleven are the whole list; no other action is
-gated by an authorization."* Measured over the module, **21 of the model's 53
-actions** can add the name:
+TLC checks the reachable states of each of the 46 configurations that
+name the invariant. Count them with `grep -lw NoAuthorizationBypass
+formal/*.cfg | wc -l`. Without `-w`, the bare `-l` includes two more
+configurations for tier A's `NoAuthorizationBypassA` and prints 48.
+
+`formal/Shipped.cfg` sets `RPs = {r1, r2}`, `Channels = {c1, c2}`,
+`MaxRetries = 8`, `MismatchLimit = 3`, `MaxClock = 1` and
+`ResetWindow = 0`. Run `python3 scripts/checks/scope_gate.py` to compare
+the scopes of the other configurations.
+
+Only the token clause has a mechanized B→A check. Two configurations have
+GREEN floors. `TokenRefinement.cfg` checks `R1sTokenStateRefinement
+== Abs!Spec`. `TokenRefinementOutcome.cfg` checks `R1oTokenOutcomes` and
+`R1oOutcomeCoverage`. The negative witnesses `TokenRefinementBadMap.cfg`
+and `TokenRefinementDeadToken.cfg` have registered RED verdicts.
+
+### Completeness of the ghost clause
+
+The ghost must record every relevant action. The comment says *"Those
+eleven are the whole list; no other action is gated by an authorization."*
+The module contains **21 of 53 actions** that can add the name.
 
 - through `PinAttempt` — `GetPinToken`, `WrongPin`, `MintPpuat`, `ChangePinStart`;
 - directly — `LocalCeremonyStart`, `LocalPinWrong`, `LocalPinOk`, `SetPinStart`,
@@ -172,26 +173,25 @@ actions** can add the name:
 - through `TokenBypass` — `RegisterStart`, `RegisterNdStart`, `AssertStart`,
   `ConfigOp`, `CmBeginViaToken`, `DeleteCredStart`.
 
-The comment names twelve of them once `PinAttempt` is expanded into its four
-callers, and calls the list "eleven" — a count that matches neither its nine
-written items nor the twelve actions they stand for. **Nine actions it names
-nowhere** record the invariant: `LocalCeremonyStart`, `LocalPinWrong`,
-`LocalPinOk`, `SetPinStart`, `RegisterTouched`, `RegisterNdStart`,
-`RegisterNdTouched`, `AssertFinish` and `ResetConfirmed`: three for the on-panel
-ceremony, two for the token-less registration arm, three continuations of flows
-whose *Start* the comment does list (`RegisterTouched`, `AssertFinish`,
-`ResetConfirmed`) — and `SetPinStart`, which is a *Start* of a flow the comment
-omits entirely. Nothing in
-the tree compares the sentence to the set. `R1oOutcomeCoverage` is the only
-completeness equality inside the models and it guards a *different* set: the 23
-names of `TokenOutcomeActions`. So the design's B-level obligation is a second such
-equality, over the authorization-recording set, derived from the module rather
-than listed.
+The comment lists nine items. Expanding `PinAttempt` into its four
+callers yields twelve actions. The following nine are missing.
+
+| Group | Omitted actions |
+|---|---|
+| On-panel ceremony | `LocalCeremonyStart`, `LocalPinWrong`, `LocalPinOk` |
+| Tokenless registration | `RegisterNdStart`, `RegisterNdTouched` |
+| Continuations with a listed start | `RegisterTouched`, `AssertFinish`, `ResetConfirmed` |
+| Unlisted start | `SetPinStart` |
+
+No check compared the comment with this set. The only existing completeness
+equality, `R1oOutcomeCoverage`, covers the 23 names in `TokenOutcomeActions`.
+The B map therefore requires a second equality for the actions that record
+authorization violations. Derive that set from the module.
 
 ## The C map
 
-Three production surfaces, and the registry sees only the first. Naming the
-difference is the point.
+The registry counts tagged files. Mutation coverage and production
+ownership each cover a different set of files.
 
 **Level 1 — what the registry derives (`rust = 2`).** `assurance_gate.py` greps
 production Rust for the literal invariant name, so the column is exactly the files
@@ -199,25 +199,28 @@ carrying a `Refines RSKeySecurityState!NoAuthorizationBypass — SEC-FIDO-001` t
 `crates/rsk-fido/src/state.rs` (twice: `CredMgmtState::may_walk_rps`, and
 `PinLock`) and `crates/rsk-fido/src/clientpin.rs` (`spend_and_verify_pin_hash`).
 
-**Level 2 — what co-refutation already drives.** The 11 killed twins patch **7
-files across 3 crates**: `rsk-fido/src/state.rs` (`BugCmWalkIgnoresChannel`,
-`BugConsumeKeepsMcGa`, `BugNoConsumeAfterUp`), `rsk-fido/src/clientpin.rs`
-(`BugSetPinOverExisting`), `rsk-fido/src/makecredential.rs`
-(`BugUvNotRqdIgnoresRk`, `BugTokenlessIgnoresAlwaysUv`), `rsk-fido/src/reset.rs`
-(`BugWarmResetReopensWindow`), `rsk-device/src/presence.rs`
-(`BugHostPreemptsLocalWait`, `BugNoTouchRequired`), `rsk-device/src/ctap.rs`
-(`BugSoftLockLostOnWarmReset`) and `rsk-display/src/gates.rs`
-(`BugLocalPinIgnoresBudget`). Five of those seven files carry no tag, which is
-why the derived column says 2.
+**Level 2. Co-refutation.** The 11 killed twins patch 7 files across
+3 crates. Only two files carry the registry tag. Five have no tag.
 
-**Level 3 — what the property is about.** The 21 actions' owners. The token half
-is ledgered already (`assurance/token_refinement.toml`); the retry/soft-lock,
-reset-window and walk-owner clauses are not ledgered anywhere.
+| Production file | Mutants |
+|---|---|
+| `rsk-fido/src/state.rs` | `BugCmWalkIgnoresChannel`, `BugConsumeKeepsMcGa`, `BugNoConsumeAfterUp` |
+| `rsk-fido/src/clientpin.rs` | `BugSetPinOverExisting` |
+| `rsk-fido/src/makecredential.rs` | `BugUvNotRqdIgnoresRk`, `BugTokenlessIgnoresAlwaysUv` |
+| `rsk-fido/src/reset.rs` | `BugWarmResetReopensWindow` |
+| `rsk-device/src/presence.rs` | `BugHostPreemptsLocalWait`, `BugNoTouchRequired` |
+| `rsk-device/src/ctap.rs` | `BugSoftLockLostOnWarmReset` |
+| `rsk-display/src/gates.rs` | `BugLocalPinIgnoresBudget` |
+
+**Level 3. Production owners.** The 21 actions need owners.
+`assurance/token_refinement.toml` already records the token clause.
+At design time the retry/soft-lock, reset-window and walk-owner clauses
+had no corresponding ledger.
 
 ### The callers
 
-A projection over a function nobody calls the way the model assumes is where the
-last pilot died, so the callers are written down first and the projection second.
+The previous pilot exposed a mismatch between a projection and how
+production called the function. Check the actual callers first.
 
 | Concrete gate | Production callers | Reached by the harness? |
 |---|---|---|
@@ -233,7 +236,8 @@ last pilot died, so the callers are written down first and the projection second
 | `vendor::pin_gate` | six sites in `crates/rsk-fido/src/vendor.rs` | no |
 | `consume_after_user_presence` | one — `Ctx::user_presence_test` in `crates/rsk-fido/src/up.rs`, which the four makeCredential / getAssertion user-presence tests (two in `makecredential.rs`, two in `getassertion.rs`) go through; the two success paths build their UP bit from the `UpFlag` it returns | no |
 
-**What the one existing harness actually proves.**
+#### Walk ownership after authorization
+
 `no_authorization_bypass_walk_owner` in `crates/rsk-fido/src/state_kani.rs` runs a
 symbolic five-operation interleaving over an eight-symbol opcode alphabet with two
 channels, and asserts an *equality* — `may_walk_rps(probe) == (rp_owner ==
@@ -241,22 +245,19 @@ Some(probe))` — before and after every operation, on both channels. Its oracle
 non-degenerate by construction and the file says how: `rp_owner`/`cred_owner` are
 tracked from the **opcode** and never read back out of `st`, so a guard that
 refuses everything fails it too. It carries three `kani::cover!`s, counted into
-the tier ratchets `scripts/kani_gate.py` holds against the tree.
+the tier ratchets `scripts/checks/kani_gate.py` holds against the tree.
 
-What it does not do is call either real caller. `begin_rps` and `begin_creds` are
-local re-implementations of the cursor writes in `enumerate_rps` /
-`enumerate_creds`, composed by hand with the `cm.reset()` that the
-`credentialManagement` subcommand demux performs one frame out.
+The harness substitutes local `begin_rps` and `begin_creds` functions for
+the cursor writes in `enumerate_rps` and `enumerate_creds`. It adds the
+`cm.reset()` that the `credentialManagement` dispatcher performs one
+frame earlier. Neither production caller runs.
 
-What is missing is the **decision, not the state**. The state a refused
-`authorize_cm` leaves behind is reachable in the harness — `W_OTHER_CM_SUBCOMMAND`
-performs the same `retire_sequences_except` plus `cm.reset()` — but the Begin's
-own gate, the `pinUvAuthParam` MAC and the `cm` permission bit and the rpId
-binding, is never evaluated. The harness proves what follows an authorization it
-assumes; the property is about the authorization.
+`W_OTHER_CM_SUBCOMMAND` can reproduce the state after `authorize_cm`
+refuses a request by calling `retire_sequences_except` and `cm.reset()`.
+It never evaluates Begin's `pinUvAuthParam` MAC, `cm` permission bit or
+rpId binding. The harness assumes that authorization already succeeded.
 
-Three further divergences the phrase "reproduces the cursor writes" covers over,
-and a design that does not list them is making them silently:
+#### Differences from production
 
 1. `begin_rps` writes `rp_total` in one shot. The real `enumerate_rps` sets
    `rp_total = 0` first and returns `Err(NoCredentials)` on an empty scan
@@ -269,30 +270,23 @@ and a design that does not list them is making them silently:
    `enumerate_creds(begin = true)` does and which the demux reads back to serve a
    *Next*. That is a cursor field, not an abstraction the page defers to B.
 
-None of the three breaks B1 or B2 in any state checked by hand — `may_walk_rps`
-is false throughout — but "checked by hand" is the reason they are listed rather
-than the reason they can be omitted.
-
-So the C map's obligation is stated as a composition, not as a rewrite: prove the
-guard **at its call site**, with the authorization step in the harness rather than
-assumed away. `credmgmt_kani.rs`'s existing `no_token_after_invalidation_at_call_site`
-is the shape to copy, and the only harness in the two crates named for a call
-site rather than for a function.
+In the states examined manually, `may_walk_rps` was false throughout
+and none of these differences violated B1 or B2. The C map still needs
+a proof at the call site that includes authorization. The existing
+`no_token_after_invalidation_at_call_site` in `credmgmt_kani.rs` is
+the only harness in the two crates named for a call site. It provides
+a pattern for composing the checks.
 
 ## The assumptions
 
-Each is named, classed, and given a discharger. The last column is the one that
-matters for planning: `scripts/assumption_gate.py` structurally accepts only a
-**boolean TLA constant that some configuration assigns both ways and some
-reachable definition reads**. Anything else has nowhere to be written down *in
-that registry* — which was the finding, and the split below is what chose the
-answer to it. The class has a second registry now,
-[platform assumptions](platform-assumptions.md), whose gate derives these very
-ids from this page.
+The last column describes what `scripts/checks/assumption_gate.py` accepts.
+A Boolean TLA constant must take both values across configurations and
+appear in a reachable definition. Other assumption classes use the
+[platform registry](platform-assumptions.md), which derives IDs from this page.
 
 | id | Assumption | Class | Who could discharge it | Expressible in `assumption_gate` today |
 |---|---|---|---|---|
-| `AS-AUTH-1` | `tools/emu` implements the same authorization gates as the firmware, so a recorded session is evidence about the firmware | tool fidelity | a board recording of the same session, compared boundary by boundary | **no** — not a model constant |
+| `AS-AUTH-1` | `rsk-emu` implements the same authorization gates as the firmware, so a recorded session is evidence about the firmware | tool fidelity | a board recording of the same session, compared boundary by boundary | **no** — not a model constant |
 | `AS-AUTH-2` | The build does not ship `always-uv`, so `gate.alwaysUv` is a free state variable rather than pinned true | build configuration | the [matrix](assurance-matrix.md)'s `firmware-always-uv` column, whose settling question already names `SEC-FIDO-001` | **yes, with work** — its *content* is a boolean over `gate.alwaysUv`, which reachable definitions already read (`UvRequired`, `McTokenlessPolicy`, the `mc`/`ga` guards) and `ConfigOp` already flips. A constant pinning it in `Init` and disabling that flip, generated both ways by `gen-configs.sh`, is the same shape `PowerOnClearsScratch2` needed. The obstacle is work, not the gate |
 | `AS-AUTH-3` | A CTAPHID channel id is a routing label the sender writes, so channel ownership is a scoping rule and never an authentication one | threat model | a clause of the [threat model](threat-model.md); `state.rs` states it in prose today | **no** |
 | `AS-AUTH-4` | `PowerOnClearsScratch2` — a real power-on clears the watchdog word the soft lock rides in | platform | the board measurement `assurance/assumptions.toml` already describes | **registered, but not against this slice.** The constant is declared and read only in `RSKeyBootHardening`, and the overlap between the 13 configurations that assign it and the 46 that check `NoAuthorizationBypass` is **zero** (`comm -12` over the two `grep -lw` lists). The soft lock is this slice's clause 3 and the assumption underneath it is the boot module's; borrowing the row without saying so would be the same slice-boundary error this page is written against |
@@ -301,48 +295,44 @@ ids from this page.
 | `AS-AUTH-7` | Kani/CBMC is sound for the harness's arithmetic and the pinned solver is the one that ran | tool TCB | the pinned toolchain and a recorded tool hash | **no** |
 | `AS-AUTH-8` | `ea-conformance-rpid`'s enterprise-attestation allowlist is not an authorization gate | build configuration | the matrix's own settling question for that column, which asks exactly this | **no** |
 
-**Zero of the eight were registered against this slice, and measuring that is
-what this page contributed.** `AS-AUTH-4` was registered, but in another module
-and reachable from none of this slice's configurations; `AS-AUTH-2`, and arguably
-`-3` and `-8`, could be encoded today at the cost of writing the constant and its
-two arms; `AS-AUTH-5` (a set, not a boolean), `-6` (a cardinality), `-1` and `-7`
-(facts about a tool, not about the model) have no expressible form at all. That
-last group is what `assurance/platform.toml` was stood up for, and all eight have
-an entry there now — `scripts/platform_gate.py` derives these ids from this page
-and from this slice's own bundle, and reddens on one no entry claims. Registered
-is not discharged: the [platform assumptions](platform-assumptions.md) page
-prints that ratio in its first sentence, and `AS-AUTH-4`'s route still ends at a
-board.
+### Registration and evidence
+
+At design time, none of the eight assumptions was registered against
+this slice.
+
+- `AS-AUTH-4` existed in a different module unreachable from these
+  configurations.
+- `AS-AUTH-2` and possibly `-3` and `-8` could use a new constant with
+  both branches.
+- `AS-AUTH-5` describes a set, `-6` a cardinality, and `-1` and `-7` facts
+  about tools. The Boolean registry cannot represent them.
+
+All eight now have entries in `assurance/platform.toml`.
+`scripts/checks/platform_gate.py` derives IDs from this page and the
+bundle and rejects an ID with no entry. The [platform assumptions](platform-assumptions.md)
+page distinguishes registration from evidence. `AS-AUTH-4` still
+requires a board measurement.
 
 ## The bounds
 
-Every shrink, and what each stops proving, is now [the bounds page](assurance-bounds.md):
-generated from `assurance/bundle/*.toml` by `scripts/bounds_gate.py` and
-byte-diffed on every gate run. Fourteen rows stood here instead, and they were
-this stage's own exit criterion failing on its own page — no script read them,
-so a bound moved here while the bundle stood still was green on all eight gates,
-as was the reverse, as was a row named after a constant that does not exist.
+The [bounds page](assurance-bounds.md) groups evidence by property and
+method. The book builds its tables from `assurance/bundle/*.toml`. Each
+`bound_<name>` must have a matching `stops_<name>` in the same method.
+Run `python scripts/checks/bounds_gate.py --report` for the local tables.
 
-`formal/scopes.txt` still records the measured per-constant minima and which
-invariant each was measured against. What the generated page adds is the
-attribution — which property, which `[[method]]` obligation, which artifact —
-and the consequence, which is the column worth keeping and the one that has to
-travel *with* the number rather than beside it. So it is carried per bound in
-the bundle, `stops_<name>` next to `bound_<name>`, the way `shipped_relation`
-already travels with a method row.
+`formal/scopes.txt` records the measured per-constant minima and the
+invariant used for each measurement.
 
-Three rows that stood here name no bundle key at all: the two `cfg(not(kani))`
-compile-time assertions on the path, the safety-only symmetry argument, and the
-one-credential-per-relying-party cardinality. Their absence from the generated
-page is what "derived from the bundle" costs — a consequence with no measured
-bound behind it was a sentence this page asserted on its own authority.
+Three topics have no corresponding bundle key and therefore no measured
+bound on the generated page. These are the two `cfg(not(kani))`
+compile-time assertions, the safety-only symmetry argument and the
+one-credential-per-relying-party cardinality.
 
 ## The mutants
 
-What must redden which level, and with which reason. A red run is not evidence
-until the direction is read — `AGENTS.md` records two of twenty-four
-co-refutation patches scoring a kill for the *inverse* defect, and the tell was
-that every failure said "should have succeeded" and none said "should have been
+Check the assertion and the direction of each failure. `AGENTS.md` records
+two of twenty-four co-refutation patches failing for the inverse defect.
+Every failure said "should have succeeded" and none said "should have been
 refused".
 
 | Level | Mutant | Must redden | Expected reason |
@@ -356,51 +346,50 @@ refused".
 | C | a new `authorize_cm`-weakening patch at the call site | the new at-call-site harness | the authorization assertion, not the cursor assertion |
 | trace | `MutateUvNotRqd`, `MutateAlwaysUvArm`, `MutateResetWindow`, `MutatePinSet` | four `TraceSecurityBad*.cfg` — already RED, each with its reason recorded | `R4cGateAnswers`, at one of the 7 gate boundaries |
 
-The sixth row is the finding this table exists for. **No recorded mutant reddens
-any Kani harness in this tree**: all 67 patched co-mutants run `cargo test -p …`.
-The property's single proof is therefore falsified by nothing, which is the same
-shape as a guard whose wiring nothing exercises — one layer in.
+**Kani coverage gap.** At design time, all 67 patched co-mutants ran
+`cargo test -p …`. No recorded mutant exercised a Kani harness. The sixth
+row addresses that gap for the property's single proof.
 
 ## Exit criteria
 
-Each row names a **command** and the value that command must print. The failure
-column is not decoration: an exit nobody can make red is the defect three stages
-of this programme shipped, and the reviewer of this page found five of an earlier
-nine in that state — satisfiable by prose, by a wildcard, or by doing nothing.
-What survives is below, with the repairs named.
+Each row specifies a command, its expected output and a way to trigger
+failure. Review found that five of the original nine criteria could pass
+through prose, a wildcard or no action. The same issue had affected three
+earlier stages. The revised criteria below include the failure cases.
 
 | # | Command and the value it must print | What would make it fail |
 |---|---|---|
-| E1 | **not** the `rust` column. `python3 scripts/assurance_gate.py` prints `rust=N` by grepping whole file text, doc comments included, so pasting the `Refines … — SEC-FIDO-001` line into five files moves it from 2 to 7 with no other work. The predicate is instead: `python3 scripts/token_refinement_gate.py` accepts the retry/soft-lock, reset-window and walk-owner clauses as ledgered sites, and rejects an unowned one | the ledger is extended by hand without extending what the gate *derives*, so a new gate site arrives as silence rather than as an unowned site. That is the failure `assurance/properties.toml`'s header records, one register over |
-| E2 | the A-level configuration has an **exact** row in `formal/floors.txt` naming its invariant, not a `Solo_*`/`Mut_*` wildcard match, and `python3 scripts/verdict_gate.py` exits 0 | naming it `Mut_…` or `Solo_…`. `verdict_gate.py` reports 25 wildcard families covering 165 of 200 configurations, every one `RED -`; a new mutant swallowed by one of those satisfies a weaker E2 and lands in exactly the hole this page's own last section reports. `formal/run-tlc.sh` compares the reason only where the row names an invariant |
+| E1 | **not** the `rust` column. `python3 scripts/checks/assurance_gate.py` prints `rust=N` by grepping whole file text, doc comments included, so pasting the `Refines … — SEC-FIDO-001` line into five files moves it from 2 to 7 with no other work. The predicate is instead: `python3 scripts/checks/token_refinement_gate.py` accepts the retry/soft-lock, reset-window and walk-owner clauses as ledgered sites, and rejects an unowned one | the ledger is extended by hand without extending what the gate *derives*, so a new gate site arrives as silence rather than as an unowned site. That is the failure `assurance/properties.toml`'s header records, one register over |
+| E2 | the A-level configuration has an **exact** row in `formal/floors.txt` naming its invariant, not a `Solo_*`/`Mut_*` wildcard match, and `python3 scripts/checks/verdict_gate.py` exits 0 | naming it `Mut_…` or `Solo_…`. `verdict_gate.py` reports 25 wildcard families covering 165 of 200 configurations, every one `RED -`; a new mutant swallowed by one of those satisfies a weaker E2 and lands in exactly the hole this page's own last section reports. `formal/run-tlc.sh` compares the reason only where the row names an invariant |
 | E3 | for each of the 21 recording actions, a script deletes **every** route by which that action adds the name and asserts the new completeness row goes red naming it | deleting only one route. `RegisterStart`, `RegisterNdStart` and `AssertStart` each record by **two** independent routes — `viol \cup TokenBypass` *and* a `ButtonFreePolicy` disjunct — so a per-action single deletion leaves the other standing, the row stays green, and E3 reports a pass over a half-deleted guard. Also fails if the completeness set is derived from the same expression it checks |
 | E4a | at tier A: a configuration whose invariant is `RequiredGate(op, s) = GateFromRelation(op, s)` goes **RED**, and its counterexample set is written into the bundle | the two agree everywhere. Note the direction — `NoAuthorizationBypassA` is only about `Authorized` tuples, so a green A tier is compatible with agreement on all of them; the non-degeneracy evidence must therefore be this *separate* red configuration, over all three outcomes, and not the invariant itself |
 | E4b | at tier C: for each new harness, the bundle records the input class on which the **requirement** and the code differ, demonstrated by a patch that makes the harness red — not by a disagreement in the shipped tree | there is no such class, i.e. the oracle was transcribed from the code. A Kani oracle that disagrees with shipped code *is* a failed proof, so at this tier non-degeneracy can only be shown by mutation, never by a divergence count. This is the D5 refutation, restated so it is checkable at the tier it actually applies to |
 | E5 | `cargo kani -p rsk-fido --harness no_authorization_bypass_walk_owner` goes red under the `BugCmWalkIgnoresChannel` patch, and names `NoAuthorizationBypass/B1` or `/B2` | it reddens on a different assertion. The patch rewrites `may_walk_rps`'s body to drop the channel conjunct, so B1's equality must fail on the non-owning probe specifically; a different assertion means a different defect |
-| E6 | a schema check over the bundle: every one of the ten groups present, every leaf non-empty, and every numeric cost field a number rather than a range | ten headings with one line each. "Unabridged" is not a predicate until something counts leaves, so the contract below is written as leaves and the check is over them |
-| E7 | after the slice, each matrix cell it closed carries a `[[cell]]` whose `basis` `python3 scripts/matrix_gate.py` re-derives; cells it did not close still read `gap` | using the existing state as the criterion. `matrix_gate.py` exits 0 today and the row already shows 24 `gap`, so "still shows 24 gap" was a no-op — it could only redden if someone edited the matrix, never as a consequence of failing to do the work |
+| E6 | Check required fields, method evidence, artifact digests and recorded mutation outcomes. | Empty groups or an unresolved reference cannot support a claim. |
+| E7 | after the slice, each matrix cell it closed carries a `[[cell]]` whose `basis` `python3 scripts/checks/matrix_gate.py` re-derives; cells it did not close still read `gap` | using the existing state as the criterion. `matrix_gate.py` exits 0 today and the row already shows 24 `gap`, so "still shows 24 gap" was a no-op — it could only redden if someone edited the matrix, never as a consequence of failing to do the work |
 | E8 | `SEC-FIDO-001`'s `status` is still `BOUNDED` | nothing — and this is **not an exit**, it is a guard-rail, kept in the table under its own name so a reader counting ten rows does not read ten exits. It reddens only if someone moves the scalar `assurance_gate.py` derives from a harness *name* |
-| E9 | `nix develop -c ./scripts/check.sh` and `nix develop -c ./scripts/check-assurance.sh` each exit 0, taken **without a pipe**, and print `ALL CHECKS PASSED` and `ALL ASSURANCE CHECKS PASSED` — the slice's bundle and bounds rows run in the second | reading the exit code through a pipe. `check.sh` prints no row count — only `== <name> ==` per row and the final line — so the earlier form of this criterion compared a hand-counted number against a number the same work item wrote, and a bundle recording a lower count passed |
+| E9 | Both [local checks](testing.md#the-two-commands) complete successfully, including bundle and bounds validation | A pipeline that returns the status of the log writer can hide a failed check. Record the runner’s own exit status. |
 
-Nine exits and one guard-rail — E8, which reddens only if someone moves the
-scalar. **E4a and E4b decide whether the slice was worth doing; E2, E3 and E5
-decide whether its guards are wired to anything.** The rest is hygiene, and
-hygiene is where this programme has actually lost rows.
+There are nine exits. E8 is a separate check that fails only if the
+status changes. E4a and E4b test the independence of the evidence.
+E2, E3 and E5 test whether the checks actually exercise the guards.
+The remaining criteria protect against omissions seen in earlier stages.
 
 ## The raw-bundle contract
 
-Stage 1A's minimal contract, in current formats, unabridged — the ten groups the
-implementation must emit. This is not the evidence schema; it exists so the first
-closed slice hands the schema work a real migration fixture instead of data
-scattered across logs. A missing field blocks exit.
+Each bundle records the following evidence. A missing required field
+blocks the check. Each method needs at least one named bound and a
+matching explanation of what remains outside its scope.
 
 1. **Property, subject and owners** — the registry id `SEC-FIDO-001`, the
    invariant name, the statement as the registry words it, the subject class per
    §4.1 (requirement / abstract model / Rust source / FFI / binary / hardware /
    integration), and every production owner by repo path.
+
 2. **Exact commit, build and features** — the commit hash the evidence was
    produced at, the tree state (`git status --short`), the matrix column, the
    cargo feature set, the board knobs, and the target triple for each artifact.
+
 3. **Method and scope/bounds** — the method per §4.1 (review / model-check /
    bounded proof / deductive proof / exhaustive sweep / mutation / trace /
    measurement / accepted risk / KAT/differential), and for each obligation its
@@ -414,6 +403,7 @@ scattered across logs. A missing field blocks exit.
    Python is the name and not an attribute. It is not `measurement`, which in this
    contract means a result taken off a board and owes the silicon revision it was
    taken on.
+
 4. **Tool, version, invocation and execution environment** — for every artifact:
    tool name, exact version, the full command line, the environment
    (`WORKERS`, `HEAP`, `TIMEOUT`), the machine, and the tool hash where one
@@ -424,16 +414,20 @@ scattered across logs. A missing field blocks exit.
    kani-verifier`, so its version is pinned by a workflow variable and not by
    `flake.lock`. A bundle that records the number without that provenance
    records a version nothing in the tree holds.
+
 5. **Principal result** — for each artifact the verdict, and for a TLC run the
    distinct-state count, the depth, the workers and the invariant actually
    checked; for a Kani run the harness name, the assertion set and each
    `kani::cover!` verdict.
+
 6. **Raw artifact or log** — the path to the unedited output of every run, kept
    whole. A summarized log is not an artifact.
+
 7. **Assumptions and TCB / trust dependencies** — the eight `AS-AUTH-*` rows
    above, each with its class, its discharger and whether it is expressible in
    `assurance/assumptions.toml` today; plus every solver, compiler and platform
    dependency on the path.
+
 8. **Mutation verdicts** — per mutant: the level, the patch anchor, the
    invocation, the verdict, **the assertion that fell and its direction**, and
    the `reading` that argues whether it describes the modelled defect or its
@@ -444,76 +438,71 @@ scattered across logs. A missing field blocks exit.
    because a cycle corrects nothing — or `kept-as-a-finding`. Both arms owe the
    `reading`, and the success line counts the disposed rows apart from the
    verdicts so one cannot be read as a kill.
+
 9. **Timestamp, freshness and revalidation inputs** — when each run happened, and
    the triggers that expire it: toolchain bump, Kani or TLC version, RP2350
    stepping, linker script, dependency change, a change to any named Rust owner,
    the feature set, or a trace schema change.
-10. **Measured costs** — human time, runner wall time, and peak memory, per
-    artifact. These three are what item 11 exists to observe; an estimate in any
-    of them voids the measurement.
+
+**Optional cost observations.** Earlier bundles include human time,
+runner wall time and peak memory. A recorded value must be numeric and a
+reference to a log must identify one of the bundle's artifacts.
 
 ## The calibration counterpart
 
-A cost taken at the strongest end of the scale is a floor, so the design names
-the other end too. The counterpart is the
-weak end: `SEC-FIDO-007` `RamNeverOutlivesFlashSeed` and `SEC-FIDO-008`
-`NoLiveTokenWithoutPinRecord`, each measured at 4 configurations, 1 model mutant,
-0 Kani, 0 fuzz, 0 device tests and 1 production owner
-(`crates/rsk-fido/src/seed.rs` and `crates/rsk-fido/src/clientpin.rs`
-respectively). The co-refuted column read **0** when this was written and reads
-**1** now, which is the correction below carried out rather than described.
+The two calibration cases measure work on properties with less existing
+evidence. Each started with 4 configurations, 1 model mutant, 0 Kani
+harnesses, 0 fuzz targets, 0 device tests and 1 production owner.
 
-**The correction, now made.** What that `co = 0` meant was never "no killed
-twin": Both rows' solo
-configurations set the *same* switch, `BugStateResetAfterWipe` — and that switch's
-code twin is in `formal/comutants.toml` with `status = "patch"` and
-`expect = "killed"` against `crates/rsk-fido/src/reset.rs`. The `0` is an artifact
-of attribution: `comutate.solo_invariant` resolves a bug to the one configuration
-named `Solo_<bug>.cfg`, which here checks `ResetNeverWeakensSurvivingState`, so the
-kill is credited to `SEC-FIDO-006`. The weak end was weaker in the ledger than it is
-in the tree, and no amount of reading the column would have shown that.
-`comutate.solo_index` reads the invariant-named solo configurations too now, so
-the column says what the tree proves: in the launch tranche
-`SEC-FIDO-004` moved 1→2 and `006A`, `006B`, `007` and `008` each moved 0→1, so
-the rows standing at `co = 0` went from six to two. The prerequisite this section called a hard
-one is therefore discharged, and what the counterpart still owes is the
-measurement itself.
+| Property | Invariant | Production owner |
+|---|---|---|
+| `SEC-FIDO-007` | `RamNeverOutlivesFlashSeed` | `crates/rsk-fido/src/seed.rs` |
+| `SEC-FIDO-008` | `NoLiveTokenWithoutPinRecord` | `crates/rsk-fido/src/clientpin.rs` |
 
-**The estimate, stated as an estimate.** Same bundle contract, applied to
-`SEC-FIDO-007`:
+### How attribution changed
 
-- groups 1, 2, 4 and 9 cost the same on both rows — they are properties of the
-  run, not of the property. That fixed part is what item 11's floor measures
-  honestly;
+The co-refuted count changed from 0 to 1 for both properties. Each solo
+configuration sets `BugStateResetAfterWipe`. Its twin in `formal/comutants.toml`
+has `status = "patch"` and `expect = "killed"` against
+`crates/rsk-fido/src/reset.rs`.
+
+The original `co = 0` reflected attribution. `comutate.solo_invariant`
+looked up only `Solo_<bug>.cfg`, which checks `ResetNeverWeakensSurvivingState`
+and credited the kill to `SEC-FIDO-006`. The reported `0` omitted the
+shared evidence.
+
+`comutate.solo_index` now reads the invariant-named solo configurations too.
+In the launch group, `SEC-FIDO-004` moved 1→2. The counts for `006A`,
+`006B`, `007` and `008` each moved 0→1. Six rows with `co = 0` became two.
+The attribution prerequisite is complete. Measuring effort remains separate.
+
+### Estimated effort for `SEC-FIDO-007`
+
+- groups 1, 2, 4 and 9 cost the same on both rows. They depend on the
+  run. Item 11 measures this fixed cost.
 - groups 3, 5 and 6 are cheaper: both invariants are single structural
   implications over B state with no ghost half, already model-checked on two
   configurations, and `NoLiveTokenWithoutPinRecord` maps to A almost directly as
   `live => pinSet`;
-- groups 7, 8 and 10 are **more expensive**, and that is the direction the
-  intuition gets wrong. On `SEC-FIDO-001` those fields are transcription — the
+- groups 7, 8 and 10 require more work. On `SEC-FIDO-001` those fields are transcription — the
   assumptions are argued in the module, the mutation verdicts exist, the caller
   set is short. On `SEC-FIDO-007` every one of them has to be produced from
   nothing: the `keydev_dec` RAM copy's reachability argument spans
   `crates/rsk-fido/src/seed.rs`, the field's home in `state.rs` and the load
   preference in `crates/rsk-fido/src/lib.rs`, so the caller audit is a
-  three-file argument rather than one function with one call site;
-- and one field **could not be filled at all** without a decision outside the
-  slice: a co-refutation verdict attributable to `SEC-FIDO-007` needed either a
-  dedicated `Bug*` switch per invariant or a change to how `comutate.py`
-  attributes a bug to an invariant. Naming that blocker was this counterpart's
-  real deliverable, and the second option is the one taken — `comutate.solo_index`
-  reads the invariant-named solo configurations, so the field is fillable and the
-  prerequisite is spent rather than owed.
+  three-file argument rather than one function with one call site.
+- Attributing a co-refutation verdict to `SEC-FIDO-007` required either
+  one `Bug*` switch per invariant or a change to how `comutate.py` assigns
+  credit. The project chose the second option with `comutate.solo_index`.
 
-Estimate: **1.5× to 3× the human time of the strong row for the same contract**,
-dominated by groups 7 and 8. The attribution decision was priced as a hard
-prerequisite rather than a cost, and it stayed one — it was discharged before the
-measurement rather than inside it. That range is an estimate and is labelled as
-one; the whole point of the exercise is that only the measurement replaces it.
+**Estimate.** The same contract could take **1.5× to 3×** the human time
+of the strongest row. Groups 7 and 8 account for most of the difference.
+This estimate excludes the attribution change, which was a prerequisite.
+Only a measurement can replace the estimate.
 
 ## Implementation
 
 The [token refinement](token-refinement.md) page describes the implemented
 relation, its Rust checks and its scope. The
-[implementation record](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/authorization-slice-results.md)
+[implementation record](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/authorization-slice-results.md)
 contains the measurements and follow-up from the design exercise.

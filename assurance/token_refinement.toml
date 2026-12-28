@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
 
-# Human-reviewed δC/Step ownership. scripts/token_refinement_gate.py derives
+# Human-reviewed δC/Step ownership. scripts/checks/token_refinement_gate.py derives
 # domains, flash keys, the Fs write API, the permission set and the module graph,
 # then refuses any unowned writer/outcome producer.
 #
@@ -62,7 +62,7 @@ function = "reset"
 op = "RevokeToken"
 
 # The board's power-up wipe: building the CTAP handler IS the power cycle, so it
-# replaces the borrowed session state wholesale (`crates/rsk-device/src/ctap.rs:122`).
+# replaces the borrowed session state wholesale (`crates/rsk-device/src/ctap.rs::new[*st = rsk_fido::FidoState::new();]`).
 # The same write as `state.rs::reset` one crate out, and unowned since the day
 # the axis was written — invisible in two independent ways, both closed
 # 2026-08-31: the whole-token clause only knew the spelling `*self` in the file

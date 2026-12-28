@@ -4,7 +4,7 @@
 (* Copyright (C) 2026 RS-Key contributors                                  *)
 (*                                                                         *)
 (* Replay of emulator raw security snapshots against RSKeySecurityState.   *)
-(* TraceSecurityData is generated independently by scripts/security_trace.py*)
+(* TraceSecurityData is generated independently by scripts/formal/security_trace.py*)
 (* from JSONL. `action_hint` is never used to choose a model transition.    *)
 (***************************************************************************)
 EXTENDS TraceSecurityData, RSKeyTokenView
@@ -128,7 +128,7 @@ R4bEventConsensus ==
 (* BugTokenlessIgnoresAlwaysUv there.                                       *)
 (***************************************************************************)
 
-\* CTAP 2.1 6.1.2, crates/rsk-fido/src/makecredential.rs:620-638. Two arms, and
+\* CTAP 2.1 6.1.2, crates/rsk-fido/src/makecredential.rs::enforce_pin[let always_uv…Ok(UvOutcome::NONE)]. Two arms, and
 \* the recording now carries both:
 \*   step 6.2/6.4 -- alwaysUv with no way to verify refuses whatever `rk` says;
 \*   step 10      -- otherwise a DISCOVERABLE credential still needs a token
@@ -139,20 +139,20 @@ R4bEventConsensus ==
 \* `gate.alwaysUv` alone would be false on a display build. It was: step 6.3
 \* UPGRADES a token-less request to built-in UV where there is a pad. The answer
 \* is to record the pad's availability and REFUSE such a boundary rather than to
-\* leave the arm out -- scripts/security_trace.py does that, so this rule holds
+\* leave the arm out -- scripts/formal/security_trace.py does that, so this rule holds
 \* only where it is a function of these two, and the recording it was omitted for
 \* is the one that refutes `pin.set /\ rk` on its own (event 26: alwaysUv on,
 \* rk FALSE, PUAT_REQUIRED, where that rule predicts served). The pad is
-\* `clientpin.rs:677`'s first conjunct, recorded per boundary.
+\* `clientpin.rs::builtin_uv_enabled[EF_PIN]`'s first conjunct, recorded per boundary.
 \*
 \* `alwaysUv` here is B's, and B reads it from the RECORD (`Beta`, above). The
 \* firmware falls back to `cfg!(feature = "always-uv")` when EF_ALWAYS_UV is
-\* absent (`config.rs:316`), so this arm assumes a build that does not ship the
+\* absent (`config.rs[const DEFAULT_ALWAYS_UV]`), so this arm assumes a build that does not ship the
 \* feature -- which every recording apparatus is, `tools/emu` having no
 \* passthrough for it. Stated, like the pad, rather than left to be discovered.
 McTokenlessRefused(rk, alwaysUv, pinSet) == alwaysUv \/ (pinSet /\ rk)
 
-\* CTAP 2.1 6.6, crates/rsk-fido/src/reset.rs:267 -- the same predicate the
+\* CTAP 2.1 6.6, crates/rsk-fido/src/reset.rs::in_reset_window[now_ms] -- the same predicate the
 \* model already gates ResetStart on, read for its answer instead of its
 \* enabling. `InResetWindowGuard` is the Guard and not the Policy on purpose:
 \* what is being predicted is what the DEVICE does.
@@ -177,7 +177,7 @@ R4cGateAnswers ==
 \* `TraceNext` only advances under `tracePc < TraceSteps`, so it was an
 \* invariant of the transition relation. What it read as promising — that the
 \* replay reached the END of its evidence — is asserted from outside now, by
-\* scripts/security_trace.py holding the reported distinct count to
+\* scripts/formal/security_trace.py holding the reported distinct count to
 \* `TraceSteps + 1`, and by the deadlock check that is no longer suppressed.
 
 =============================================================================

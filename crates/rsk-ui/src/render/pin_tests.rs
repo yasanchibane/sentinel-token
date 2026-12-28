@@ -84,6 +84,7 @@ fn pin_caption_text_names_every_variant_and_clamps_the_counter() {
 /// A title that fits is centred in the band (its literal centre), not offset.
 #[test]
 fn a_fitting_pin_title_is_centred_in_the_band() {
+    assert_eq!(PIN_TITLE_BAND, Rect::new(52, 9, 158, 28));
     let title = "PIN";
     assert!(!pin_title_overflows(title), "fixture must not overflow");
     let mut actual = Rec::new();
@@ -173,14 +174,14 @@ fn pin_paints_the_lock_glyph_in_its_literal_header_slot() {
     glyph::draw(
         &mut expected,
         Glyph::Lock,
-        Point::new(PANEL_W - 26, 6),
+        Point::new(PANEL_W - 26, 14),
         18,
         theme::ACCENT,
         BG,
     )
     .unwrap();
 
-    let slot = Rect::new(PANEL_W - 26, 6, 18, 18);
+    let slot = Rect::new(PANEL_W - 26, 14, 18, 18);
     for y in slot.y..slot.y + slot.h {
         for x in slot.x..slot.x + slot.w {
             let i = y as usize * PANEL_W as usize + x as usize;

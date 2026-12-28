@@ -1,9 +1,9 @@
 # Build options
 
-Every authenticator build combines Secure and Non-secure firmware for the
-RP2350. The default output is an unsigned ELF and UF2 with the storage
-partition table. For a Secure Boot device, follow the
-[production signing procedure](production.md#2b-sign-and-prove-a-signed-image-boots-before-any-fuse).
+Choose the [board and flash size](hardware.md#tested-boards) before building.
+The default build creates an unsigned ELF and UF2 with both TrustZone halves
+and the partition table. For a board with Secure Boot enabled, follow the
+[signing procedure](production.md#2b-sign-and-prove-a-signed-image-boots-before-any-fuse).
 
 ## Local build
 
@@ -19,14 +19,7 @@ in the final Secure link. It checks that the gateways stayed at the same
 addresses, embeds the partition table and converts the resulting ELF to UF2.
 Bare Cargo builds require the builder's link-stage inputs.
 
-```mermaid
-flowchart TD
-    options["Board settings and firmware features"] --> builder["TrustZone builder<br/>Link Secure and Non-secure<br/>Embed partition table by default<br/>Convert ELF to UF2"]
-    builder --> elf["Combined UF2"]
-    builder --> uf2["Combined UF2"]
-    elf --> sign["Secure Boot signing"]
-    sign --> signed["Signed UF2"]
-```
+![The builder links a combined ELF. Convert it directly to UF2 for an unsigned board or sign the ELF first for Secure Boot.](images/firmware-build.svg)
 
 ### Environment and Cargo arguments
 
@@ -93,6 +86,10 @@ Several features are available as [Nix presets](#nix-build-hermetic-no-dev-shell
 | Feature | Effect |
 |---|---|
 | `advertise-pqc` | Advertises ML-DSA-87, -65 and -44 in FIDO getInfo. makeCredential can negotiate the algorithms with the flag off. |
+| `pqc-self-attestation` | Also self-attest ML-DSA-87 and ML-DSA-87 + P-384 for ordinary registrations that fit CTAPHID. [Self-attestation](guides/fido2.md#verify-a-post-quantum-registration) |
+| `pqc-attestation` | Enable a separately provisioned ML-DSA-44 enterprise signer. Keep standard HID limits. [Enrollment](guides/attestation.md#enroll-a-post-quantum-enterprise-key) |
+| `pqc-long-attestation` | Includes `pqc-attestation`. Enables a private, extended HID reply for issued registrations. Requires a matching test client. |
+| `composite-pqc` | Compiles and advertises five draft composite ML-DSA/EC algorithms. Off by default, including in the `-pqc` releases. Combine with `advertise-pqc` to advertise both sets. |
 | `strong-pin` | Raises the FIDO PIN minimum from four to six code points and rejects common patterns. Also applies to the FIDO PIN policy on the display. |
 | `pinplus` | Token2 PIN+ complexity in place of the `strong-pin` patterns, over the same six-code-point minimum. An all-digit PIN may not step by a constant (`123456`, `000000`), read the same backwards, or repeat a digit more than three times in a row. Any other PIN needs ten code points from at least two of upper case, lower case, digits and symbols. Takes precedence over `strong-pin` and the `fips-profile` PIN rule when combined. |
 | `fips-profile` | Applies the strong PIN policy, removes FIDO secp256k1, refuses seed export, and restricts PIV management keys and algorithms. See [FIPS-style profile](guides/fips.md) for scope. |
@@ -179,6 +176,12 @@ counts the embedded NS payload once. Its Secure stack floors are
 
 ## The partition table
 
+The firmware script and `rsk-emu build --backend picoem` both use
+the Rust image builder in `scripts/build/compose.rs` for the Secure
+import, Non-secure binary, final link and storage fence. The script compiles
+its host entry point with rustc and converts the finished ELF to UF2.
+The emulator consumes the ELF directly.
+
 The TrustZone builder embeds the table in the final ELF before UF2
 conversion. It reads `__kvmain_start` and `__kvcnt_end` from the linked
 image. The firmware partition permits BOOTSEL updates. The store
@@ -244,6 +247,7 @@ each published flavor and compares its UF2 bytes. See
 | none | Default configuration |
 | `-2mb`, `-16mb` | 2 MiB with `KVMAIN=896K`, or 16 MiB with the default KV size |
 | `-romu` | `BOARD=romu` with 2 MiB flash, `KVMAIN=896K`, capacitive touch and discrete RGB |
+| `-token2-pico` | `BOARD=token2-pico` with `--features pinplus`. Uses the RS-Key AAGUID and USB identity. |
 | `-display`, `-display-v2` | Trusted display on Waveshare V1 (CST328) or V2 (CST3530). Both use 16 MiB flash and `LED_KIND=none`. |
 | `-pico` | `VIDPID=Pico` |
 | `-pqc` | `advertise-pqc` |
@@ -264,6 +268,27 @@ nix run .#rsk-tui
 nix run .#flash -- --help
 ```
 
+The [CLI](https://github.com/RS-Key/rsk-cli),
+[dashboard](https://github.com/RS-Key/rsk-tui),
+[Python SDK](https://github.com/RS-Key/python-rs-key-sdk) and
+[TypeScript SDK](https://github.com/RS-Key/typescript-rs-key-sdk) come from
+the revisions in `flake.lock`. The flake supports Apple silicon Macs and
+x86-64 or Arm64 Linux hosts. Build the SDK archives from this checkout.
+Nix places the wheel in `python-dist/` and the npm package in `node-dist/`.
+
+```sh
+nix build '.#rs-key-sdk^dist' -o python
+nix build '.#typescript-rs-key-sdk^dist' -o node
+```
+
+To test an adjacent checkout without changing the lock file, override
+one input for the command. The other input names are `rsk-tui`,
+`python-rs-key-sdk` and `typescript-rs-key-sdk`.
+
+```sh
+nix run --no-write-lock-file --override-input rsk-cli "path:$PWD/../rsk-cli" .#rsk -- --help
+```
+
 `nix run .#flash` signs the default Nix ELF or a supplied partitioned
 combined ELF and flashes it. It expects a board provisioned for the
 matching signing key. `RS_KEY_SECRETS` selects the directory containing
@@ -278,12 +303,12 @@ USB strings override the build defaults, and its interface mask selects
 which USB classes to expose. It can also set the presence timeout and
 supported LED settings. Use [the CLI](guides/cli.md) for runtime settings.
 
-```mermaid
-flowchart TD
-    preset["VIDPID preset"] --> env["Explicit build VID/PID and strings"]
-    env --> phy["EF_PHY overrides at boot"]
-    phy --> usb["Effective USB identity and interfaces"]
-```
+To find the USB identity a host will see, check these settings in order.
+
+1. `VIDPID` supplies the preset.
+2. Explicit VID, PID and string values override the preset at build time.
+3. At boot, stored `EF_PHY` settings take precedence for the fields they set,
+   including which interfaces the host sees.
 
 An ordinary firmware update preserves `EF_PHY` with the rest of the
 store. To change a stored override, update the record through a

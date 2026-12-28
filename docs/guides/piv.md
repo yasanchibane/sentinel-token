@@ -1,55 +1,53 @@
-# PIV
+# PIV certificates
 
-Build `0x0BF3` starts each RSA prime search from fresh entropy and rejects prime
-pairs below the FIPS 186-5 distance bound. Existing keys remain readable. Check
-and [replace vulnerable RSA keys](rsa-key-check.md) made by older firmware;
-an update cannot repair them.
+<span id="piv"></span>Use PIV when an application asks for a smart card certificate. A slot
+holds a private key and its certificate. The application reads the
+certificate and asks the card to sign or decrypt. RS-Key implements
+PIV (NIST SP 800-73-4) over CCID.
 
-Build `0x0BE1` lets the background RSA prime search observe cancellation inside
-its Lucas test after a key is complete. Prime acceptance, key formats and
-authorization are unchanged; the abandoned candidate is wiped before core1 idles.
+For login, client TLS or SSH, start with slot **9a**. Use **9c** for
+signatures and **9d** for decryption. If your organization issues
+certificates, check its slot and enrollment policy before generating a key.
+A self-signed certificate is useful for a local test.
 
-A PIV smart-card (NIST SP 800-73-4) over CCID: X.509 client certificates,
-S/MIME, PIV-aware OS login, SSH and `age` through PKCS#11. Driven with
-`ykman piv` or `yubico-piv-tool`; the applet also speaks the Yubico extensions
-(metadata, serial, attestation, move/delete, set-retries) those tools use.
-`ykman piv` and `yubico-piv-tool` gate on the "Yubico YubiKey" reader name,
-which the default RS-Key build (VID:PID `0x1209:0xF1D2`) does not present. They
-need the opt-in `VIDPID=Yubikey5` interop build ([build.md](../build.md)). The
-PKCS#11 / OpenSC and OS-native (macOS CryptoTokenKit, Windows) routes below
-identify the card by its applet, not the reader name, so they work on the default
-build.
+## Check the reader
 
-SELECT preserves damaged empty PIN, PUK, retry and private-key records rather
-than provisioning factory credentials over them. A missing or damaged public
-attestation certificate remains repairable from its unchanged private key.
-The first SELECT loads each existing management and attestation key once.
-Build `0x0AC8` accelerates P-384 public-key derivation with four signed fixed-base
-comb groups and specialized complete doubling. It still checks the attestation
-private key against its certificate before making the key available.
-Build `0x0ACA` also uses compact SHA-2 rounds for deterministic ECDSA nonces,
-reducing P-384 signing latency without changing signatures or key validation.
-Build `0x0ACB` accelerates P-384 ECDH with constant-time Jacobian multiplication,
-retaining peer-point validation and the same shared secret.
-Build `0x0ACC` also accelerates P-384 field arithmetic on 32-bit boards, including
-signing and the public-key derivation performed during attestation validation.
-A failed management-key read refuses that SELECT and can be retried; a
-malformed management-key seal keeps certificate access and recovery available.
+Connect one key. With OpenSC installed, run `opensc-tool -l`. Look for
+the reader with a card present. If it is missing, check the
+[Linux](../linux.md) or [Windows](../windows.md) smart card setup.
+
+On a new card, [replace the public defaults](#defaults) before you
+[generate a key and certificate](#generate-a-key-on-card).
+On an issued card, [use the existing certificate](#use-it) through
+PKCS#11 or your OS. A replacement key cannot decrypt data for the old one.
+
+## Choose the right build
+
+- **Default RS-Key (VID:PID `0x1209:0xF1D2`).** PKCS#11 via OpenSC,
+  macOS CryptoTokenKit and Windows recognize the PIV applet directly.
+- **[`VIDPID=Yubikey5` compatibility build](../build.md).** Both `ykman piv`
+  and `yubico-piv-tool` require the "Yubico YubiKey" reader name.
+  The applet supports their Yubico extensions for metadata, serial,
+  attestation, move/delete and set-retries.
 
 > **Windows.** The PIV minidriver uses the CHUID to enumerate the card's
 > containers and reads the Card Capability Container (`5FC107`) when opening
 > one. RS-Key supplies defaults for both objects.
 
-Prereqs: on Linux, `pcscd` plus the polkit rule from [linux.md](../linux.md);
-if you also use GnuPG, the `disable-ccid` line so `scdaemon` and `pcscd` stop
-fighting over the reader. Check the card is visible (the `ykman` commands here
-assume the opt-in `VIDPID=Yubikey5` build):
+On Linux, configure `pcscd` and the polkit rule in the [Linux guide](../linux.md).
+If you also use GnuPG, add `disable-ccid` so `scdaemon` leaves the reader
+to `pcscd`. The `ykman` examples require the optional `VIDPID=Yubikey5`
+build. Check the connection first.
 
 ```sh
 ykman piv info            # PIV version 5.8.0, slot + PIN/PUK/mgmt-key state
 ```
 
 ## Defaults
+
+> The defaults are public. Until you change the PIN, PUK and management key,
+> anyone with physical access can generate, import or delete keys. Treat a
+> default-credential card as unprovisioned.
 
 | | Default | Notes |
 |---|---|---|
@@ -58,19 +56,7 @@ ykman piv info            # PIV version 5.8.0, slot + PIN/PUK/mgmt-key state
 | Management key | `010203040506070801020304050607080102030405060708` | AES-192, the well-known YubiKey 5.7-era default |
 | PIN / PUK retries | 3 / 3 | resets to full on each correct entry |
 
-Build `0x0B83` reduces repeated directory HMAC setup in the storage checks behind PIN
-updates. Each attempt still becomes durable before comparison; successful
-verification restores the counter before granting authorization.
-
-From `0x0BA8`, PIN and PUK retry updates use the mirrored counter journal.
-Existing PINs and remaining attempts are preserved during the first update.
-After this migration, earlier v2 firmware opens only recovery mode; reinstalling
-`0x0BA8` or later resumes the existing store without resetting the key.
-
-Build `0x0BB0` combines counter header and value programming to shorten PIN
-updates. Retry ordering and the existing `0x0BA8` storage format are unchanged.
-
-Change all three before real use:
+Change all three credentials before use.
 
 ```sh
 ykman piv access change-pin
@@ -84,24 +70,27 @@ The applet accepts AES-128/192/256 management keys; under the FIPS-style build
 it refuses to *set* a new 3DES key, though an existing 3DES key still
 authenticates so a reflashed device can migrate itself to AES.
 
-> **PIN protection is per key and does not survive a rotation.** Setting a new
-> management key clears the protected flag, so the new key is not PIN-readable
-> unless you opt in again — `ykman piv access change-management-key --protect`
-> re-writes the flag as part of the same operation, so nothing changes for the
-> command above. It matters if you rotate with anything else (a raw `SET
-> MANAGEMENT KEY` APDU, `yubico-piv-tool`): the card then holds a key only the
-> hex string opens, and `ykman piv info` reports it as not protected. Rotating
-> away from a protected key is also how you revoke that PIN-only access. The flag
-> is cleared only once the new key is stored, so a rotation that fails part-way
-> leaves the escrow describing the key that is still on the card — you are never
-> left holding a `PRINTED`-only key the card no longer admits to escrowing.
+> **Reapply PIN protection every time you rotate the management key.**
+> The card clears the protected flag only after storing the new key.
+> `ykman piv access change-management-key --protect` sets it again in the
+> same operation. If rotation fails before storage, the escrow still
+> describes the current key. A `PRINTED`-only key retains its escrow flag.
 
-**On the panel (trusted-display builds).** The PIV PIN and PUK can be changed
-(and a blocked PIN unblocked with the PUK) on the device, no host needed:
-Settings → Security → **PIV PIN** → *Change PIN* / *Change PUK* / *Unblock PIN*.
-Each verifies the current PIN/PUK against the applet's own retry counter (shown
-on the pad) and stores the new value in the 8-byte `0xFF`-padded wire form, so a
-later `ykman` / `yubico-piv-tool` VERIFY accepts it.
+Rotating through a raw `SET MANAGEMENT KEY` APDU or `yubico-piv-tool`
+revokes PIN-only access unless you opt in again. Keep the hex string.
+`ykman piv info` reports the new key as unprotected.
+
+### Change credentials on the trusted display
+
+On a trusted-display build, open Settings → Security → **PIV PIN**.
+Choose *Change PIN* or *Change PUK* to set a new value. For a blocked
+PIN, choose *Unblock PIN* and enter the PUK. All three actions work
+without a host.
+
+Each action checks the current PIN or PUK against the applet's own retry
+counter (shown on the pad) and stores the new value in the 8-byte
+`0xFF`-padded wire form. A later VERIFY from `ykman` or `yubico-piv-tool`
+accepts it.
 
 Changing the PIV PIN, PUK or protected management key on the trusted panel
 revokes the host's existing PIV session before its next command. The host must
@@ -116,12 +105,16 @@ uses it with just the PIV PIN. `ykman piv info` shows it as protected and
 `ykman piv` operations no longer need the hex key. **Security:** once protected,
 the PIV PIN **alone** grants management access (it unlocks the random key), so
 treat the PIN accordingly; the panel states this and gates the action behind the
-device PIN and a hold. (`ykman piv access change-management-key --generate
+device PIN if set, a fresh PIV PIN check and a hold. (`ykman piv access change-management-key --generate
 --protect` installs a random PIN-protected key from the host too.) If you had
 raised the management key's touch policy (`--touch`, below), **the panel action
 keeps it** — it replaces the key, not the gate, so admin actions still ask for a
 press. The host command does not: `ykman` sends the policy in the command itself
 and defaults it to off, so re-run it with `--touch` if you want the gate back.
+
+Local enrollment accepts the factory management key or a key already
+protected by the PIV PIN. If you have an external management key, use
+your existing management tool to protect it before managing slots locally.
 
 The panel manages PINs/PUKs that follow the standard PIV convention (**6–8
 digits, padded to 8 bytes with `0xFF`**), which is what `ykman`, `yubico-piv-tool`
@@ -132,22 +125,50 @@ still possible, and it can't be verified on the panel; re-set it with `ykman`
 first. The factory defaults follow the convention, so the panel works out of the
 box.
 
-> **If an older build shortened *both* the PIN and the PUK, the only way back
-> destroys the keys.** Since `0x08D1` a `CHANGE REFERENCE DATA` / `RESET RETRY
-> COUNTER` body is sixteen bytes or nothing, so no build can enter this state any
-> more — but a card already in it has no non-destructive exit. A shortened PIN
-> alone is repaired by `ykman piv access unblock-pin` (the PUK still works), and a
-> shortened PUK alone by `ykman piv access set-retries` (the PIN still works),
-> both with every key intact. With both shortened, neither repair is presentable:
-> block both counters with wrong guesses and run `ykman piv reset`, which wipes
-> every PIV key and certificate. The state needed an older build *and* a host that
-> sent a fourteen-byte reference pair, which no shipped tool emits, so it is
-> unlikely you are here — but if you are, restore the slots from backup after the
-> reset rather than looking for a gentler command.
+> **If an older build shortened both the PIN and PUK, recovery destroys
+> the user keys.** Since `0x08D1` the card requires a sixteen-byte
+> `CHANGE REFERENCE DATA` / `RESET RETRY COUNTER` body. The old condition
+> required a fourteen-byte reference pair, which no shipped tool emits.
 
-> The defaults are public. Until you change the PIN, PUK and management key,
-> anyone with physical access can generate, import or delete keys. Treat a
-> default-credential card as unprovisioned.
+- **Only the PIN is short.** Use `ykman piv access unblock-pin` with the
+  working PUK. All keys survive.
+- **Only the PUK is short.** Use `ykman piv access set-retries` with the
+  working PIN. All keys survive.
+- **Both are short.** Neither repair works. Block both counters with wrong
+  guesses and run `ykman piv reset`. Current firmware wipes the user slots
+  and preserves F9. Restore the slots from backup.
+
+### Manage a slot on the display
+
+1. Set your PIV PIN and PUK under **Settings → Security → PIV PIN**.
+   Choose **Protect mgmt key**. The PIV PIN now authorizes management.
+2. Open **Apps → PIV**. Select a primary slot or use **Retired & F9 →
+   Choose slot** for an exact retired slot. **Generate key** in the
+   retired list selects the next free slot. On an uninitialized card this
+   shortcut can add a key with default policies after the device PIN (if
+   set) and a hold. Choose an exact slot for the full setup flow.
+3. Choose P-256, P-384, Ed25519, X25519 or RSA (2048, 3072 or 4096).
+   Choose when to require a PIN and a touch. Check the slot and policies,
+   then hold to confirm. Keep power connected during RSA generation.
+4. To create a certificate, reopen the slot and select **Manage slot →
+   Self-sign certificate**. X25519 can't sign. The self-signed certificate
+   identifies the slot and carries its public key. An organization that
+   requires its own issuer still needs to issue a certificate.
+5. Select **Public key** for a SubjectPublicKeyInfo export, including
+   X25519. Under **View certificate**, check the SHA-256 fingerprint, read the
+   DER bytes or [export by QR](display.md#apps).
+
+To replace or erase a key, first delete any certificate in that slot.
+Deleting a certificate keeps the private key. Replacing or deleting the
+private key is permanent. The panel leaves 9B and F9 out of slot management.
+
+<a id="upgrading-an-existing-card"></a>
+
+### Recover a card after a downgrade
+
+The mirrored counter journal preserves the PIN, PUK and remaining tries.
+If a downgrade leaves the card in recovery mode after a counter update,
+reinstall firmware `0x0BA8` or later to reopen the store without a reset.
 
 ## Slots
 
@@ -183,6 +204,11 @@ import one a CA issued (an X25519 key can't sign its own). RSA-3072/4096 keygen 
 this hardware (tens of seconds to a minute-plus).
 
 ## Generate a key on-card
+
+Use an empty slot on a test card with the `VIDPID=Yubikey5` build.
+The first command writes a private key to slot 9a and saves its public
+key in `pub.pem`. The second creates a self-signed test certificate.
+Check that `ykman piv info` shows the certificate in **9a**.
 
 ```sh
 ykman piv keys generate --algorithm ECCP256 9a pub.pem   # on-card key, public part out
@@ -271,8 +297,8 @@ management key's own policy with `ykman piv access change-management-key
 
 `ykman piv objects import <id> <file>` stores any `5Fxxxx` object a YubiKey
 stores — the standard `5FC1xx` set, `5FFF00`, and any other id, such as the
-`5FFF10`–`5FFF15` the Yubico minidriver keeps its container map in — except the
-attestation certificate `5FFF01`, which no host may replace. An object is up to
+`5FFF10`–`5FFF15` the Yubico minidriver keeps its container map in.
+`5FFF01` accepts a [PIV attestation certificate](#attestation). An object is up to
 3063 bytes, `6700` past that, as on a YubiKey. ykman sends one in a single
 extended APDU, which carries 3046; a larger one does not fit one CCID frame, so
 store it with a tool that chains its command. Ids outside the standard set share room for 256 objects and 32 KiB;
@@ -319,37 +345,132 @@ record. Clear the object first.
 
 ## Attestation
 
+`ykman piv keys attest 9a statement.pem` asks the F9 key to certify the
+public key and policies of a **generated** slot. Imported user keys return
+`6A80`, even when the administrator imported F9 itself. Anyone can request a
+statement or read the F9 certificate. There is no private-key export, MOVE,
+DELETE KEY or general signing operation for F9.
+
+On first use the card generates a P-384 key and a self-signed RS-Key CA.
+Trust that CA only if you enrolled it through a trusted channel. You can
+replace it with a dedicated issuer under your own CA. Neither chain proves
+Yubico manufacture. [FIDO enterprise attestation](attestation.md) is separate.
+
+### Compatibility with YubiKey 5
+
+| Operation | RS-Key from `0x0BFD` | Evidence or limit |
+|---|---|---|
+| Import F9, then write and read `5FFF01` | P-256, P-384, RSA-2048, RSA-3072 and RSA-4096 | All five via ykman 5.9.2 and yubico-piv-tool 2.7.3 on the emulator |
+| Generate F9, then issue a certificate for its public key | Same five algorithms | Both tools on the emulator |
+| Independent updates | The other half stays unchanged. A mismatch can produce an unverifiable statement | [Yubico replacement guidance](https://docs.yubico.com/yesdk/users-manual/application-piv/attestation.html) and emulator tests |
+| Certificate input | One uncompressed DER X.509 v2 or v3 issuer with a nonempty subject | RS-Key checks structure and lengths before writing. No gzip or chain bundle |
+| PIV reset | Retains the current F9 key and certificate, including a deliberate certificate deletion | [Yubico PIV slots](https://docs.yubico.com/yesdk/users-manual/application-piv/slots.html) and emulator reset |
+| RS-Key device reset | Also retains F9 | RS-Key policy, tested on simulated storage |
+
+The client tests use emulated CCID. The native tool ran with a test PC/SC
+reader. These checks cover APDUs and certificate verification. USB discovery
+and physical YubiKey provisioning were outside the tests. See the
+[wire profile](../protocol.md#piv-attestation) for limits and status words.
+
+For `ykman` 5.9.2 over USB, keep the issuer at **3037 DER bytes or less**.
+The client limits an extended APDU to 3062 bytes, including 25 bytes of
+headers and object framing. In the emulator, 3037 bytes worked and the
+client rejected 3038 before transmission. Chained short APDUs carried the
+full 3051-byte issuer with a 1028-byte encoded subject. Both chains verified
+with RSA-4096 for the root, F9 and the user slot.
+
+### Enrolling an issuer under a corporate CA
+
+**Check the device serial first.** Replacing F9 permanently retires the
+previous key. Use a dedicated test RS-Key for this example. Set a unique
+management key before enrollment. Let ykman prompt for it. Keep the CA
+private key on the CA service.
+
+Generate a unique issuer on the device and submit `f9-public.pem` through
+your CA's authenticated public-key enrollment process. The CA must support
+enrollment without signing a CSR on F9.
+
 ```sh
-ykman piv keys attest 9a attestation.pem
+ykman piv keys generate -a ECCP384 f9 f9-public.pem
 ```
 
-Proves a slot key was generated on-device, not imported. The attestation
-certificate is signed on-card by the `f9` key (a P-384 CA key, self-signed at
-first boot) and carries the standard Yubico OIDs: firmware version, device
-serial, the slot's pin/touch policy and the form factor. It names no key usage,
-as a YubiKey's OpenPGP statement names none: it says where the key came from, not
-what the key is for. Subject/issuer
-names are `C=ES, O=RS-Key, CN=RS-Key PIV …`. Read the `f9` CA cert with:
+If your CA needs a signed CSR, use this **alternative** on a trusted
+provisioning host. Protect the encrypted key file and its passphrase.
+Any retained copy can issue statements independently of the card.
 
 ```sh
-ykman piv certificates export f9 attestation-ca.pem
+umask 077
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -aes-256-cbc -out f9-key.pem
+openssl req -new -key f9-key.pem -subj '/O=Example/CN=RS-Key 42 PIV issuer' -out f9.csr
+openssl pkey -in f9-key.pem -pubout -out f9-public.pem
 ```
 
-SELECT rebuilds a missing, empty, truncated or preceding-key F9 certificate
-using the stored key. It also retires a stale public cache left by an older
-build, retaining a certificate that already names that key. Recreating a missing
-F9 key removes the preceding certificate before saving the replacement. A
-storage failure returns `6581`; retry after the storage fault is resolved.
+Have the corporate CA sign the public key or CSR with a dedicated device
+issuer profile. Request critical `CA:TRUE,pathlen:0`, critical
+`keyCertSign`, and a Subject Key Identifier. This example assumes the
+enrolled `corp-root.pem` signs `f9.pem` directly. Check both the chain and
+the public key before writing. Stop on any error.
 
-An unreadable or non-P-384 F9 key makes PIV SELECT answer `6581`.
-It is preserved, never regenerated. A replug retries boot migration of a key
-still sealed under the earlier root. The dispatcher retains selection after
-this refusal; raw APDUs can still reach PIV's command handlers and their gates.
+```sh
+set -e
+openssl verify -CAfile corp-root.pem f9.pem
+openssl x509 -in f9.pem -pubkey -noout > issued-public.pem
+cmp f9-public.pem issued-public.pem
+```
 
-Attestation only works for **generated** keys; an imported key returns
-`6A80` / `WRONG DATA` (there is nothing to attest). For the FIDO side of
-attestation (org-provisioned enterprise attestation) see
-[attestation.md](attestation.md).
+Only for the CSR route, import the same key that signed the request.
+
+```sh
+ykman piv keys import f9 f9-key.pem
+```
+
+Skip the import for an on-card key. Install just the issuer certificate
+without `--verify`, which requests a general private-key operation.
+Use an existing generated slot here, or generate one in an empty slot first.
+
+```sh
+ykman piv certificates import f9 f9.pem
+ykman piv certificates export f9 readback.pem
+openssl x509 -in readback.pem -outform DER -out readback.der
+openssl x509 -in f9.pem -outform DER -out issued.der
+cmp issued.der readback.der
+ykman piv keys attest 9a statement.pem
+openssl verify -CAfile corp-root.pem -untrusted readback.pem statement.pem
+ykman piv keys export 9a slot.pem
+openssl x509 -in statement.pem -pubkey -noout > attested.pem
+cmp slot.pem attested.pem
+```
+
+Record the issuer fingerprint with the device's enrollment. Supply any
+higher intermediates on the verifier. Check validity, revocation, slot,
+public key and policy against the enrollment before accepting a statement.
+
+### Recovery and migration
+
+The key and certificate are **two separate writes**. A power cut leaves
+each at its previous or newly committed value. After interruption compare
+`ykman piv keys export f9` with the intended public key and read the
+certificate back. Finish the missing step and verify a fresh statement.
+If the new on-card key survived and its output was lost, enroll the public
+key returned by GET METADATA. Avoid repeating generation unless you intend
+another rotation.
+
+Older self-signed identities load in place. SELECT repairs the initial
+certificate from its sealed key if initial setup was interrupted. After
+either provisioning write it leaves both halves alone, even across a reboot,
+a mismatch or `ykman piv certificates delete f9`. An unreadable key returns
+`6581`. Replug to retry a pending storage-root migration. Avoid downgrading
+after provisioning. Older firmware cannot read the new sealed key format
+and may overwrite a provisioned certificate.
+
+PIV reset, device-wide factory reset and [offboarding](fleet.md#offboarding)
+all preserve F9. They restore the default PIV management key. Secure it again
+before handing out the device. Revoke or rotate a corporate issuer before
+reassignment. Clearing the certificate alone leaves the signer on the device.
+Erasing the underlying store destroys the identity. A seed backup cannot
+restore it.
+
+### Interrupted operations on user slots
 
 An **interrupted** `keys import` or `keys move` fails closed: the target slot's
 metadata is dropped before the new key is written, so a power cut between the two
@@ -429,7 +550,7 @@ The card shows up as a standard PIV token; nothing here is RS-Key-specific.
 
 - **Windows / macOS native** smart-card stacks pick the PIV applet up as-is;
   macOS CryptoTokenKit binds its `pivtoken.appex` to the reader
-  ([PIV interop results](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#piv)).
+  ([PIV interop results](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md#piv)).
 
 ## At rest
 
@@ -448,16 +569,15 @@ slot, so a `keys move` re-homes the blob verbatim (no re-encryption).
 ykman piv reset
 ```
 
-Wipes PIV keys, certificates and PINs only; the other applets are untouched.
+Clears PIV user keys, certificates and PINs. F9 and other applets survive.
 The reset is **only accepted once both the PIN and the PUK are blocked**;
 `ykman` blocks them for you first. To wipe *every* applet at once (PIV included),
 use `rsk offboard`, which blocks PIN+PUK then resets PIV as part of a full-device
 wipe with a signed receipt (see [fleet.md](fleet.md#offboarding)).
 
-`9000` from the reset means **every** PIV file is gone — private keys, public-key
-caches, certificates, the data objects a host wrote through `PUT DATA`, and the
-PIN/PUK files, which are then re-seeded to the factory defaults. The sweep runs
-until the enumeration comes back empty rather than for a fixed number of passes,
+`9000` means the reset removed user keys, their caches and certificates,
+ordinary data objects and the old PIN/PUK files. The applet re-seeds the
+defaults. The sweep runs until no resettable files remain,
 and its safety budget counts files actually deleted, so neither a card stuffed
 with `PUT DATA` objects nor one whose flash holds many superseded copies of them
 can outrun it.
@@ -481,12 +601,47 @@ whole-device offboard.
   CCID interface; apply `disable-ccid` and `gpgconf --kill scdaemon`
   ([openpgp.md](openpgp.md#troubleshooting)).
 - **PIN blocked** → `ykman piv access unblock-pin` (needs the PUK). PUK blocked
-  too → only `ykman piv reset` recovers, and it wipes the slots.
-- `ykman piv keys attest` fails with `INCORRECT PARAMS` → the key in that slot
-  was **imported**, not generated; attestation is generated-keys-only.
+  too → only `ykman piv reset` recovers, and it wipes the user slots.
+- `ykman piv keys attest` returns `6A80` for an imported user key and
+  `6985` if F9 lacks a usable issuer certificate.
 - `change-management-key` rejects 3DES on the FIPS-style build → expected; set an
   AES-128/192/256 key instead.
 - RSA-2048 generate takes a few seconds (≈ 4–6 s on the reference board, ≈ 10 s
   on other boards, occasionally longer since the prime search is random) →
   that's the prime search on this hardware, not a hang; the device keeps the
   CCID connection alive with keepalives.
+
+## Firmware and storage notes
+
+### Card selection and recovery
+
+SELECT preserves damaged empty PIN, PUK, retry and private-key records rather
+than provisioning factory credentials over them. The first SELECT loads each existing management and
+attestation key once. It can repair the initial self-signed P-384 certificate
+until an administrator provisions either half of the [F9 identity](#attestation).
+A failed management-key read refuses that SELECT and can be retried; a
+malformed management-key seal keeps certificate access and recovery available.
+
+### PIN updates
+
+The key records each attempt before comparing the PIN and restores the
+retry count before granting access. The backend reuses directory HMAC
+setup and programs the counter header and value together in the
+`0x0BA8` format.
+
+### Key generation and P-384 operations
+
+**Check older keys.** [Replace vulnerable device-generated RSA keys](rsa-key-check.md)
+made before `0x0BF3`. Updating the firmware leaves those keys readable
+and cannot repair them.
+
+Each RSA prime search starts from fresh entropy. The firmware enforces
+the FIPS 186-5 distance bound. Once a key is ready, the background search
+can observe cancellation during the Lucas test. It wipes the abandoned
+candidate before core1 idles.
+
+P-384 public-key derivation uses four signed fixed-base comb groups
+and specialized complete doubling. ECDSA uses compact SHA-2 rounds
+for deterministic nonces. ECDH uses constant-time Jacobian multiplication
+and validates the peer point. The 32-bit field routines also serve
+signing and public-key derivation during attestation validation.

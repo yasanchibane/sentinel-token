@@ -75,6 +75,14 @@ fn retired_slot_titles_number_from_the_wire_value() {
     assert_eq!(retired_title(0x81, &mut buf), "Retired #0");
     assert_eq!(retired_title(0x82, &mut buf), "Retired #1");
     assert_eq!(retired_title(0x95, &mut buf), "Retired #20");
+    for (slot, title) in [
+        (0x9a, "9A Auth"),
+        (0x9c, "9C Sign"),
+        (0x9d, "9D Key Mgmt"),
+        (0x9e, "9E Card Auth"),
+    ] {
+        assert_eq!(retired_title(slot, &mut buf), title);
+    }
 }
 
 #[test]
@@ -318,7 +326,7 @@ fn openpgp_frame(d: &mut Rec, v: &OpenpgpView) {
     title_bar_wide(d, "OpenPGP", theme::ACCENT, true).unwrap();
     const NAMES: [&str; 3] = ["Signature", "Encryption", "Authentication"];
     const GLYPHS: [Glyph; 3] = [Glyph::Edit, Glyph::Lock, Glyph::Shield];
-    components::list::group_card(d, PK_LIST_TOP, 4).unwrap();
+    components::list::group_card(d, PK_LIST_TOP, 5).unwrap();
     for (i, slot) in v.slots.iter().enumerate() {
         let trailing = if slot.present {
             (slot.algo.as_str(), MUTED)
@@ -351,6 +359,19 @@ fn openpgp_frame(d: &mut Rec, v: &OpenpgpView) {
         Glyph::User,
         "Card holder",
         Some(ch_trailing),
+        true,
+        true,
+        false,
+        false,
+    )
+    .unwrap();
+    components::list::row(
+        d,
+        PK_LIST_TOP,
+        4,
+        Glyph::Key,
+        "Card setup",
+        None,
         true,
         true,
         false,
@@ -487,14 +508,7 @@ fn openpgp_key_frame(d: &mut Rec, v: &PgpKeyView) {
         )
         .unwrap();
     }
-    text_left(
-        d,
-        "Public key is not exportable",
-        EgPoint::new(14, PANEL_H as i32 - 18),
-        Role::MonoSmall,
-        theme::CAPTION,
-    )
-    .unwrap();
+    render_hold_button(d, KEY_ACTION, "Manage slot", theme::ACCENT_FILL).unwrap();
 }
 
 #[test]
@@ -622,7 +636,7 @@ fn piv_slot_frame(d: &mut Rec, v: &PivSlotView) {
         0x9A => ("9A Auth", "Authentication / login"),
         0x9C => ("9C Sign", "Digital signatures"),
         0x9D => ("9D Key Mgmt", "Encryption / key mgmt"),
-        0x9E => ("9E Card Auth", "Card auth, no PIN"),
+        0x9E => ("9E Card Auth", "Card authentication"),
         0xF9 => ("F9 Attestation", "Device attestation key"),
         s if (0x82..=0x95).contains(&s) => (retired_title(s, &mut tb), "Retired key-mgmt slot"),
         _ => ("PIV slot", ""),
@@ -656,6 +670,54 @@ fn piv_slot_frame(d: &mut Rec, v: &PivSlotView) {
         ],
     )
     .unwrap();
+    render_hold_button(d, KEY_ACTION, "Manage slot", theme::ACCENT_FILL).unwrap();
+}
+
+#[test]
+fn empty_piv_slots_show_the_right_setup_hint_and_permitted_action() {
+    for (slot, cert, hint, action) in [
+        (0xf9, false, "Attestation only.", None),
+        (
+            0x9a,
+            true,
+            "Certificate stored, no key.",
+            Some("Manage slot"),
+        ),
+        (
+            0x9a,
+            false,
+            "Choose a key and policies.",
+            Some("Generate key"),
+        ),
+    ] {
+        let mut actual = Rec::new();
+        render_piv_slot(
+            &mut actual,
+            &PivSlotView {
+                slot,
+                cert,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut expected = Rec::new();
+        empty_slot(&mut expected, Glyph::Cpu, "No key in this slot", hint).unwrap();
+        if let Some(label) = action {
+            render_hold_button(
+                &mut expected,
+                Rect::new(13, 270, 214, 40),
+                label,
+                theme::ACCENT_FILL,
+            )
+            .unwrap();
+        }
+        let body = 120 * usize::from(PANEL_W);
+        assert!(
+            actual.px[body..] == expected.px[body..],
+            "{slot:02x} {hint}"
+        );
+        assert!(!actual.oob && !expected.oob);
+    }
 }
 
 #[test]
@@ -965,6 +1027,13 @@ fn piv_extra_body_frame(d: &mut Rec, rows: &[PivExtraRow], page: u16, total: u16
     if page_count(total) > 1 {
         render_pager(d, page, page_count(total)).unwrap();
     }
+    render_hold_button(
+        d,
+        crate::Rect::new(13, 282, 214, 34),
+        "Choose slot",
+        theme::ACCENT_FILL,
+    )
+    .unwrap();
 }
 
 fn piv_extra_frame(d: &mut Rec, rows: &[PivExtraRow], page: u16, total: u16) {

@@ -40,13 +40,19 @@ use rsk_led::{CONF_LEN as LED_CONF_LEN, EF_LED_CONF};
 use crate::cbordec::{cbor, def_map, skip_value};
 use crate::cert;
 use crate::consts::{
-    CONFIG_TARGET_DEV_CONF, CONFIG_TARGET_LED, CONFIG_TARGET_PHY, CTAP_VENDOR, EF_ATT_CHAIN,
-    EF_ATT_KEY, EF_BACKUP_SEALED, EF_EE_DEV, EF_KEY_DEV, EF_KEY_DEV_ENC, EF_PIN, VENDOR_ATT_CLEAR,
-    VENDOR_ATT_IMPORT, VENDOR_ATT_STATE, VENDOR_AUDIT_CHECKPOINT, VENDOR_AUDIT_CONFIG,
-    VENDOR_AUDIT_READ, VENDOR_BACKUP_EXPORT, VENDOR_BACKUP_FINALIZE, VENDOR_BACKUP_LOAD,
-    VENDOR_BACKUP_STATE, VENDOR_CONFIG_READ, VENDOR_CONFIG_WRITE, VENDOR_MSE, VENDOR_UNLOCK,
+    CONFIG_TARGET_DEV_CONF, CONFIG_TARGET_LED, CONFIG_TARGET_PHY, CONFIG_TARGET_THEME, CTAP_VENDOR,
+    EF_ATT_CHAIN, EF_ATT_KEY, EF_BACKUP_SEALED, EF_EE_DEV, EF_KEY_DEV, EF_KEY_DEV_ENC, EF_PIN,
+    VENDOR_ATT_CLEAR, VENDOR_ATT_IMPORT, VENDOR_ATT_STATE, VENDOR_AUDIT_CHECKPOINT,
+    VENDOR_AUDIT_CONFIG, VENDOR_AUDIT_READ, VENDOR_BACKUP_EXPORT, VENDOR_BACKUP_FINALIZE,
+    VENDOR_BACKUP_LOAD, VENDOR_BACKUP_STATE, VENDOR_CONFIG_READ, VENDOR_CONFIG_WRITE, VENDOR_MSE,
+    VENDOR_UNLOCK,
+};
+#[cfg(feature = "pqc-attestation")]
+use crate::consts::{
+    VENDOR_PQ_CLEAR, VENDOR_PQ_GENERATE, VENDOR_PQ_INSTALL, VENDOR_PQ_STAGE, VENDOR_PQ_STATUS,
 };
 use crate::cose::cose_key_ecdh;
+use crate::display_theme;
 use crate::ec::P256Key;
 use crate::error::{CtapError, CtapResult};
 use crate::journal;
@@ -72,11 +78,10 @@ struct Req<'a> {
     subcommand: u64,
     kax: &'a [u8],
     kay: &'a [u8],
-    /// MSE subCommandParams key 2 (optional): the host's ML-KEM-768 encapsulation
-    /// key (1184 B). When present, the MSE channel is hybrid P-256 + ML-KEM-768.
+    /// Optional MSE key 2 supplies the ML-KEM-768 encapsulation key for hybrid P-256 + ML-KEM.
     mlkem_ek: &'a [u8],
     blob: &'a [u8],
-    /// ATT_IMPORT subCommandParams key 2: the DER cert chain, leaf first.
+    /// Key 2 carries a leaf-first DER chain for ATT_IMPORT or one PQ certificate fragment.
     chain: &'a [u8],
     /// CONFIG_WRITE subCommandParams key 1: which device-config record to write.
     target: u64,
@@ -89,8 +94,7 @@ struct Req<'a> {
 }
 
 /// `{1: subcommand, 2: params, 3: protocol, 4: pinUvAuthParam, 5: exportPublicKey}`.
-/// `subCommandParams` carries either the host COSE key (MSE) or the 60-byte blob
-/// (LOAD); its raw bytes are captured for the pinUvAuth MAC.
+/// Preserve each command's raw params, including certificate fragments, for the pinUvAuth MAC.
 fn parse(data: &[u8]) -> Result<Req<'_>, CtapError> {
     let mut d = Decoder::new(data);
     let mut req = Req::default();
@@ -104,6 +108,21 @@ fn parse(data: &[u8]) -> Result<Req<'_>, CtapError> {
                 let m = def_map(&mut d)?;
                 for _ in 0..m {
                     let sk = cbor(d.i32())?;
+                    #[cfg(feature = "pqc-attestation")]
+                    match (req.subcommand, sk) {
+                        (VENDOR_PQ_GENERATE | VENDOR_PQ_STAGE | VENDOR_PQ_INSTALL, 1) => {
+                            req.blob = cbor(d.bytes())?;
+                            continue;
+                        }
+                        (VENDOR_PQ_GENERATE | VENDOR_PQ_STAGE | VENDOR_PQ_INSTALL, 2) => {
+                            req.chain = cbor(d.bytes())?;
+                            continue;
+                        }
+                        (VENDOR_PQ_GENERATE | VENDOR_PQ_STAGE | VENDOR_PQ_INSTALL, _) => {
+                            return Err(CtapError::InvalidParameter);
+                        }
+                        _ => {}
+                    }
                     if sk == 1 && req.subcommand == VENDOR_MSE {
                         // COSE_Key{1:2, 3:-25, -1:1, -2:x, -3:y}
                         let c = def_map(&mut d)?;
@@ -173,10 +192,16 @@ where
     Ok(enc.writer().position())
 }
 
-/// Whether a subcommand spends the seed-backup channel: [`vendor`] takes it before the
-/// dispatch ([`crate::state::FidoState::take_mse`]), so it never survives the call.
-/// `AUT_ENABLE`'s twin lives in [`crate::config`], which takes it there.
+/// [`vendor`] spends the MSE channel before dispatch, including on rejected enrollment.
+/// `AUT_ENABLE` spends its channel separately in [`crate::config`].
 const fn consumes_mse(subcommand: u64) -> bool {
+    #[cfg(feature = "pqc-attestation")]
+    if matches!(
+        subcommand,
+        VENDOR_PQ_GENERATE | VENDOR_PQ_STAGE | VENDOR_PQ_INSTALL | VENDOR_PQ_CLEAR
+    ) {
+        return true;
+    }
     matches!(
         subcommand,
         VENDOR_BACKUP_EXPORT
@@ -218,6 +243,21 @@ fn dispatch<S: Storage, R: Rng>(
         VENDOR_ATT_IMPORT => att_import(ctx, req, channel),
         VENDOR_ATT_CLEAR => att_clear(ctx, req, channel),
         VENDOR_ATT_STATE => att_state(ctx, out),
+        #[cfg(feature = "pqc-attestation")]
+        VENDOR_PQ_STATUS => {
+            let present = ctx
+                .fs
+                .try_exists(crate::consts::EF_PQ_ATT_CERT)
+                .map_err(|_| CtapError::Other)?;
+            encode(out, |e| {
+                e.map(1)?.u8(1)?.bool(present)?;
+                Ok(())
+            })
+        }
+        #[cfg(feature = "pqc-attestation")]
+        VENDOR_PQ_GENERATE | VENDOR_PQ_STAGE | VENDOR_PQ_INSTALL | VENDOR_PQ_CLEAR => {
+            provision_pq(ctx, req, channel, out)
+        }
         VENDOR_CONFIG_WRITE => config_write(ctx, req),
         VENDOR_CONFIG_READ => config_read(ctx, req, out),
         crate::consts::VENDOR_CONFIG_COMMANDS => config_commands(out),
@@ -230,7 +270,7 @@ fn dispatch<S: Storage, R: Rng>(
 /// `CONFIG_READ`: return a device-config record so a host can read-modify-write it
 /// over FIDO (the phy record has no CCID-free read otherwise). Ungated — the
 /// config is not secret, like READ CONFIG (`0x42`) and the `*_STATE` subcommands.
-/// Only the phy record: `EF_DEV_CONF` already round-trips via READ CONFIG.
+/// The theme slot is only available on a trusted display.
 fn config_read<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, req: &Req, out: &mut [u8]) -> CtapResult {
     match req.target {
         CONFIG_TARGET_PHY => {
@@ -269,6 +309,15 @@ fn config_read<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, req: &Req, out: &mut [u8
                 Ok(())
             })
         }
+        CONFIG_TARGET_THEME if ctx.presence.uv_available() => {
+            let block = display_theme::load(ctx.fs).map_err(|_| CtapError::Other)?;
+            encode(out, |e| {
+                e.map(1)?
+                    .u8(1)?
+                    .bytes(block.as_ref().map_or(&[][..], |bytes| bytes.as_slice()))?;
+                Ok(())
+            })
+        }
         CONFIG_TARGET_LED => {
             let mut buf = [0u8; LED_CONF_LEN];
             // Same rule as the phy target: `rsk led` reads this block to modify it.
@@ -302,18 +351,40 @@ fn config_read<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, req: &Req, out: &mut [u8
 /// demand, and 128 of them would otherwise evict the whole ring. The same rule covers
 /// the other two such events ([`journal::append_run`]).
 fn config_write<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, req: &Req) -> CtapResult {
-    // DEFAULT build: ungated device-config write (full YubiKey/ykman parity).
-    // `strict-config` restores the PIN (PERM_ACFG) + touch gate — a stronger gate
-    // than the CCID path's presence-only, since CTAPHID is reachable by any
-    // unprivileged host process (docs/threat-model.md).
-    #[cfg(feature = "strict-config")]
-    {
+    // The host may propose colors, but even a permissive build requires the owner
+    // to confirm changes to the trusted panel using its current palette.
+    let theme = req.target == CONFIG_TARGET_THEME;
+    if theme {
+        if !ctx.presence.uv_available() {
+            return Err(CtapError::InvalidParameter);
+        }
+        if req.blob.len() != display_theme::LEN {
+            return Err(CtapError::InvalidLength);
+        }
+        display_theme::decode(req.blob).ok_or(CtapError::InvalidParameter)?;
+        rsk_devconf::ensure_unlocked(ctx.fs).map_err(dev_conf_error)?;
+    }
+    if theme || cfg!(feature = "strict-config") {
         pin_gate(ctx, req, None)?;
-        if !ctx.check_user_presence(crate::Confirm::titled("Write device config?")) {
+        let prompt = if theme {
+            "Save custom theme?"
+        } else {
+            "Write device config?"
+        };
+        if !ctx.check_user_presence(crate::Confirm::titled(prompt)) {
             return Err(CtapError::OperationDenied);
         }
     }
     match req.target {
+        CONFIG_TARGET_THEME => {
+            let old = display_theme::load(ctx.fs).map_err(|_| CtapError::Other)?;
+            if old.as_ref().is_some_and(|bytes| bytes == req.blob) {
+                return Ok(0);
+            }
+            ctx.fs
+                .put(display_theme::EF_THEME, req.blob)
+                .map_err(|_| CtapError::Other)?;
+        }
         CONFIG_TARGET_DEV_CONF => {
             // The DeviceInfo serial, which salts the configuration lock's verifier on
             // every transport that writes this record.
@@ -375,6 +446,40 @@ fn config_write<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, req: &Req) -> CtapResul
     }
     journal::append_config_write(ctx, req.target as u8);
     Ok(0)
+}
+
+#[cfg(feature = "pqc-attestation")]
+fn provision_pq<S: Storage, R: Rng>(
+    ctx: &mut Ctx<S, R>,
+    req: &Req,
+    channel: Option<&MseChannel>,
+    out: &mut [u8],
+) -> CtapResult {
+    use crate::pq_attestation as pq;
+    let title = match req.subcommand {
+        VENDOR_PQ_GENERATE if req.blob.len() == 32 && req.chain.is_empty() => {
+            "New PQ attestation key?"
+        }
+        VENDOR_PQ_STAGE if req.blob.len() == 32 && req.chain.len() == pq::FIRST => {
+            "Stage PQ certificate?"
+        }
+        VENDOR_PQ_INSTALL if req.blob.len() == 32 && (1..=pq::LAST).contains(&req.chain.len()) => {
+            "Install PQ identity?"
+        }
+        VENDOR_PQ_CLEAR if req.raw_subpara.is_empty() => "Clear PQ identity?",
+        _ => return Err(CtapError::InvalidParameter),
+    };
+    if !ctx.fs.try_exists(EF_PIN).map_err(|_| CtapError::Other)? {
+        return Err(CtapError::PuatRequired);
+    }
+    gate(ctx, req, channel, title)?;
+    match req.subcommand {
+        VENDOR_PQ_GENERATE => pq::generate(ctx, req.blob, out),
+        VENDOR_PQ_STAGE => pq::stage(ctx, req.blob, req.chain),
+        VENDOR_PQ_INSTALL => pq::install(ctx, req.blob, req.chain, out),
+        VENDOR_PQ_CLEAR => pq::clear(ctx),
+        _ => Err(CtapError::InvalidParameter),
+    }
 }
 
 /// `ATT_IMPORT`: install an org attestation key + DER chain (leaf first). The
@@ -455,27 +560,27 @@ fn att_clear<S: Storage, R: Rng>(
     Ok(0)
 }
 
-/// `ATT_STATE`: `{1: present, 2: sha256(packed chain)}` — ungated, like
-/// BACKUP_STATE; the chain itself is public.
+/// Ungated inventory. A pending PQ key also blocks a complete offboard.
 fn att_state<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>, out: &mut [u8]) -> CtapResult {
     let mut chain = [0u8; cert::ATT_CHAIN_REC_MAX];
-    let present = ctx.fs.has_key(EF_ATT_KEY);
-    // `Fs::read` answers the record's FULL length, so `n` can exceed the buffer:
-    // `cert::ATT_CHAIN_MAX` is a `min3` whose response term moves with the message
-    // surface, and a key provisioned under a larger cap keeps its longer record.
-    // Refused rather than clamped — a hash of a prefix is a wrong answer wearing a
-    // right one — which is `makeCredential`'s reading of the same record.
-    let n = ctx
-        .fs
+    let fs = &mut *ctx.fs;
+    let present = fs.try_has_key(EF_ATT_KEY).map_err(|_| CtapError::Other)?;
+    let pq = pq_records_remain(fs)?;
+    // An older build can have stored a longer chain. Never hash a prefix.
+    // Fs::read reports the full length even when the buffer was too short.
+    let n = fs
         .read(EF_ATT_CHAIN, &mut chain)
         .filter(|&n| n <= chain.len())
         .unwrap_or(0);
+    let hash = present && n > 0;
     encode(out, |e| {
-        e.map(if present && n > 0 { 2 } else { 1 })?
-            .u8(1)?
-            .bool(present)?;
-        if present && n > 0 {
+        e.map(1 + u64::from(hash) + u64::from(pq))?;
+        e.u8(1)?.bool(present)?;
+        if hash {
             e.u8(2)?.bytes(&sha256(&chain[..n]))?;
+        }
+        if pq {
+            e.u8(3)?.bool(true)?;
         }
         Ok(())
     })
@@ -1115,6 +1220,15 @@ pub(crate) fn dev_conf_error(e: DevConfError) -> CtapError {
         DevConfError::Locked => CtapError::NotAllowed,
         DevConfError::WrongCode | DevConfError::NotConfirmed => CtapError::OperationDenied,
     }
+}
+
+fn pq_records_remain<S: Storage>(fs: &mut rsk_fs::Fs<S>) -> Result<bool, CtapError> {
+    for fid in crate::consts::PQ_ATT_RECORDS {
+        if fs.try_exists(fid).map_err(|_| CtapError::Other)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(test)]

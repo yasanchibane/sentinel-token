@@ -295,6 +295,103 @@ fn empty_damage_frame_does_not_present() {
 }
 
 #[test]
+#[should_panic(expected = "a tab body needs visible content")]
+fn an_empty_tab_body_cannot_be_used_as_damage() {
+    Scene::default().content_bounds();
+}
+
+#[test]
+fn tab_switches_match_complete_frames_and_keep_unchanged_chrome() {
+    use crate::{
+        AppsView, HomeView, RpRow, Screen, SettingsPage, SettingsView, StatusKind, TabView,
+    };
+
+    let rows = [RpRow {
+        id: max_entropy_label(),
+        nick: alternate_max_entropy_label(),
+        accounts: u8::MAX,
+    }; crate::PK_ROWS_MAX];
+    let tabs = [
+        TabView::Home(&HomeView {
+            status: StatusKind::Idle,
+            pin_set: true,
+            passkeys: 10,
+        }),
+        TabView::Home(&HomeView {
+            status: StatusKind::Processing,
+            pin_set: false,
+            passkeys: 0,
+        }),
+        TabView::Passkeys {
+            rows: &rows,
+            page: 0,
+            total: u16::MAX,
+        },
+        TabView::Passkeys {
+            rows: &[],
+            page: 0,
+            total: 0,
+        },
+        TabView::Apps(&AppsView {
+            openpgp_keys: 3,
+            piv_slots: 10,
+            oath_codes: 20,
+        }),
+        TabView::Settings { version: u16::MAX },
+    ];
+    for to in tabs {
+        let mut reference = Canvas::new();
+        match to {
+            TabView::Home(v) => crate::render(&mut reference, &Screen::Home(*v)),
+            TabView::Passkeys { rows, page, total } => {
+                crate::render_passkeys_list(&mut reference, rows, page, total)
+            }
+            TabView::Apps(v) => crate::render_apps(&mut reference, v),
+            TabView::Settings { version } => crate::render(
+                &mut reference,
+                &Screen::Settings(SettingsView {
+                    page: SettingsPage::Root,
+                    brightness: crate::BRIGHTNESS_LEVELS,
+                    timeout_secs: 30,
+                    sleep_secs: 60,
+                    version,
+                    chipid: u64::MAX,
+                    device_pin_set: true,
+                    fido_pin_set: true,
+                    backup_sealed: true,
+                    scramble_pin: true,
+                }),
+            ),
+        }
+        .unwrap();
+        let mut initial = DamageSink::filled(Rgb565::BLUE);
+        let full = to.present(&mut initial, None);
+        let active = full.active;
+        assert!(initial.canvas.pixels == reference.pixels, "{active:?}");
+        for from in tabs {
+            let mut sink = DamageSink::filled(Rgb565::RED);
+            let previous = from.present(&mut sink, None);
+            let old = previous.active;
+            let changed = to.present(&mut sink, Some(previous));
+            assert_eq!(changed, full);
+            assert_eq!(sink.presentations, 1);
+            assert!(
+                sink.canvas.pixels == reference.pixels,
+                "{old:?} to {active:?}"
+            );
+            for rect in sink.rects {
+                assert!(rect.y >= crate::STATUS_BAR_H);
+                for (i, tab) in crate::NAV_TABS.into_iter().enumerate() {
+                    if old == active || (tab != old && tab != active) {
+                        assert!(intersection(rect, crate::nav_tab_rect(i as u16)).is_none());
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn clear_damage_frame_presents_the_whole_panel() {
     let marker = Rgb565::BLUE;
     let mut sink = DamageSink::filled(marker);
@@ -477,6 +574,42 @@ fn damage_tiles_merge_and_unchanged_frames_are_skipped() {
     let count = scene.damage_rects(&previous, true, &mut tags, &mut damage);
     assert_eq!(count, 1);
     assert_eq!(damage[0], Rect::new(0, 0, DAMAGE_TILE, DAMAGE_TILE));
+}
+
+#[test]
+fn clipped_bands_replay_runs_across_rows_checkpoints_and_a_short_tail() {
+    let mut scene = Scene::default();
+    scene.clear(Rgb565::BLUE).unwrap();
+    let area = Rectangle::new(Point::new(4, 3), Size::new(37, 19));
+    let colors = (0..37 * 18 + 13).map(|i| match i % 139 {
+        0..=89 => Rgb565::RED,
+        90..=95 => Rgb565::GREEN,
+        _ => RawU16::new(i as u16).into(),
+    });
+    scene.fill_contiguous(&area, colors).unwrap();
+    scene.finalize(DAMAGE_KEY).unwrap();
+    let mut reference = Canvas::new();
+    scene.replay(&mut reference).unwrap();
+    for (x, width) in [(0, 47), (4, 37), (5, 1), (12, 16), (39, 6), (0, 10)] {
+        for y in [0, 3, 5, 10, 11, 18, 19, 21] {
+            let rect = Rect::new(x, y, width, BAND_H);
+            let mut out = [0xa5; BAND_BYTES];
+            let len = usize::from(width) * usize::from(BAND_H) * 2;
+            scene.raster_band(rect, y, BAND_H, &mut out[..len]);
+            let mut pixels = out.as_chunks::<2>().0.iter().copied();
+            for row in y..y + BAND_H {
+                for col in x..x + width {
+                    let expected = reference.pixel(col, row).into_storage().to_be_bytes();
+                    assert_eq!(
+                        pixels.next().unwrap(),
+                        expected,
+                        "band {rect:?} at {col},{row}"
+                    );
+                }
+            }
+            assert!(pixels.all(|pixel| pixel == [0xa5; 2]));
+        }
+    }
 }
 
 #[test]
@@ -919,7 +1052,15 @@ fn census_full_frames(label: crate::Label) {
     };
     let screens = [
         ("render splash", Screen::Splash),
-        ("render locked", Screen::Locked),
+        (
+            "home without USB data",
+            Screen::Home(HomeView {
+                status: StatusKind::NoUsbData,
+                pin_set: true,
+                passkeys: u16::MAX,
+            }),
+        ),
+        ("render locked", Screen::Locked(crate::StatusKind::Idle)),
         ("render onboard", Screen::Onboard),
         (
             "render home",
@@ -945,16 +1086,44 @@ fn census_full_frames(label: crate::Label) {
         ),
         ("render settings", Screen::Settings(settings)),
     ];
+    for state in [
+        crate::PinRemoval::Confirm,
+        crate::PinRemoval::Removed,
+        crate::PinRemoval::Failed,
+    ] {
+        retained_frame_fits("render_remove_pin", |scene| {
+            crate::render_remove_pin(scene, state)
+        });
+    }
+    for tap in [false, true] {
+        retained_frame_fits("render_permission", |scene| {
+            crate::render_permission(
+                scene,
+                &confirm,
+                &[
+                    "Create and use passkeys",
+                    "Manage saved passkeys",
+                    "Change security settings",
+                    "Write associated data",
+                    "Unknown permission",
+                ],
+                tap,
+            )
+        });
+    }
     for (name, screen) in screens {
         retained_frame_fits(name, |scene| crate::render(scene, &screen));
     }
     for page in [
         SettingsPage::Root,
         SettingsPage::Display,
+        SettingsPage::Themes(0),
+        SettingsPage::Themes(1),
         SettingsPage::Brightness,
         SettingsPage::Timeout,
         SettingsPage::Sleep,
         SettingsPage::Security,
+        SettingsPage::DevicePin,
     ] {
         let view = SettingsView { page, ..settings };
         retained_frame_fits("render settings", |scene| {
@@ -976,6 +1145,31 @@ fn census_full_frames(label: crate::Label) {
     });
     retained_frame_fits("render_service", |scene| {
         crate::render_service(scene, &label, true, &account_rows, u16::MAX - 1, u16::MAX)
+    });
+    retained_frame_fits("render_identity", |scene| {
+        crate::render_identity(scene, label.as_str())
+    });
+    retained_frame_fits("render_key_menu", |scene| {
+        crate::render_key_menu(
+            scene,
+            "Key management",
+            &[("Authentication", "Permanent"); 6],
+        )
+    });
+    retained_frame_fits("render_key_confirm", |scene| {
+        crate::render_key_confirm(
+            scene,
+            "Delete certificate?",
+            &["All keys remain on card"; 5],
+            "Hold to erase",
+            crate::theme::DANGER_FILL,
+        )
+    });
+    retained_frame_fits("render_key_note", |scene| {
+        crate::render_key_note(scene, "Key generation", &["Generating new keys"; 5])
+    });
+    retained_frame_fits("render_key_bytes", |scene| {
+        crate::render_key_bytes(scene, "Public certificate", &[0xff; 90], 99, 100)
     });
     retained_frame_fits("render_rename", |scene| {
         crate::render_rename(scene, label.as_str(), Some(b'Z'), Some(9))
@@ -1232,12 +1426,19 @@ const FULL_FRAME_RENDERERS: &[&str] = &[
     "render_confirm_factory_reset",
     "render_erasing",
     "render_firmware",
+    "render_identity",
+    "render_key_menu",
+    "render_key_note",
+    "render_key_confirm",
+    "render_key_bytes",
     "render_oath",
     "render_oath_cred",
     "render_openpgp",
     "render_openpgp_cardholder",
     "render_openpgp_key",
     "render_passkeys_list",
+    "render_permission",
+    "render_remove_pin",
     "render_pin_blocked",
     "render_piv",
     "render_piv_extra",
@@ -1725,7 +1926,7 @@ mod frames;
 #[should_panic(expected = "scene must be finalized before presentation")]
 fn an_unfinalized_scene_has_no_presentable_records() {
     Scene::default()
-        .record_damage_rects(&mut [Rect::new(0, 0, 0, 0); DAMAGE_RECT_CAPACITY])
+        .record_damage_rects(&mut [Rect::new(0, 0, 0, 0); DAMAGE_RECT_CAPACITY], None)
         .unwrap();
 }
 

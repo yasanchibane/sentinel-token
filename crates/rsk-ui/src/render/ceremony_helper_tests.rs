@@ -60,8 +60,8 @@ fn confirm_frame(d: &mut Rec, title: &str, primary: &Label, secondary: &Label) {
         glyph::draw(
             d,
             Glyph::Globe,
-            Point::new(22, 68),
-            22,
+            Point::new(23, 69),
+            20,
             theme::TEXT,
             theme::CHIP,
         )
@@ -148,6 +148,50 @@ fn confirm_frame(d: &mut Rec, title: &str, primary: &Label, secondary: &Label) {
 }
 
 #[test]
+fn permission_lines_skip_empty_entries_and_leave_room_for_the_requesting_site() {
+    for (site, tap, first, second) in [("", true, 94, 113), ("example.com", false, 124, 143)] {
+        let prompt = ConfirmPrompt::new("FIDO", site.as_bytes(), b"");
+        let mut actual = Rec::new();
+        render_permission(
+            &mut actual,
+            &prompt,
+            &["Sign in", "", "Create passkeys"],
+            tap,
+        )
+        .unwrap();
+        let mut expected = Rec::new();
+        confirm_header(&mut expected, &prompt).unwrap();
+        for (line, y) in [("Sign in", first), ("Create passkeys", second)] {
+            text_left(
+                &mut expected,
+                line,
+                EgPoint::new(14, y),
+                Role::Body,
+                theme::TEXT_2,
+            )
+            .unwrap();
+        }
+        text_left(
+            &mut expected,
+            "Only if you started this",
+            EgPoint::new(14, 224),
+            Role::BodyStrong,
+            theme::WARN,
+        )
+        .unwrap();
+        outline_button(&mut expected, DENY_RECT, "Deny", theme::DENY).unwrap();
+        if tap {
+            button(&mut expected, ALLOW_RECT, "Allow", theme::APPROVE).unwrap();
+        } else {
+            render_hold_button(&mut expected, ALLOW_RECT, "Hold to approve", theme::APPROVE)
+                .unwrap();
+        }
+        assert_eq!(actual.px, expected.px);
+        assert!(!actual.oob && !expected.oob);
+    }
+}
+
+#[test]
 fn approve_confirm_frame_matches_its_geometry() {
     // A title wider than the band makes the clip load-bearing; the long rp and
     // account force the ellipsized head/suffix paths so their clips matter too.
@@ -182,7 +226,7 @@ fn add_passkey_frame(d: &mut Rec, rp: &Label, account: &Label) {
     title_bar(d, "Add passkey", theme::ACCENT, false).unwrap();
     let tile = Rect::new(83, 70, 74, 74);
     crate::aa::rounded_rect(d, tile, 16, None, Some((theme::BORDER_CARD, 2)), BG).unwrap();
-    glyph::draw(d, Glyph::Globe, Point::new(101, 88), 38, theme::TEXT, BG).unwrap();
+    glyph::draw(d, Glyph::Globe, Point::new(102, 89), 36, theme::TEXT, BG).unwrap();
     centered_clipped(
         d,
         rp.as_str(),

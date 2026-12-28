@@ -32,6 +32,7 @@ use static_cell::StaticCell;
 
 use rsk_crypto::{Device, FusedKey};
 use rsk_fs::Fs;
+use rsk_phy::YUBICO_VID;
 
 mod core1;
 #[cfg(feature = "display")]
@@ -141,23 +142,12 @@ const USB_PID: u16 = env_u16(env!("PK_USB_PID"));
 const USB_MANUFACTURER: &str = env!("PK_USB_MANUFACTURER");
 const USB_PRODUCT: &str = env!("PK_USB_PRODUCT");
 
-/// The Yubico USB identity presented when the effective VID is Yubico's and the
-/// phy record carries no explicit string override — so a runtime VID-only repoint
-/// to Yubico still "just works" for ykman / Yubico Authenticator, which key off
-/// this reader name (manufacturer + product). An explicit phy `usb_manufacturer`
-/// (`0x0F`) or `usb_product` (`0x09`) tag always wins over these defaults.
-const YUBICO_VID: u16 = 0x1050;
-const YUBICO_MANUFACTURER: &str = "Yubico";
-const YUBICO_PRODUCT: &str = "YubiKey RSK OTP+FIDO+CCID";
-
 // A string descriptor longer than `USB_STR_MAX` code units panics embassy-usb at
 // enumeration, and nothing recovers it in software — so catch a bad build-time
 // override here rather than on the bench. Byte length is the conservative proxy:
 // non-ASCII costs at least as many bytes as code units.
 const _: () = assert!(USB_MANUFACTURER.len() <= rsk_phy::USB_STR_MAX);
 const _: () = assert!(USB_PRODUCT.len() <= rsk_phy::USB_STR_MAX);
-const _: () = assert!(YUBICO_MANUFACTURER.len() <= rsk_phy::USB_STR_MAX);
-const _: () = assert!(YUBICO_PRODUCT.len() <= rsk_phy::USB_STR_MAX);
 
 /// OpenPGP AID manufacturer id for an effective USB VID: the Yubico id when the
 /// key presents the Yubico VID (so hosts show the same vendor as a real YubiKey),
@@ -919,14 +909,15 @@ async fn main(spawner: Spawner) {
     let phy = _phy;
     let rng_ref = RNG_CELL.init(RefCell::new(rng));
 
-    let device_release: u16 = 0x0BFC;
+    let device_release: u16 = 0x0C12;
 
     {
-        let (manufacturer, product) = if usb_vid == YUBICO_VID {
-            (YUBICO_MANUFACTURER, YUBICO_PRODUCT)
-        } else {
-            (USB_MANUFACTURER, USB_PRODUCT)
-        };
+        let (manufacturer, product) = rsk_phy::usb_strings(
+            (usb_vid, usb_pid),
+            (USB_MANUFACTURER, USB_PRODUCT),
+            phy_manufacturer,
+            phy_product,
+        );
         trustzone::usb::set_identity(
             rsk_usb::identity::Identity::new(
                 usb_vid,
@@ -934,8 +925,8 @@ async fn main(spawner: Spawner) {
                 device_release,
                 usb_itf,
                 usb_vid == YUBICO_VID,
-                phy_manufacturer.unwrap_or(manufacturer),
-                phy_product.unwrap_or(product),
+                manufacturer,
+                product,
                 "rs-key-0001",
             )
             .unwrap()

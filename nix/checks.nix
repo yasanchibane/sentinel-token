@@ -10,11 +10,44 @@
   toolchain,
   firmwareSrc,
   cargoDeps,
+  clients,
+  sdkSources,
 }:
 let
   hostTarget = pkgs.stdenv.hostPlatform.rust.rustcTarget;
 in
 {
+  # Exercise the installed clients together, without a checkout on the import path.
+  host-clients =
+    pkgs.runCommand "rs-key-host-clients"
+      {
+        nativeBuildInputs = [
+          clients.rsk
+          clients.rsk-tui
+          (pkgs.python3.withPackages (_: [
+            clients.rsk-python
+            clients.rs-key-sdk
+          ]))
+          pkgs.nodejs_24
+        ];
+      }
+      ''
+        for file in ${../tests/compat/contracts}/*.json; do
+          for sdk in ${pkgs.lib.escapeShellArgs sdkSources}; do
+            cmp "$file" "$sdk/contracts/$(basename "$file")"
+          done
+        done
+        rsk --help >/dev/null
+        rsk-tui --demo --json > status.json
+        python -P -c 'from rsk import backup, lock, pq_attestation; from rs_key import Library, Emulator'
+        python -c 'import json; assert json.load(open("status.json"))["demo"]'
+        ln -s ${clients.typescript-rs-key-sdk}/lib/node_modules node_modules
+        node --input-type=module -e 'import {Emulator, Library} from "@rs-key/sdk"'
+        test -f ${clients.rs-key-sdk.dist}/*.whl
+        test -f ${clients.typescript-rs-key-sdk.dist}/*.tgz
+        touch "$out"
+      '';
+
   # The check half of `nix fmt` — fails if any tracked .nix drifts from nixfmt.
   nixfmt = pkgs.runCommand "rsk-nixfmt-check" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
     nixfmt --check ${firmwareSrc}/flake.nix ${firmwareSrc}/nix/*.nix

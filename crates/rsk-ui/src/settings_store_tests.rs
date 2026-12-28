@@ -24,6 +24,7 @@ fn encode_decode_roundtrip() {
         sleep_secs: 120,
         pin_declined: true,
         scramble_pin: false,
+        theme: Theme::Dark,
     };
     let mut got = DisplayConfig::default();
     got.apply_block(&cfg.encode());
@@ -37,6 +38,7 @@ fn encode_layout_is_brightness_then_be_sleep_then_flags() {
         sleep_secs: 300,
         pin_declined: true,
         scramble_pin: false,
+        theme: Theme::Dark,
     }
     .encode();
     assert_eq!(b.len(), 4);
@@ -52,6 +54,7 @@ fn pin_declined_clear_encodes_zero_flags() {
         sleep_secs: 60,
         pin_declined: false,
         scramble_pin: false,
+        theme: Theme::Dark,
     }
     .encode();
     assert_eq!(b[3], 0);
@@ -64,6 +67,7 @@ fn off_sentinel_roundtrips() {
         sleep_secs: 0, // Off
         pin_declined: false,
         scramble_pin: false,
+        theme: Theme::Dark,
     };
     let mut got = DisplayConfig::default();
     got.apply_block(&cfg.encode());
@@ -118,6 +122,7 @@ fn longer_future_block_reads_known_prefix() {
         sleep_secs: 30,
         pin_declined: true,
         scramble_pin: false,
+        theme: Theme::Dark,
     };
     let mut b = [0u8; 7];
     b[..CONF_LEN].copy_from_slice(&cfg.encode());
@@ -208,6 +213,7 @@ fn the_scramble_flag_is_independent_of_the_onboarding_flag() {
             sleep_secs: 45,
             pin_declined: declined,
             scramble_pin: scramble,
+            theme: Theme::Dark,
         };
         let mut back = DisplayConfig::default();
         back.apply_block(&cfg.encode());
@@ -239,10 +245,48 @@ fn an_older_firmware_still_reads_a_record_carrying_the_new_bit() {
         sleep_secs: 30,
         pin_declined: true,
         scramble_pin: true,
+        theme: Theme::Dark,
     }
     .encode();
     assert_eq!(block.len(), CONF_LEN, "the record must not have grown");
     assert_eq!(block[0], 2);
     assert_eq!(u16::from_be_bytes([block[1], block[2]]), 30);
     assert_eq!(block[3] & FLAG_PIN_DECLINED, FLAG_PIN_DECLINED);
+}
+
+#[test]
+fn theme_uses_a_spare_bit_and_old_records_start_dark() {
+    for old in [&[2, 0, 30][..], &[2, 0, 30, 3][..]] {
+        let mut cfg = DisplayConfig::default();
+        cfg.apply_block(old);
+        assert_eq!(cfg.theme, Theme::Dark);
+        cfg.theme = Theme::Light;
+        let bytes = cfg.encode();
+        assert_eq!(&bytes[..3], &old[..3]);
+        assert_eq!(bytes[3], old.get(3).copied().unwrap_or(0) | 0x04);
+        let mut back = DisplayConfig::default();
+        back.apply_block(&bytes);
+        assert_eq!(back, cfg);
+    }
+}
+
+#[test]
+fn theme_ids_preserve_both_pin_preferences_and_reject_unknown_ids() {
+    for (id, theme) in Theme::ALL.into_iter().enumerate() {
+        let cfg = DisplayConfig {
+            theme,
+            pin_declined: true,
+            scramble_pin: true,
+            ..Default::default()
+        };
+        let block = cfg.encode();
+        assert_eq!(usize::from(block[3]), (id << 2) | 3);
+        let mut got = DisplayConfig::default();
+        got.apply_block(&block);
+        assert_eq!(got, cfg);
+    }
+    let mut cfg = DisplayConfig::default();
+    cfg.apply_block(&[2, 0, 30, 0x3f]);
+    assert_eq!(cfg.theme, Theme::Dark);
+    assert!(cfg.pin_declined && cfg.scramble_pin);
 }

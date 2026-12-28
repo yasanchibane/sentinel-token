@@ -238,6 +238,11 @@ pub fn observe() {
         observe_locked(state);
     });
 }
+#[cfg(feature = "display")]
+pub fn has_configuration() -> bool {
+    with_controller(|state| state.bus_epoch.has_configuration())
+}
+
 pub fn admitted() -> bool {
     if super::fault::failed() {
         return false;

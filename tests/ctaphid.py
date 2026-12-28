@@ -29,9 +29,9 @@ REPORT_LEN = 64
 CTAPHID_INIT = 0x86
 CTAPHID_CBOR = 0x90
 CTAPHID_KEEPALIVE = 0xBB  # device-still-processing status frame
-CTAP_CLIENT_PIN = 0x06  # CTAP2 authenticatorClientPIN (naming mirrors tools/rsk/ctaphid.py)
+CTAP_CLIENT_PIN = 0x06  # CTAP2 authenticatorClientPIN (naming mirrors rsk-cli/rsk/ctaphid.py)
 # Bound the keepalive wait and CBOR recursion so a broken/hostile device cannot hang or
-# crash the test runner (mirrors tools/rsk/ctaphid.py).
+# crash the test runner (mirrors rsk-cli/rsk/ctaphid.py).
 KEEPALIVE_DEADLINE_S = 120
 CBOR_MAX_DEPTH = 32
 

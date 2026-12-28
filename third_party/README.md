@@ -10,10 +10,12 @@ unrelated kinds live here:
   kept runnable against this implementation. Everything below is about them.
 - **Vendored crates carrying local forks** — `sequential-storage/` plus
   `sequential-storage.patch`, wired into `[patch.crates-io]` by the root,
-  `fuzz/` and `tools/emu/` manifests. All three, or the emulator runs a
-  different KV store from the firmware. The patch file's own header is the
-  record of the map/item repairs and the const cache constructor used for static
-  store initialization; `src/cache/mod.rs` changes no runtime cache behavior.
+  `fuzz/` and [emulator manifests](https://github.com/RS-Key/rsk-emu/blob/main/Cargo.toml).
+  The emulator uses the pinned RS-Key fork by default. For local builds
+  `scripts/emu-cargo.py` checks the resolved path against this checkout.
+  The patch header records the map and item repairs and the const cache
+  constructor for static store initialization. `src/cache/mod.rs` keeps the
+  same runtime cache behavior.
   `p384/` plus `p384.patch` specialize 32-bit P-384 field products with a
   constant-time CIOS product and symmetric square kernels; the same three
   workspaces resolve that fork.
@@ -27,8 +29,8 @@ unrelated kinds live here:
   `crypto-bigint/` plus `crypto-bigint.patch` propagate the protected borrow
   across P-521's 17-word integers on 32-bit targets without intermediate masks.
   Other widths keep the upstream word loop. All four workspaces use this fork of 0.7.6; its security fixes and ctutils primitives are retained.
-- **The image emulator** — `tools/emu` pins the picoem fork in
-  [its Cargo manifest](../tools/emu/Cargo.toml). See the
+- **The image emulator** — `rsk-emu` pins the picoem fork in
+  [its Cargo manifest](https://github.com/RS-Key/rsk-emu/blob/main/Cargo.toml). See the
   [emulator isolation report](../assurance/reports/trustzone-evidence.md#emulator-source-and-isolation-checks)
   for the ROM and isolation checks.
 - **MC/DC tooling patches** — `mcdc-supercov-*.patch` and
@@ -37,7 +39,7 @@ unrelated kinds live here:
   and the measurement scope.
 - **Generated font data** — `ibm-plex/`, the four-bit coverage tables the
   trusted display draws its text from, emitted by
-  `scripts/generate_ui_fonts.py` from the Nix-pinned IBM Plex Sans/Mono files
+  `scripts/generators/generate_ui_fonts.py` from the Nix-pinned IBM Plex Sans/Mono files
   (`scripts/check.sh` re-runs the generator and fails when the committed copy
   drifted). Unlike the two above, this one **is compiled into the firmware** —
   the display flavor links it — under **OFL-1.1**, which `ibm-plex/LICENSE.txt`
@@ -46,10 +48,10 @@ unrelated kinds live here:
 - **Test vectors** — `acvp/`, NIST's ACVP-Server ML-DSA keyGen/sigGen/sigVer
   and ML-KEM-768 keyGen/encapsulation/decapsulation
   cases, filtered to what `crates/rsk-mldsa` can express and written one line of
-  hex per case by `scripts/acvp_vectors.py`; and `wycheproof/`, C2SP
+  hex per case by `scripts/generators/acvp_vectors.py`; and `wycheproof/`, C2SP
   Wycheproof's RSA PKCS#1 v1.5 decryption and signing cases and its ECDH and
   X25519 cases, plus AES-256-GCM, HMAC and HKDF cases, written the same way by
-  `scripts/wycheproof_vectors.py`. Read
+  `scripts/generators/wycheproof_vectors.py`. Read
   only by host tests (`include_str!` under `#[cfg(test)]` or `rsk-rsa`'s
   dev-only `test-util`), never by the firmware. ACVP-Server keeps its terms in a
   README notice rather than a licence file, so `acvp/LICENSE` carries that
@@ -131,7 +133,7 @@ exception). Four things it supplies that the suites cannot ask for themselves:
 - **the power cycle.** RS-Key takes `authenticatorReset` only inside the CTAP 2.1
   §6.6 power-up window, which an operator reopens by unplugging. pico-fido has no
   such window and resets in fixtures, so on a board a human is the missing piece
-  and against `tools/emu` one message on the card socket is. Without it, 61 of the
+  and against `rsk-emu` one message on the card socket is. Without it, 61 of the
   suite's tests error in setup.
 - **the divergence list.** Everything RS-Key deliberately does not do for these
   suites is named in `DIVERGENCES` with its reason, as `xfail(strict=True)` — so a
@@ -152,7 +154,7 @@ The two suites need different amounts of machine. `openpgp` reaches the card
 through pyscard alone, so the emulator's card socket stands in for the reader —
 no PC/SC, no USB, no root, and it runs wherever the emulator does. `fido` is
 driven by python-fido2's own HID transport, which wants a real device: point it
-at `tools/emu --usbip` attached to a Linux host, or at a board.
+at `rsk-emu raw --usbip` attached to a Linux host, or at a board.
 
 Running pytest directly still works, and is what the commands below do.
 
@@ -174,3 +176,18 @@ nix develop -c python -m pytest third_party/openpgp-card-tests/020_kdffull -v
 Read a suite's conftest before running it: parts are destructive
 (authenticator resets, card terminate/activate cycles) and assume factory
 default PINs.
+
+## Base16 display palettes
+
+The color values in `crates/rsk-ui/src/theme/palettes.rs` come from
+[Tinted Theming](https://github.com/tinted-theming/schemes/tree/6f92e2d42f1ecff784a7a7b2e1dc9da00a97b8b6/base16)
+under the [MIT license](base16/LICENSE). Egor Ternovoi adapted the
+colors for the RGB565 panel in PR #182.
+
+- Catppuccin Mocha by https://github.com/catppuccin/catppuccin.
+- Gruvbox dark, hard by Dawid Kurek and morhetz.
+- Nord by arcticicestudio.
+- Rosé Pine by Emilia Dunfelt.
+- Solarized Dark by Ethan Schoonover, modified by aramisgithub.
+- Tokyo Night Dark by Michaël Ball.
+- Tomorrow Night by Chris Kempson.

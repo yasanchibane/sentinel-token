@@ -7,7 +7,7 @@
 
 The ordinary gate builds the combined image. The image suite runs the actual
 TrustZone ELF through RP2350 ROM, exercises command stacks and interrupted
-writes, and checks automatic OTP sealing. CI runs these on `develop`, `main`
+writes, and checks automatic OTP sealing. CI runs these on `dev`, `main`
 and pull requests. ELF, constant-time and owner-binding readers inspect the
 combined Secure image; the NS ELF is audited separately and compared with its
 embedded payload. Old formal evidence does not automatically become evidence
@@ -50,10 +50,10 @@ scratch code and padding with the exact ELF on entry and exit from each scenario
 
 | Negative control | Observed failure |
 |---|---|
-| Omit the NS startup probe call | `scripts/image-suites.sh` refuses the incomplete completion diagnostic |
+| Omit the NS startup probe call | `scripts/testing/image-suites.sh` refuses the incomplete completion diagnostic |
 | Remove `--gateway-image` from the image-suite command | The row regression detects that incomplete probes were accepted |
-| Grant NS access to USBCTRL in disposable images | `scripts/image-suites.sh` fails because the protected read or write succeeds; the store changes the logged USB address to 127 |
-| Grant NS access to DMA in disposable images | `scripts/image-suites.sh` fails because the protected DMA write succeeds; the post-probe marker is reached |
+| Grant NS access to USBCTRL in disposable images | `scripts/testing/image-suites.sh` fails because the protected read or write succeeds; the store changes the logged USB address to 127 |
+| Grant NS access to DMA in disposable images | `scripts/testing/image-suites.sh` fails because the protected DMA write succeeds; the post-probe marker is reached |
 | Substitute LDR for the hostile store | The ELF instruction check refuses the mislabeled write probe |
 | Omit the hostile write case | The row regression detects that the write image was never checked |
 | Corrupt one SRAM8/9 padding byte | The real basic row refuses scratch bytes that differ from the ELF |

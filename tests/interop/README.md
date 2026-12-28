@@ -81,7 +81,7 @@ Other platforms (move the two keys there and re-run the same three commands):
 
 `baseline/yubikey-5.8.0.json` is a YubiKey 5C NFC, firmware 5.8.0, captured in
 factory state — no FIDO PIN, no resident credentials — and frozen, so the
-differential runs without the key: `scripts/emu-suites.sh` diffs a fresh emulator
+differential runs without the key: `scripts/testing/emu-suites.sh` diffs a fresh emulator
 against it on every run, and a maintainer with only an RS-Key board can diff the
 board against it (capture the board with `--baseline` too, so both sides are
 reduced the same way).
@@ -98,7 +98,7 @@ the gate holds the committed file to exactly that.
 # re-freeze, with only that key plugged and in factory state
 nix develop -c python tests/interop/capture.py --label real --baseline \
   --out tests/interop/baseline/yubikey-5.8.0.json
-# what emu-suites.sh runs, against a fresh `rsk-emu --yubico`
+# what emu-suites.sh runs, against a fresh `rsk-emu raw --yubico`
 python tests/emu.py tests/interop/capture.py --label rsk --baseline --out emu.json
 python tests/interop/diff.py tests/interop/baseline/yubikey-5.8.0.json emu.json \
   --cells fido_getinfo,ccid_atr,mgmt_tlv

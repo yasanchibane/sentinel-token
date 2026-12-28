@@ -1,10 +1,14 @@
-# SSH with FIDO keys (`ed25519-sk` / `ecdsa-sk`)
+# SSH with FIDO keys
 
-Hardware-backed SSH keys. The private key is generated on the device and never
-leaves it. The file on disk is only a *handle* that points at it. Logging in
-takes one touch (and a PIN, if you ask for one). This is the OpenSSH "security
-key" (`-sk`) feature. The device is a FIDO2 authenticator, and RS-Key supports
-both key types it can use:
+<span id="ssh-with-fido-keys-ed25519-sk--ecdsa-sk"></span>Use OpenSSH's `-sk` keys to sign in with RS-Key. The device generates the
+private key and signs the login request. The file on your computer holds
+a handle. By default you touch the key to sign in. You can also require
+a PIN.
+
+Keep your current server session open until you have tested a second
+login. [Check your SSH client](#requirements), [enroll a key](#enroll)
+and install only its `.pub` file on the server. Start with `ed25519-sk`.
+If a client or server rejects it, try `ecdsa-sk`.
 
 | Key type | Algorithm | Use it when |
 |---|---|---|
@@ -52,8 +56,12 @@ Then install it on a server:
 
 ```sh
 ssh-copy-id -i ~/.ssh/id_ed25519_sk.pub you@server
-ssh -i ~/.ssh/id_ed25519_sk you@server      # one touch
+ssh -o IdentitiesOnly=yes -o PasswordAuthentication=no -i ~/.ssh/id_ed25519_sk you@server
 ```
+
+Replace `you@server` with your login. Expect a touch request followed
+by a shell on the server. If it asks for another login method, keep
+your working session open and [check the setup](#troubleshooting).
 
 ## Enrollment options (`-O`)
 

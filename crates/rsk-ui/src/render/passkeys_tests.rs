@@ -283,7 +283,7 @@ fn the_rename_field_erases_a_longer_previous_value_and_clips_a_long_one() {
 #[test]
 fn the_rename_chrome_places_its_caption_above_the_field() {
     let mut actual = crate::render::tests::Rec::new();
-    render_rename_chrome(&mut actual).unwrap();
+    render_rename_chrome(&mut actual, "Rename", "NICKNAME").unwrap();
     let mut expected = crate::render::tests::Rec::new();
     status_bar(&mut expected).unwrap();
     title_bar(&mut expected, "Rename", theme::ACCENT, true).unwrap();
@@ -335,7 +335,7 @@ fn the_keypad_paints_every_key_with_the_active_group_highlighted() {
                         "Save",
                         center(r),
                         Role::Strong,
-                        FG,
+                        theme::ON_ACTION,
                         ALLOW_FILL,
                     )
                     .unwrap();
@@ -349,7 +349,11 @@ fn the_keypad_paints_every_key_with_the_active_group_highlighted() {
                         KEY_FILL
                     };
                     key_surface(&mut expected, r, fill, !is_active).unwrap();
-                    let color = if is_active { FG } else { theme::TEXT };
+                    let color = if is_active {
+                        theme::ON_ACTION
+                    } else {
+                        theme::TEXT
+                    };
                     let (digit, letters) = T9_KEY_LABELS[idx];
                     let cx = r.x as i32 + r.w as i32 / 2;
                     text_on(

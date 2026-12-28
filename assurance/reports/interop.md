@@ -4,13 +4,35 @@
 # Interop — does it actually work with the real tools?
 
 RS-Key has three test layers below this one (`tests/`, the vendored
-[`third_party/`](https://github.com/TheMaxMur/RS-Key/tree/main/third_party)
+[`third_party/`](https://github.com/RS-Key/RS-Key/tree/main/third_party)
 suites, and the host `cargo test` / fuzz / Kani stack, see
 [testing.md](testing-evidence.md)). All of them drive the device at the **protocol**
 level: APDUs, CBOR, CTAPHID frames. They prove the wire format is correct
 against *our* reading of the specs and against three upstream suites.
 
 ```mermaid
+---
+config:
+  theme: base
+  fontFamily: Geist, system-ui, sans-serif
+  flowchart:
+    curve: linear
+    padding: 12
+    nodeSpacing: 30
+    rankSpacing: 44
+  themeCSS: |
+    .node rect { rx: 8px; ry: 8px }
+    @media (prefers-color-scheme: dark) {
+      .node rect, .node polygon { fill: #1b1c1c; stroke: #484c4e }
+      .nodeLabel, .nodeLabel p { color: #e7e8e5 }
+      .flowchart-link { stroke: #80abc9 }
+    }
+  themeVariables:
+    primaryColor: "#f8fbff"
+    primaryBorderColor: "#87b4ec"
+    primaryTextColor: "#101a2b"
+    lineColor: "#497cb6"
+---
 flowchart BT
     a["Host cargo test · fuzz · Kani<br/>(protocol logic)"] --> c
     b["Vendored third_party suites<br/>(python-fido2, OpenPGP card, ykman)"] --> c
@@ -112,6 +134,8 @@ accordingly:
 | Consumer | What it exercises | Build | How | Status |
 |---|---|---|---|---|
 | `ykman piv info` | discovery + slot state | no-touch (needs `VIDPID=Yubikey5`) | `tests/interop/run.py` | ✅ `0759` |
+| ykman 5.9.2 | Import and generate F9, replace issuer, verify corporate chain and mismatch, restart and PIV reset | Emulator `--yubico` | `tests/piv_attestation.py` | Passed on `0BFD` for ECCP256, ECCP384, RSA2048, RSA3072 and RSA4096 |
+| yubico-piv-tool 2.7.3 | Import and generate F9, write and read its certificate, attest 9A and verify the chain | Emulator `--yubico` | Manual CLI build with a test PC/SC reader forwarding APDUs to emulated CCID | Passed on `0BFD` for the same five issuers. Physical USB and reader discovery untested |
 | OpenSC `pkcs11-tool` | PKCS#11 module load + enumerate | no-touch | `pkcs11-tool --module …/opensc-pkcs11.so -L -O` | ✅ `075A` (loads + enumerates; OpenSC auto-selects the OpenPGP app via PKCS#15 emulation — 2 slots, metadata + object store read clean; sign/cert untested on a fresh card) |
 | ykman's `tests/device` (Yubico) | PIV, OATH, OpenPGP, OTP and management over CCID, through ykman's library and CLI | no-touch (emulator `--yubico`) | `python tests/third_party.py ykman` | ✅ every PR over the emulator socket; what it may fail is [the ledger](#the-ledger) |
 | macOS native (`sc_auth`, Keychain) | system smartcard discovery | no-touch | `sc_auth identities`, `system_profiler SPSmartCardsDataType` | ✅ `075A` (CryptoTokenKit sees the reader + ATR, binds `pivtoken.appex`; no paired identity on a fresh card) |
@@ -131,7 +155,7 @@ The matrix above proves each RS-Key cell works. This layer asks a sharper
 question: run the same reads against RS-Key **and** a genuine YubiKey with the
 same fill, then diff every field. Anything that is not a documented, expected
 divergence is a fidelity gap. The harness lives in
-[`tests/interop/`](https://github.com/TheMaxMur/RS-Key/tree/main/tests/interop)
+[`tests/interop/`](https://github.com/RS-Key/RS-Key/tree/main/tests/interop)
 (`capture.py` → snapshot, `diff.py` → classify against the `divergences.py`
 allow-list, `parity.py` → OATH crypto known-answer); see its README to run it.
 
@@ -153,17 +177,17 @@ expected-divergence, 0 rule-violations, 0 unexpected.**
 Every difference either harness tolerates is declared in one of two files, and
 nowhere else:
 
-- [`tests/interop/divergences.py`](https://github.com/TheMaxMur/RS-Key/blob/main/tests/interop/divergences.py)
+- [`tests/interop/divergences.py`](https://github.com/RS-Key/RS-Key/blob/main/tests/interop/divergences.py)
   — the field rules for the snapshot diff. `Ignore` (per-device randomness),
   `Tolerance` (a live counter), `ExpectDiff` (both sides pinned to a pattern) and
   `Superset` (RS-Key may add, never lack), each with the reason it is allowed. A
   divergence that drifts off its pattern is a `RULE_VIOLATION`, not a pass.
   Every emulator run holds the getInfo, ATR and DeviceInfo rules against a
   YubiKey 5.8.0 frozen in
-  [`tests/interop/baseline/`](https://github.com/TheMaxMur/RS-Key/tree/main/tests/interop/baseline),
+  [`tests/interop/baseline/`](https://github.com/RS-Key/RS-Key/tree/main/tests/interop/baseline),
   so one that stops describing the reference fails there, not at the next
   two-key sweep.
-- [`tests/third_party.py`](https://github.com/TheMaxMur/RS-Key/blob/main/tests/third_party.py)
+- [`tests/third_party.py`](https://github.com/RS-Key/RS-Key/blob/main/tests/third_party.py)
   — `DIVERGENCES` for the three vendored suites, as strict `xfail`, so one that
   gets fixed *fails* the run; and `INAPPLICABLE` for what RS-Key does not
   implement or the socket harness cannot serve.
@@ -192,7 +216,7 @@ the HMAC-SHA1 + dynamic-truncation engine matches. The same control could not ru
 
 The three vendored suites — pico-fido's, the Gnuk-derived OpenPGP card one and
 ykman's `tests/device` — run on every pull request against `tools/emu`
-(`scripts/emu-suites.sh`), and what they are expected to fail is the ledger
+(`scripts/testing/emu-suites.sh`), and what they are expected to fail is the ledger
 above, entry by entry, rather than prose here. Read a run's own summary for the
 current counts; a number typed onto this page is a number that starts rotting the
 day it is written.
@@ -279,6 +303,25 @@ send apdu: c=00 i=C0 00 00 ...                 ->  response sw=9000 (remaining 1
 ```
 
 ```mermaid
+---
+config:
+  theme: base
+  fontFamily: Geist, system-ui, sans-serif
+  themeCSS: |
+    .actor-line { stroke-dasharray: 5 5 }
+    text.actor, text.actor tspan { fill: #101a2b }
+    @media (prefers-color-scheme: dark) {
+      rect.actor { fill: #253441; stroke: #507799 }
+      text.actor, text.actor tspan, .messageText { fill: #e7e8e5 }
+    }
+  themeVariables:
+    actorBkg: "#eaf3ff"
+    actorBorder: "#87b4ec"
+    actorTextColor: "#101a2b"
+    actorLineColor: "#a2b5cc"
+    signalColor: "#497cb6"
+    signalTextColor: "#455369"
+---
 sequenceDiagram
     participant S as scdaemon
     participant F as firmware

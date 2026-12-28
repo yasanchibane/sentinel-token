@@ -6,7 +6,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # SDL2 ONLY, and deliberately not the main pin. `tools/emu --display` opens its
+    # SDL2 ONLY, and deliberately not the main pin. `rsk-emu --display` opens its
     # window through the Rust `sdl2` crate, whose event enum is SDL2's; unstable now
     # ships `sdl2-compat` (SDL3 behind an SDL2 API) as `SDL2`, which emits SDL3-era
     # window events (0x207) the crate aborts on. 24.11 is the last branch carrying
@@ -17,6 +17,31 @@
     fenix = {
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+    rsk-emu = {
+      url = "github:RS-Key/rsk-emu";
+      flake = false;
+    };
+    rsk-cli = {
+      url = "github:RS-Key/rsk-cli";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-utils.follows = "flake-utils";
+    };
+    rsk-tui = {
+      url = "github:RS-Key/rsk-tui";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-utils.follows = "flake-utils";
+      inputs.fenix.follows = "fenix";
+    };
+    python-rs-key-sdk = {
+      url = "github:RS-Key/python-rs-key-sdk";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-utils.follows = "flake-utils";
+    };
+    typescript-rs-key-sdk = {
+      url = "github:RS-Key/typescript-rs-key-sdk";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-utils.follows = "flake-utils";
     };
   };
 
@@ -32,8 +57,13 @@
       nixpkgs-sdl2,
       flake-utils,
       fenix,
+      rsk-emu,
+      rsk-cli,
+      rsk-tui,
+      python-rs-key-sdk,
+      typescript-rs-key-sdk,
     }:
-    flake-utils.lib.eachDefaultSystem (
+    flake-utils.lib.eachSystem [ "aarch64-darwin" "aarch64-linux" "x86_64-linux" ] (
       system:
       let
         pkgs = import nixpkgs {
@@ -57,11 +87,28 @@
         # cargo-fuzz needs nightly (libfuzzer + -Zsanitizer); host target only.
         fuzzToolchain = fx.complete.toolchain;
 
-        hostTools = import ./nix/host-tools.nix { inherit pkgs; };
+        hostTools = import ./nix/host-tools.nix {
+          inherit pkgs;
+          rskBin = rsk-cli.packages.${system}.rsk;
+          rskModule = rsk-cli.packages.${system}.rsk-python;
+          pythonSDK = python-rs-key-sdk.packages.${system}.rs-key-sdk;
+          rskTui = rsk-tui.packages.${system}.rsk-tui;
+        };
         firmware = import ./nix/firmware.nix { inherit pkgs target toolchain; };
+        emulatorTools = import ./nix/emulator.nix {
+          inherit
+            pkgs
+            nixpkgs
+            toolchain
+            firmware
+            ;
+          emulatorSource = rsk-emu;
+          revision = self.rev or null;
+          ccidOverlay = self.overlays.ccid-rs-key;
+        };
         apps' = import ./nix/apps.nix {
-          inherit pkgs self toolchain;
-          inherit (hostTools) rskPython;
+          inherit pkgs;
+          inherit (hostTools) rskBin rskTui;
           firmwarePackage = firmware.packages.firmware;
         };
       in
@@ -70,18 +117,35 @@
           firmware.packages
           // apps'.packages
           // {
+            rsk-emu = emulatorTools.emulator;
+            inherit (rsk-cli.packages.${system}) rsk-python;
+            inherit (python-rs-key-sdk.packages.${system}) rs-key-sdk;
+            inherit (typescript-rs-key-sdk.packages.${system}) typescript-rs-key-sdk;
             ccid-rs-key = import ./nix/ccid.nix { inherit pkgs; };
           }
           # The guest for the USB-stack suites. Linux only — it exists to own a
           # `vhci_hcd`, and there is no such thing to own elsewhere.
           // nixpkgs.lib.optionalAttrs (nixpkgs.lib.hasSuffix "-linux" system) {
+            rs-key-tests = import ./nix/compat.nix {
+              inherit pkgs;
+              inherit (hostTools) rskPython;
+            };
+            rs-key-tests-smoke = import ./nix/compat.nix {
+              inherit pkgs;
+              inherit (hostTools) rskPython;
+              smoke = true;
+            };
+            rs-key-tests-vm = emulatorTools.resources;
             usbip-vm = import ./nix/usbip-vm.nix {
               inherit nixpkgs system sdl2;
               inherit (hostTools) rskPython;
               ccidOverlay = self.overlays.ccid-rs-key;
             };
           };
-        inherit (firmware) lib;
+        lib = firmware.lib // {
+          emulatorBuild = emulatorTools.build;
+          emulatorSource = emulatorTools.source;
+        };
         apps = apps'.apps;
 
         devShells = import ./nix/devshells.nix (
@@ -92,6 +156,10 @@
               target
               toolchain
               fuzzToolchain
+              rsk-emu
+              rsk-cli
+              rsk-tui
+              python-rs-key-sdk
               ;
           }
           // hostTools
@@ -114,11 +182,16 @@
         checks = import ./nix/checks.nix {
           inherit pkgs toolchain;
           inherit (firmware) firmwareSrc cargoDeps;
+          clients = self.packages.${system};
+          sdkSources = [
+            python-rs-key-sdk
+            typescript-rs-key-sdk
+          ];
         };
       }
     )
     // {
-      # System-independent, so it sits outside eachDefaultSystem. Applying it
+      # System-independent, so it sits outside eachSystem. Applying it
       # (`nixpkgs.overlays = [ rs-key.overlays.ccid-rs-key ]`) is the whole fix on
       # NixOS: the pcscd module's plugin list is `[ pkgs.ccid ]`, so replacing that
       # attribute is enough. Overriding `prev.ccid`, not `final.ccid` — the latter

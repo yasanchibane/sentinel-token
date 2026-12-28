@@ -12,6 +12,10 @@
   rskPython,
   rskBin,
   rskTui,
+  rsk-emu,
+  rsk-cli,
+  rsk-tui,
+  python-rs-key-sdk,
 }:
 let
   llvmBin = "${toolchain}/lib/rustlib/${pkgs.stdenv.hostPlatform.rust.rustcTarget}/bin";
@@ -45,14 +49,14 @@ rec {
       pkgs.libgcrypt # the vendored OpenPGP card suite loads it via ctypes
 
       # Security tooling (see scripts/check.sh).
-      pkgs.gitleaks # secret detection (pre-commit hook over staged diff)
+      pkgs.betterleaks # secret detection (pre-commit hook over staged diff)
       pkgs.git # provenance and history checks also run on minimal NixOS hosts
       pkgs.cargo-audit # SCA: RustSec advisory scan of Cargo.lock
       pkgs.cargo-deny # SCA: advisories + licenses + source/ban policy
       pkgs.cargo-cyclonedx # CycloneDX SBOM generation (release provenance)
       pkgs.cargo-vet # supply-chain: provenance-of-review (audited dependency set)
       cargoLlvmCov # host-crate line-coverage floor for the daily deep-checks
-      # Mutation testing (scripts/mutants-all.sh, weekly + `--in-diff` by hand).
+      # Mutation testing (scripts/mutants/mutants-all.sh, weekly + `--in-diff` by hand).
       # Coverage says a line ran; this says a test would notice if it changed —
       # which is the property the `require_pin_inputs` gap was invisible to.
       pkgs.cargo-mutants
@@ -96,17 +100,24 @@ rec {
       rskPython
       rskBin
 
-      # Host-only inputs for scripts/generate_ui_fonts.py. The generated 4-bit
+      # Host-only inputs for scripts/generators/generate_ui_fonts.py. The generated 4-bit
       # coverage data is committed, so neither package enters the firmware.
       pkgs.ibm-plex
 
-      # The emulator's `--display` window (tools/emu): SDL2 is what
+      # The emulator's `--display` window (rsk-emu): SDL2 is what
       # embedded-graphics-simulator opens the panel in, so the trusted-display
       # flow can be driven with a mouse instead of a soldered CST328.
       sdl2
     ];
 
-    buildInputs = [ sdl2 ];
+    buildInputs = [ sdl2 ] ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.pcsclite;
+
+    # Run the client test suites from the same revisions as the installed commands.
+    RSK_EMU_PIN = rsk-emu.outPath;
+    RSK_EMU_REVISION = rsk-emu.rev or "local";
+    RSK_CLI_SOURCE = rsk-cli.outPath;
+    RSK_TUI_SOURCE = rsk-tui.outPath;
+    RSK_PYTHON_SDK_SOURCE = python-rs-key-sdk.outPath;
 
     # Cargo may prefer rustup's subcommand shims in ~/.cargo/bin over PATH.
     RUSTUP_TOOLCHAIN = "${toolchain}";
@@ -118,7 +129,7 @@ rec {
       # `rust-lld`, which lives inside the rustc sysroot and is not on PATH.
       export PATH="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin:$PATH"
       # rustc does not read buildInputs, so name SDL2's lib dir for the linker —
-      # without it `tools/emu --display` fails with `ld: library 'SDL2' not found`.
+      # without it `rsk-emu --display` fails with `ld: library 'SDL2' not found`.
       export LIBRARY_PATH="${pkgs.lib.getLib sdl2}/lib''${LIBRARY_PATH:+:$LIBRARY_PATH}"
       # the Gnuk-derived OpenPGP card suite (third_party/) dlopens libgcrypt
       export DYLD_FALLBACK_LIBRARY_PATH="${pkgs.lib.getLib pkgs.libgcrypt}/lib''${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
@@ -126,7 +137,7 @@ rec {
       export IBM_PLEX_MONO_DIR="${pkgs.ibm-plex}/share/fonts/truetype"
       # The emulator needs a runtime loader path as well as LIBRARY_PATH.
       #
-      # SDL2 belongs here even though nothing in CI opens a window: `tools/emu`
+      # SDL2 belongs here even though nothing in CI opens a window: `rsk-emu`
       # links `embedded-graphics-simulator` unconditionally, so EVERY run of the
       # emulator needs the library present. Whether it is depends on the host —
       # a NixOS box gave the binary an RPATH into the store and hid this, while a
@@ -139,6 +150,7 @@ rec {
             sdl2
           ]
           ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
+            pkgs.pcsclite
             # check.sh's fuzz-liveness row executes the libFuzzer binaries, whose
             # runtime is C++, and this shell — not `.#fuzz`, which already names
             # it — is where that row runs. Without it every target dies on
@@ -186,7 +198,7 @@ rec {
       echo "  (or:  nix build .#firmware                 # hermetic → result/firmware.uf2)"
       echo "Image:  target/trustzone/combined.uf2       # includes the KV partition fence"
       echo "Flash:  hold BOOTSEL, plug in the RP2350, drag firmware.uf2 to the RP2350 drive"
-      echo "Check:  ./scripts/check.sh        # fmt + clippy + test + audit + deny + gitleaks"
+      echo "Check:  ./scripts/check.sh        # fmt + clippy + test + audit + deny + betterleaks"
       echo "Fuzz:   nix develop .#fuzz -c cargo fuzz run <target>"
       echo "CLI:    rsk status | rsk backup … | rsk secure-boot … | rsk otp … (rsk --help)"
       echo "TUI:    nix develop .#tui -c rsk-tui       # separate dashboard shell"
@@ -246,7 +258,7 @@ rec {
       echo "  rustc: $(rustc --version 2>/dev/null)"
       echo "List:   cargo fuzz list"
       echo "Run:    cargo fuzz run <target> -- -max_total_time=30"
-      echo "Cov:    ./scripts/fuzz-coverage.sh [target]   # per-target coverage → fuzz/coverage/"
+      echo "Cov:    ./scripts/fuzz/fuzz-coverage.sh [target]   # per-target coverage → fuzz/coverage/"
       echo "Miri:   cargo miri test --manifest-path fuzz/Cargo.toml"
     '';
   };

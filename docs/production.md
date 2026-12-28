@@ -4,30 +4,37 @@
 > the board unable to boot or recover enrolled credentials. Keep the
 > signing key and the recovery artifacts before enabling enforcement.
 
-RS-Key always runs a combined TrustZone image. The Secure half owns OTP,
-storage and the applets. Enforced Secure Boot authenticates the combined
-image before either half runs. The OTP master key protects device-sealed
-records at rest. The rollback floor lets the ROM reject older signed
-images.
+**Already provisioned?** Go to [updating a board](#updating-a-provisioned-board)
+or [recovery](#recovery-and-failure-cases) if a check failed.
+
+For first provisioning, follow the stages in order. The Secure half of
+the combined TrustZone image owns OTP, storage and the applets.
+
+1. [Secure Boot](#stage-1--secure-boot) authenticates the combined image
+   before either half runs.
+2. [The OTP master key](#stage-2--otp-master-key) protects device-sealed
+   records at rest.
+3. [Anti-rollback](#stage-3--anti-rollback-optional) lets the ROM reject
+   older signed images.
 
 ## Before you start
 
-- Match the board, flash size and KV layout of the device you are updating.
-  Use the production build with its partition table. Use disposable storage
-  with diagnostic builds and builds with `no-touch`, `FAKE_MKEK` or `FAKE_DEVK`.
-  See [Build options](build.md).
-- Back up existing credentials before provisioning. A
+- **Board and image.** Match the board, flash size and KV layout. Use a
+  production image with its partition table. Reserve disposable storage
+  for diagnostic builds and builds with `no-touch`, `FAKE_MKEK` or
+  `FAKE_DEVK`. See [Build options](build.md).
+- **Recovery.** Back up existing credentials. A
   [FIDO seed backup](guides/seed-backup.md) restores non-resident credentials.
-  Plan separate recovery or re-enrolment for resident passkeys, OpenPGP, PIV,
-  OATH and OTP slots.
-- Check `rsk secure-boot status` in BOOTSEL and `rsk otp status` in the
-  running firmware before working on an existing board. Use the update path
-  for a board that already enforces Secure Boot. Current firmware can
-  finish a pending page-58 seal automatically at startup.
-- Disconnect other RP2350 boards before using the provisioning commands.
-  The commands that explicitly write fuses offer `--dry-run` and ask for
-  confirmation. Page-58 sealing and a ROM rollback advance happen during
-  boot. See [OTP fuses](otp-fuses.md).
+  Plan separate recovery or re-enrollment for resident passkeys, OpenPGP,
+  PIV, OATH and OTP slots.
+- **Existing board.** Check `rsk secure-boot status` in BOOTSEL and
+  `rsk otp status` in the running firmware. Current firmware can finish
+  a pending page-58 seal automatically at startup.
+- **Connected devices.** Disconnect other RP2350 boards before provisioning.
+
+> ⚠️ Explicit fuse writes offer `--dry-run` and ask for confirmation.
+> Page-58 sealing and ROM rollback advances can happen during boot.
+> See [OTP fuses](otp-fuses.md).
 
 ## Every command on this page, in order
 
@@ -90,18 +97,17 @@ For the Waveshare display board use
 `BOARD=waveshare-touch-lcd bash scripts/build.sh --features display`
 or the `firmware-display` package.
 
-Seal the ELF before converting to UF2. With rollback metadata, the ELF
-sealing path marks the original unsigned image definition as ignored.
-Sealing a combined UF2 can leave the original block active. A signature
-reported as verified on the host is insufficient if the ROM rejects that
-block first.
+**Seal the ELF before converting to UF2.** With rollback metadata, ELF
+sealing marks the original unsigned image definition as ignored. Sealing
+a combined UF2 can leave that block active. Even if the host verifies the
+signature, the ROM can reject the original block first.
 
-The example chooses rollback version 1 on a fresh board. The first
-normal boot after enabling Secure Boot can then permanently commit
-floor 1 and require rollback metadata. To start with Secure Boot alone
-and leave a fresh board at floor 0, omit `--rollback 1` from **both**
-signing commands below. `--major` and `--minor` are separate image
-version fields.
+**Choose the initial rollback policy before signing either file.**
+On a fresh board, the example uses rollback version 1. The first normal
+boot after enabling Secure Boot can permanently commit floor 1 and require
+rollback metadata. To keep floor 0 with Secure Boot alone, omit
+`--rollback 1` from **both** signing commands. The image version fields
+`--major` and `--minor` are independent.
 
 ```sh
 picotool seal --sign --hash target/trustzone/combined.elf -t elf firmware-signed.elf -t elf \
@@ -111,14 +117,16 @@ picotool uf2 convert firmware-signed.elf -t elf firmware-signed.uf2
 picotool info -a firmware-signed.uf2
 ```
 
-Check `hash: verified`, `signature: verified` and the intended rollback
-version in the signed block. For a versioned combined image, check that
-metadata block 1 is `ignored`. The firmware partition should show
-`NSBOOT(rw)`; the `RS-Key Store` partition should show
-`S(rw) NSBOOT(-) NS(-)`. The signature covers both firmware halves, the
-gateways and the partition table. File inspection verifies the artifact
-against its embedded key. The board boot after Stage C tests whether its
-OTP trusts that key.
+Check the signed block and partition permissions before continuing.
+
+- Verify `hash: verified`, `signature: verified` and the intended rollback version.
+- On a versioned combined image, confirm that metadata block 1 is `ignored`.
+- Expect `NSBOOT(rw)` on the firmware partition and `S(rw) NSBOOT(-) NS(-)`
+  on the `RS-Key Store` partition.
+
+The signature covers both firmware halves, the gateways and the partition
+table. File inspection checks the embedded key. The board boot after
+Stage C tests whether OTP trusts that key.
 
 Build `rsk-wipe` for the same hardware and physical flash size, including
 any explicit `FLASH_SIZE` override. It is a separate SRAM program for
@@ -217,11 +225,14 @@ Return to BOOTSEL and read the resulting fuse state.
 rsk secure-boot status
 ```
 
-With the version-1 recipe on a fresh board expect `SECURE_BOOT_ENABLE`
-and `ROLLBACK_REQUIRED` to be `True` and `boot version 1/48`. With the
-versionless recipe expect Secure Boot enabled, `ROLLBACK_REQUIRED`
-clear and `boot version 0/48`. Investigate a mismatch before writing
-more fuses.
+Check the first boot against the recipe you chose for the fresh board.
+
+| Recipe | `SECURE_BOOT_ENABLE` | `ROLLBACK_REQUIRED` | Status |
+|---|---|---|---|
+| Version 1 | `True` | `True` | `boot version 1/48` |
+| Versionless | Enabled | Clear | `boot version 0/48` |
+
+**Stop if the result differs.** Investigate before writing more fuses.
 
 On a disposable test board in BOOTSEL, use the unsigned UF2 from the
 same build and layout to check rejection. The example uses the local
@@ -258,13 +269,14 @@ run `picotool reboot` and verify another normal signed boot before Stage 2.
 
 ## Stage 2 — OTP master key
 
-Provision page 58 before enrolling new credentials. On an existing
-device, the first boot with the new MKEK migrates eligible records,
-including the FIDO seed, attestation key, persistent grant, and
-key-base-sealed PIV, OATH and OTP records. Secure startup waits for
-the required migration and a fresh flash scrub before it locks page 58.
-The scrub can delay USB enumeration and successful sealing requests a
-restart. Leave the device powered through that boot.
+Provision page 58 before enrolling new credentials. When an existing
+device first boots with the new MKEK, it migrates eligible records.
+These include the FIDO seed, attestation key, persistent grant and
+key-base-sealed PIV, OATH and OTP records.
+
+> **Leave the device powered through this boot.** Secure startup waits
+> for migration and a fresh flash scrub before locking page 58. The scrub
+> can delay USB enumeration. Successful sealing requests a restart.
 
 Enter BOOTSEL from the running signed firmware with `rsk reboot bootsel`
 and approve on the device. Wait for BOOTSEL to enumerate, then check
@@ -293,14 +305,15 @@ The fused keys stay on the chip. DEVK changes the rescue attestation
 public key. Re-record that identity if you use
 [fleet verification](guides/fleet.md).
 
-`rsk otp status` reports whether sealing finished. If it reports
-pending migration, follow the listed actions and restart. A legacy
-FIDO seed wrapped by a PIN or a legacy OATH OTP PIN can delay the latch.
-Until the access lock takes effect, BOOTSEL can still read page 58.
-An already-fused device can finish sealing automatically on an upgrade.
-For an incomplete burn, a foreign lock or a torn latch, use the status
-and recovery cases in [OTP fuses](otp-fuses.md) before attempting any
-further fuse writes. The normal path completes the latch during startup.
+**Check `rsk otp status` before continuing.** Startup normally completes
+the latch. A device with keys already fused can finish sealing on upgrade.
+
+- **Migration pending.** Follow the actions listed by the tool and restart.
+  A legacy PIN-wrapped FIDO seed or OATH OTP PIN can delay the latch.
+  BOOTSEL can still read page 58 until the access lock takes effect.
+- **Incomplete burn, foreign lock or torn latch.** Stop and consult the
+  status and recovery cases in [OTP fuses](otp-fuses.md) before attempting
+  any further fuse writes.
 
 ### Existing PINs and recovery references
 
@@ -355,14 +368,14 @@ In BOOTSEL load the firmware and boot normally. This boot can spend OTP bits.
 picotool load -v firmware-signed.uf2 && picotool reboot
 ```
 
-Confirm the app starts, then return to BOOTSEL and run
-`rsk secure-boot status` again. If the floor differs from the intended
-version, stop and investigate the image and boot path. If the floor is
-correct and `ROLLBACK_REQUIRED` is already set, the policy is active.
+Confirm that the app starts. Return to BOOTSEL and run
+`rsk secure-boot status` again.
 
-If the floor is correct and the flag is still clear, verify that both
-image files carry the intended rollback version. Use `picotool reboot`
-from BOOTSEL and wait for the app. Preview the explicit fuse write.
+- **Unexpected floor.** Stop and investigate the image and boot path.
+- **Correct floor and `ROLLBACK_REQUIRED` set.** The policy is active.
+- **Correct floor and flag clear.** Verify that both images carry the
+  intended rollback version. Run `picotool reboot` from BOOTSEL, wait
+  for the app and preview the explicit fuse write below.
 
 ```sh
 rsk otp rollback-require --dry-run
@@ -430,15 +443,15 @@ explicitly for the target board or use the manual flow above.
 
 ## Residual risks
 
-The production policy leaves USB BOOTSEL available for recovery. Its
-flash transfers are separate from the ROM's boot checks. A trusted
-old image that lacks the partition fence can expose the KV store over
-BOOTSEL again, so account for such artifacts in your rollback policy.
+**Recovery access.** USB BOOTSEL remains available for recovery.
+The ROM's boot checks are separate from flash transfers. Account for
+older trusted images in your rollback policy. An image without the
+partition fence can expose the KV store over BOOTSEL again.
 See [Flash snapshot rollback](threat-model.md#flash-snapshot-rollback-the-pin-counter-reset).
 
-The firmware executes from QSPI flash. Secure Boot verifies it before
-execution, leaving a window for lab hardware that can substitute flash
-contents between check and use. RP2350 encrypted boot uses RAM-loaded
+**Execution from flash.** Secure Boot checks the image before the CPU
+executes it from QSPI flash. Lab equipment can substitute bytes between
+verification and execution. RP2350 encrypted boot uses RAM-loaded
 images. See the [RP2350 datasheet, §10.1](https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf)
 and the [threat model](threat-model.md).
 
@@ -452,11 +465,12 @@ The separate `SECURE_DEBUG_DISABLE` flag is still part of the production
 policy. A change in the summary alone does not establish that a page
 became writable.
 
-`rsk secure-boot status` shows both effective debug-disable flags and
-whether all eight hardening copies are complete. If page 1 remains
-BOOTSEL-writable, `rsk secure-boot harden` can fill in missing bits and
-preserves the bits already set. Stop if readback fails. If page 1 is
-already bootloader-read-only and hardening is incomplete, the CLI
-cannot finish the write through BOOTSEL. Leave the existing OTP settings
-in place and do not retry the write. Verify debug denial after a
-cold power cycle before accepting a production device.
+Use `rsk secure-boot status` to check both effective debug-disable flags
+and all eight hardening copies.
+
+- **Page 1 still writable from BOOTSEL.** `rsk secure-boot harden` can
+  fill in missing bits while preserving existing ones. Stop if readback fails.
+- **Page 1 read-only with incomplete hardening.** The CLI cannot complete
+  the write through BOOTSEL. Leave OTP settings in place and do not retry.
+
+Verify debug denial after a cold power cycle before accepting a production device.

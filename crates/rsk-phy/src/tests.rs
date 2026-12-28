@@ -259,6 +259,46 @@ fn merge_save_does_not_wipe_stored_tags() {
 }
 
 #[test]
+fn keepassxc_gets_the_yubikey_reader_name_when_a_preset_echoes_stock_strings() {
+    for pid in [0x0116u16, 0x0407] {
+        let [hi, lo] = pid.to_be_bytes();
+        let mut record = vec![0, 4, 0x10, 0x50, hi, lo];
+        record.extend_from_slice(b"\x09\x14RS-Key Security Key\0\x0f\x07RS-Key\0");
+        let phy = PhyData::parse(&record);
+        let strings = usb_strings(
+            phy.vid_pid.unwrap(),
+            ("RS-Key", "RS-Key Security Key"),
+            phy.usb_manufacturer.as_ref().and_then(Product::as_str),
+            phy.usb_product.as_ref().and_then(Product::as_str),
+        );
+        assert_eq!(strings, ("Yubico", "YubiKey RSK OTP+FIDO+CCID"));
+    }
+}
+
+#[test]
+fn the_reader_name_fix_is_scoped_to_the_two_presets_and_the_stock_name() {
+    let build = ("Builder", "Test key");
+    let stock = ("RS-Key", "RS-Key Security Key");
+    let yubico = ("Yubico", "YubiKey RSK OTP+FIDO+CCID");
+    for ids in [(0x1050, 0x0116), (0x1050, 0x0407)] {
+        assert_eq!(usb_strings(ids, build, None, None), yubico);
+        assert_eq!(usb_strings(ids, build, None, Some(stock.1)), yubico);
+        assert_eq!(
+            usb_strings(ids, build, Some(stock.0), Some("Custom")),
+            (stock.0, "Custom")
+        );
+        assert_eq!(
+            usb_strings(ids, build, Some("Custom"), Some(stock.1)),
+            ("Custom", stock.1)
+        );
+    }
+    for ids in [(0x1209, 0xf1d2), (0x1209, 0x0116), (0x1050, 0x0030)] {
+        assert_eq!(usb_strings(ids, build, Some(stock.0), Some(stock.1)), stock);
+    }
+    assert_eq!(usb_strings((0x1209, 0xf1d2), build, None, None), build);
+}
+
+#[test]
 fn normalize_appends_ccid_token_to_tokenless_yubikey_name() {
     let mut out = [0u8; 64];
     let n = normalize_usb_product(b"Yubico YubiKey", &mut out);

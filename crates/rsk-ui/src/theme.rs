@@ -1,16 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
-//! The trusted-display colour palette — one place so every screen speaks the same
-//! visual language. This is the high-fidelity redesign palette: a near-black blue-grey
-//! background, a blue accent, calm danger / warning / success tiers, and a set of
-//! pre-computed *solid* equivalents for the design's `rgba()` overlays (embedded-
-//! graphics has no alpha blend, so each translucent border/tint is flattened to the
-//! one opaque colour it resolves to over the background).
-//!
-//! Values are `Rgb565` (the panel's native format); the `#rrggbb` in each comment is
-//! the 8-bit source the 5/6/5 channels are quantised from. Close dark tones may band
-//! slightly on the panel — acceptable per the handoff.
+//! RS-Key display palettes. Resolve roles before blending glyph and shape edges.
+//! Solid tints keep antialiased edges matched to the RGB565 panel.
 
 use embedded_graphics::pixelcolor::Rgb565;
 
@@ -20,108 +12,232 @@ const fn rgb(r: u8, g: u8, b: u8) -> Rgb565 {
     Rgb565::new(r >> 3, g >> 2, b >> 3)
 }
 
-// --- Surfaces ---------------------------------------------------------------
+// The flash row templates and drawing primitives share these surface colors.
+// Match channel steps at low brightness to avoid a green cast in RGB565.
+pub(super) const PANEL_RGB: [u8; 3] = [0x18, 0x18, 0x18];
+pub(super) const SURFACE_RGB: [u8; 3] = [0x20, 0x21, 0x21];
+pub(super) const KEY_RGB: [u8; 3] = [0x28, 0x29, 0x29];
+pub(super) const LIGHT_PANEL_RGB: [u8; 3] = [240, 248, 255];
+pub(super) const LIGHT_SURFACE_RGB: [u8; 3] = [255, 255, 255];
+pub(super) const LIGHT_KEY_RGB: [u8; 3] = [232, 239, 248];
 
-/// Screen background. `#0A0D11`.
-pub const BG: Rgb565 = rgb(0x0A, 0x0D, 0x11);
-/// A lifted surface / card / list-row. `#13171D`.
-pub const SURFACE: Rgb565 = rgb(0x13, 0x17, 0x1D);
-/// A tappable key / control surface (PIN-pad keys, ± steppers). `#15191F`.
-pub const KEY_BG: Rgb565 = rgb(0x15, 0x19, 0x1F);
-/// The darker key (the backspace key on the pad). `#101317`.
-pub const KEY_DARK: Rgb565 = rgb(0x10, 0x13, 0x17);
-/// The service-icon chip behind an rp glyph. `#1C2127`.
-pub const CHIP: Rgb565 = rgb(0x1C, 0x21, 0x27);
+const fn surface([r, g, b]: [u8; 3]) -> Rgb565 {
+    rgb(r, g, b)
+}
 
-// --- Text tiers -------------------------------------------------------------
+pub const BG: Rgb565 = surface(PANEL_RGB);
+pub const SURFACE: Rgb565 = surface(SURFACE_RGB);
+pub const KEY_BG: Rgb565 = surface(KEY_RGB);
+pub const KEY_DARK: Rgb565 = rgb(0x10, 0x10, 0x10);
+pub const CHIP: Rgb565 = rgb(0x38, 0x38, 0x38);
+pub const BORDER_CARD: Rgb565 = rgb(0x42, 0x42, 0x42);
+pub const DIVIDER: Rgb565 = rgb(0x34, 0x35, 0x35);
+pub const BORDER_KEY: Rgb565 = BORDER_CARD;
 
-/// Primary text. `#EEF1F4`.
-pub const TEXT: Rgb565 = rgb(0xEE, 0xF1, 0xF4);
-/// Secondary text. `#C4CBD2`.
-pub const TEXT_2: Rgb565 = rgb(0xC4, 0xCB, 0xD2);
-/// Muted text. `#9AA3AD`.
-pub const MUTED: Rgb565 = rgb(0x9A, 0xA3, 0xAD);
-/// Grey text. `#8B949E`.
-pub const GREY: Rgb565 = rgb(0x8B, 0x94, 0x9E);
-/// Faint text / mono labels. `#7A8591`.
-pub const FAINT: Rgb565 = rgb(0x7A, 0x85, 0x91);
-/// Faintest text / captions. `#5F6B76`.
-pub const CAPTION: Rgb565 = rgb(0x5F, 0x6B, 0x76);
+// Text
+pub const TEXT: Rgb565 = rgb(0xE7, 0xE8, 0xE5);
+pub const TEXT_2: Rgb565 = rgb(0xC5, 0xC9, 0xC6);
+pub const MUTED: Rgb565 = rgb(0xA9, 0xAD, 0xAA);
+pub const GREY: Rgb565 = rgb(0x9E, 0xA6, 0xA3);
+pub const FAINT: Rgb565 = rgb(0x90, 0x95, 0x90);
+pub const CAPTION: Rgb565 = rgb(0x83, 0x8B, 0x89);
 
-// --- Accent (blue) ----------------------------------------------------------
+pub(super) const LOGO_BLUE: Rgb565 = rgb(0x00, 0x76, 0xFB);
 
-/// Blue accent — headings, the active state, icons. `#4D9BFF`.
-pub const ACCENT: Rgb565 = rgb(0x4D, 0x9B, 0xFF);
-/// Blue button fill (the primary action). `#2F7DF0`.
-pub const ACCENT_FILL: Rgb565 = rgb(0x2F, 0x7D, 0xF0);
-/// Blue text on a dark tint. `#5AA2FF`.
-pub const ACCENT_TEXT: Rgb565 = rgb(0x5A, 0xA2, 0xFF);
+// Actions
+pub const ACCENT: Rgb565 = rgb(0x8D, 0xB9, 0xDC);
+pub const ACCENT_FILL: Rgb565 = ACCENT;
+pub const ACCENT_TEXT: Rgb565 = rgb(0xB4, 0xDB, 0xFA);
+pub const ON_ACTION: Rgb565 = KEY_DARK;
+pub const TINT_BLUE: Rgb565 = rgb(0x25, 0x33, 0x3E);
+pub const BADGE_BLUE: Rgb565 = rgb(0x35, 0x52, 0x6A);
+pub const BORDER_FIELD: Rgb565 = rgb(0x55, 0x78, 0x91);
+pub const BORDER_UPDATE: Rgb565 = BORDER_FIELD;
+pub const HOLD_ON_BLUE: Rgb565 = rgb(0xC1, 0xE1, 0xFA);
 
-// --- Status colours ---------------------------------------------------------
+// Status and destructive actions
+pub const DANGER: Rgb565 = rgb(0xE2, 0x9B, 0x99);
+pub const DANGER_FILL: Rgb565 = DANGER;
+pub const DANGER_BG: Rgb565 = rgb(0x38, 0x2A, 0x29);
+pub const DANGER_BORDER: Rgb565 = rgb(0x8D, 0x56, 0x54);
+pub const HOLD_ON_RED: Rgb565 = rgb(0xFF, 0xCE, 0xCA);
+pub const WARN: Rgb565 = rgb(0xDF, 0xB4, 0x6B);
+pub const WARN_BG: Rgb565 = rgb(0x33, 0x2D, 0x23);
+pub const WARN_BORDER: Rgb565 = rgb(0x66, 0x51, 0x31);
+pub const SUCCESS: Rgb565 = rgb(0x8B, 0xC2, 0x9E);
+pub const OK: Rgb565 = SUCCESS;
+pub const SUCCESS_BG: Rgb565 = rgb(0x23, 0x33, 0x2A);
 
-/// Danger — text. `#FF7074`.
-pub const DANGER: Rgb565 = rgb(0xFF, 0x70, 0x74);
-/// Danger — fill (destructive button / hold). `#D2353A`.
-pub const DANGER_FILL: Rgb565 = rgb(0xD2, 0x35, 0x3A);
-/// Warning — amber. `#F0B429`.
-pub const WARN: Rgb565 = rgb(0xF0, 0xB4, 0x29);
-/// Success — green. `#3FB950`.
-pub const SUCCESS: Rgb565 = rgb(0x3F, 0xB9, 0x50);
-/// The "OK" status label (a softer green than [`SUCCESS`]). `#6EC07A`.
-pub const OK: Rgb565 = rgb(0x6E, 0xC0, 0x7A);
-
-// --- Solid equivalents of the design's rgba() overlays ----------------------
-
-/// Card / button border (`rgba(255,255,255,.10)`). `#252C33`.
-pub const BORDER_CARD: Rgb565 = rgb(0x25, 0x2C, 0x33);
-/// Row divider (`rgba(255,255,255,.09)`). `#20262C`.
-pub const DIVIDER: Rgb565 = rgb(0x20, 0x26, 0x2C);
-/// Key border (`rgba(255,255,255,.08)`). `#1D232A`.
-pub const BORDER_KEY: Rgb565 = rgb(0x1D, 0x23, 0x2A);
-/// Blue tint background — outline buttons, the update card (`rgba(47,125,240,.08)`). `#11202F`.
-pub const TINT_BLUE: Rgb565 = rgb(0x11, 0x20, 0x2F);
-/// Blue badge — "OFFERED OVER USB" (`rgba(47,125,240,.16)`). `#1A2A40`.
-pub const BADGE_BLUE: Rgb565 = rgb(0x1A, 0x2A, 0x40);
-/// Input-field / dashed border (`rgba(77,155,255,.45)`). `#3A567C`.
-pub const BORDER_FIELD: Rgb565 = rgb(0x3A, 0x56, 0x7C);
-/// Firmware update card border (`rgba(77,155,255,.32)`). `#2A4366`.
-pub const BORDER_UPDATE: Rgb565 = rgb(0x2A, 0x43, 0x66);
-/// Danger outline-button background (`rgba(229,72,77,.07)`). `#1C1214`.
-pub const DANGER_BG: Rgb565 = rgb(0x1C, 0x12, 0x14);
-/// Danger outline-button border (`rgba(229,72,77,.50)`). `#7A3133`.
-pub const DANGER_BORDER: Rgb565 = rgb(0x7A, 0x31, 0x33);
-/// Warning plate background (`rgba(245,166,35,.09)`). `#1E1A12`.
-pub const WARN_BG: Rgb565 = rgb(0x1E, 0x1A, 0x12);
-/// Warning plate border (`rgba(245,166,35,.28)`). `#473717`.
-pub const WARN_BORDER: Rgb565 = rgb(0x47, 0x37, 0x17);
-/// Success circle background (`rgba(63,185,80,.12)`). `#16271A`.
-pub const SUCCESS_BG: Rgb565 = rgb(0x16, 0x27, 0x1A);
-/// Hold-progress overlay on a blue button (`rgba(255,255,255,.26)` over blue). `#6EA2F5`.
-pub const HOLD_ON_BLUE: Rgb565 = rgb(0x6E, 0xA2, 0xF5);
-/// Hold-progress overlay on a red button. `#DD6A6E`.
-pub const HOLD_ON_RED: Rgb565 = rgb(0xDD, 0x6A, 0x6E);
-
-// --- Back-compat aliases ----------------------------------------------------
-// The renderer was written against the previous palette's token names; these keep it
-// compiling while the screens are re-skinned onto the tokens above wave by wave.
-
-/// Panel background. Alias of [`BG`].
 pub const PANEL_BG: Rgb565 = BG;
-/// List-row / card surface. Alias of [`SURFACE`].
 pub const ROW_BG: Rgb565 = SURFACE;
-/// Bottom-nav surface. Alias of [`KEY_DARK`].
-pub const NAV_BG: Rgb565 = KEY_DARK;
-/// Key edge. Alias of [`BORDER_KEY`].
+pub const NAV_BG: Rgb565 = SURFACE;
 pub const KEY_BORDER: Rgb565 = BORDER_KEY;
-/// Affirmative / primary-action fill — now the blue primary button. Alias of [`ACCENT_FILL`].
 pub const APPROVE: Rgb565 = ACCENT_FILL;
-/// Decline / destructive accent. Alias of [`DANGER`].
 pub const DENY: Rgb565 = DANGER;
-/// Inactive bottom-nav glyph. Alias of [`CAPTION`].
-pub const NAV_INACTIVE: Rgb565 = CAPTION;
-/// Hairline separators. Alias of [`DIVIDER`].
+pub const NAV_INACTIVE: Rgb565 = MUTED;
 pub const HAIRLINE: Rgb565 = DIVIDER;
 
 #[cfg(test)]
 #[path = "theme_tests.rs"]
 mod tests;
+
+/// The display task is the sole painter on a board. Hosts also draw independent
+/// reference frames on other threads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+    Mocha,
+    Nord,
+    Gruvbox,
+    TokyoNight,
+    RosePine,
+    Solarized,
+    Tomorrow,
+    Custom,
+}
+
+mod palettes;
+
+#[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
+std::thread_local! {
+    static CURRENT: core::cell::Cell<Theme> = const { core::cell::Cell::new(Theme::Dark) };
+}
+#[cfg(not(any(test, all(feature = "std", not(target_os = "none")))))]
+static CURRENT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+impl Theme {
+    // This order is persisted in EF_DISPLAY. Append new IDs only.
+    pub const ALL: [Self; 10] = [
+        Self::Dark,
+        Self::Light,
+        Self::Mocha,
+        Self::Nord,
+        Self::Gruvbox,
+        Self::TokyoNight,
+        Self::RosePine,
+        Self::Solarized,
+        Self::Tomorrow,
+        Self::Custom,
+    ];
+
+    pub(crate) fn from_id(id: u8) -> Self {
+        Self::ALL.get(usize::from(id)).copied().unwrap_or_default()
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dark => "RS-Key Dark",
+            Self::Light => "RS-Key Light",
+            Self::Mocha => "Mocha",
+            Self::Nord => "Nord",
+            Self::Gruvbox => "Gruvbox",
+            Self::TokyoNight => "Tokyo Night",
+            Self::RosePine => "Rose Pine",
+            Self::Solarized => "Solarized",
+            Self::Tomorrow => "Tomorrow",
+            Self::Custom => "Custom",
+        }
+    }
+
+    fn available(self) -> bool {
+        self != Self::Custom || palettes::custom().is_some()
+    }
+
+    pub fn choices() -> impl Iterator<Item = Self> + Clone {
+        Self::ALL.into_iter().filter(|theme| theme.available())
+    }
+
+    /// Paint and touch dispatch must agree even when the custom slot is empty.
+    pub fn on_page(page: u16) -> impl Iterator<Item = Self> + Clone {
+        Self::choices()
+            .skip(usize::from(page) * crate::PK_ROWS_MAX)
+            .take(crate::PK_ROWS_MAX)
+    }
+
+    pub fn page(self) -> u16 {
+        let index = Self::choices().position(|t| t == self).unwrap_or_default();
+        (index / crate::PK_ROWS_MAX) as u16
+    }
+
+    /// Install only a validated slot. An absent or unreadable slot falls back to Dark.
+    pub fn restore(self, colors: Option<[[u8; 3]; 5]>) {
+        palettes::install(colors);
+        if self.available() { self } else { Self::Dark }.apply();
+    }
+
+    pub fn from_light(light: bool) -> Self {
+        if light { Self::Light } else { Self::Dark }
+    }
+
+    pub fn current() -> Self {
+        #[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
+        {
+            CURRENT.get()
+        }
+        #[cfg(not(any(test, all(feature = "std", not(target_os = "none")))))]
+        {
+            Self::from_id(CURRENT.load(core::sync::atomic::Ordering::Relaxed))
+        }
+    }
+
+    pub fn apply(self) {
+        #[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
+        CURRENT.set(self);
+        #[cfg(not(any(test, all(feature = "std", not(target_os = "none")))))]
+        CURRENT.store(self as u8, core::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Draw a host reference without changing the next frame on this thread.
+    #[cfg(any(test, all(feature = "std", not(target_os = "none"))))]
+    pub fn with<R>(self, draw: impl FnOnce() -> R) -> R {
+        struct Restore(Theme);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                self.0.apply();
+            }
+        }
+        let _restore = Restore(CURRENT.replace(self));
+        draw()
+    }
+
+    pub fn color(self, role: Rgb565) -> Rgb565 {
+        if self != Self::Light {
+            return palettes::palette(self).map_or(role, |p| p.color(role));
+        }
+        match role {
+            BG => surface(LIGHT_PANEL_RGB),
+            SURFACE | ON_ACTION => surface(LIGHT_SURFACE_RGB),
+            KEY_BG => surface(LIGHT_KEY_RGB),
+            CHIP => rgb(220, 232, 244),
+            BORDER_CARD => rgb(200, 213, 230),
+            DIVIDER => rgb(219, 228, 239),
+            TEXT => rgb(15, 34, 57),
+            TEXT_2 => rgb(42, 62, 85),
+            MUTED | GREY => rgb(66, 87, 111),
+            FAINT | CAPTION => rgb(82, 102, 126),
+            ACCENT => rgb(5, 97, 197),
+            ACCENT_TEXT => rgb(10, 78, 159),
+            TINT_BLUE => rgb(228, 241, 255),
+            BADGE_BLUE => rgb(201, 225, 251),
+            BORDER_FIELD => rgb(126, 171, 224),
+            HOLD_ON_BLUE => rgb(3, 59, 135),
+            DANGER => rgb(182, 38, 51),
+            DANGER_BG => rgb(255, 235, 236),
+            DANGER_BORDER => rgb(226, 146, 156),
+            HOLD_ON_RED => rgb(116, 22, 38),
+            WARN => rgb(135, 77, 9),
+            WARN_BG => rgb(255, 244, 218),
+            WARN_BORDER => rgb(224, 185, 115),
+            SUCCESS => rgb(11, 112, 78),
+            SUCCESS_BG => rgb(221, 246, 235),
+            _ => role,
+        }
+    }
+}
+
+pub fn color(role: Rgb565) -> Rgb565 {
+    Theme::current().color(role)
+}

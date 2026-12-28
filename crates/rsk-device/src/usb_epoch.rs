@@ -100,6 +100,14 @@ impl BusEpoch {
     pub fn accepts(&self, epoch: u32) -> bool {
         self.epoch == epoch && self.state == State::Configured
     }
+    /// The display keeps its connection indicator during suspend. Only `accepts`
+    /// decides whether the transport may process a request.
+    pub fn has_configuration(&self) -> bool {
+        matches!(
+            self.state,
+            State::Configured | State::Suspended { configured: true }
+        )
+    }
     pub fn exhausted(&self) -> bool {
         self.state == State::Exhausted
     }

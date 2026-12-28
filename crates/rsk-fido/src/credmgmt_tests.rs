@@ -134,6 +134,10 @@ fn armed(perms: u8) -> FidoState {
 
 // A resident makeCredential request for (rp_id, user_id, name).
 fn mc_request(rp_id: &str, uid: &[u8], name: &str) -> std::vec::Vec<u8> {
+    mc_request_alg(rp_id, uid, name, ALG_ES256)
+}
+
+fn mc_request_alg(rp_id: &str, uid: &[u8], name: &str, alg: i64) -> std::vec::Vec<u8> {
     let mut buf = [0u8; 512];
     let n = {
         let mut e = Encoder::new(Cursor::new(&mut buf[..]));
@@ -151,7 +155,7 @@ fn mc_request(rp_id: &str, uid: &[u8], name: &str) -> std::vec::Vec<u8> {
         e.str("id").unwrap().bytes(uid).unwrap();
         e.str("name").unwrap().str(name).unwrap();
         e.u8(4).unwrap().array(1).unwrap().map(2).unwrap();
-        e.str("alg").unwrap().i64(ALG_ES256).unwrap();
+        e.str("alg").unwrap().i64(alg).unwrap();
         e.str("type").unwrap().str("public-key").unwrap();
         e.u8(7)
             .unwrap()
@@ -484,6 +488,66 @@ fn parse_rp(resp: &[u8], begin: bool) -> (std::string::String, [u8; 32], Option<
         None
     };
     (id, hash, total)
+}
+
+#[test]
+fn enumeration_after_switching_composite_builds() {
+    let (mut fs, mut rng) = setup();
+    let rp = "example.com";
+    let request = cm_request(
+        0x04,
+        Some(&subpara_rpidhash(&sha256(rp.as_bytes()))),
+        &TOKEN,
+    );
+    let mut state = armed(PERM_CM);
+    let mut out = [0; crate::consts::MAX_MSG_SIZE as usize];
+    let (alice, ..) = register(&mut fs, &mut rng, rp, b"alice", "Alice");
+    let bob = crate::tests::store_draft_key(&mut fs, &mut rng, &dev());
+    let (carol, ..) = register(&mut fs, &mut rng, rp, b"carol", "Carol");
+    let generation = fs.write_gen();
+    let n = run(&mut fs, &mut state, &request, &mut out).unwrap();
+    let total = if cfg!(feature = "composite-pqc") {
+        3
+    } else {
+        2
+    };
+    assert_eq!(parse_cred(&out[..n], true).3, Some(total));
+    assert_eq!(enumerated_cred_id(&out[..n]), alice);
+    let next = cm_next(0x05);
+    if cfg!(feature = "composite-pqc") {
+        let n = run(&mut fs, &mut state, &next, &mut out).unwrap();
+        assert_eq!(enumerated_cred_id(&out[..n]), bob);
+    }
+    let n = run(&mut fs, &mut state, &next, &mut out).unwrap();
+    assert_eq!(enumerated_cred_id(&out[..n]), carol);
+    assert_eq!(
+        run(&mut fs, &mut state, &next, &mut out),
+        Err(CtapError::NotAllowed)
+    );
+    assert_eq!(fs.write_gen(), generation);
+}
+
+#[cfg(not(feature = "composite-pqc"))]
+#[test]
+fn enumeration_keeps_an_unsupported_record_until_the_next_build() {
+    let (mut fs, mut rng) = setup();
+    crate::tests::store_draft_key(&mut fs, &mut rng, &dev());
+    let mut state = armed(PERM_CM);
+    let request = cm_request(
+        0x04,
+        Some(&subpara_rpidhash(&sha256(b"example.com"))),
+        &TOKEN,
+    );
+    let mut out = [0; 512];
+    assert_eq!(
+        run(&mut fs, &mut state, &request, &mut out),
+        Err(CtapError::NoCredentials)
+    );
+    let (id, ..) = register(&mut fs, &mut rng, "example.com", b"alice", "Alice");
+    let n = run(&mut fs, &mut state, &request, &mut out).unwrap();
+    assert_eq!(enumerated_cred_id(&out[..n]), id);
+    assert_eq!(parse_cred(&out[..n], true).3, Some(1));
+    assert_eq!(cred_slots(&mut fs).len(), 2);
 }
 
 #[test]
@@ -3056,4 +3120,50 @@ fn enumerate_credentials_refuses_a_present_but_short_rp_hash_without_writing() {
     );
     assert_eq!(fs.write_gen(), generation);
     assert_eq!(output, [0xa5; 256]);
+}
+
+#[cfg(feature = "composite-pqc")]
+#[test]
+fn composite_enumeration_preserves_the_registered_key_after_update() {
+    for suite in crate::composite::SUITES {
+        let (mut fs, mut rng) = setup();
+        crate::tests::uv_optional(&mut fs);
+        let mut out = [0u8; crate::consts::MAX_MSG_SIZE as usize];
+        let mut ctx = Ctx {
+            presence: &mut crate::AlwaysConfirm,
+            dev: dev(),
+            fs: &mut fs,
+            rng: &mut rng,
+            state: &mut FidoState::new(),
+            now_ms: 10,
+        };
+        let req = mc_request_alg("example.com", b"a", "alice", suite.alg);
+        let n = make_credential(&mut ctx, &req, &mut out).unwrap();
+        let mut d = Decoder::new(&out[..n]);
+        d.map().unwrap();
+        assert_eq!(d.u8().unwrap(), 1);
+        d.skip().unwrap();
+        assert_eq!(d.u8().unwrap(), 2);
+        let ad = d.bytes().unwrap();
+        let end = 55 + usize::from(u16::from_be_bytes([ad[53], ad[54]]));
+        let update = subpara_update(&ad[55..end], b"a", "alice2", "Alice Two");
+        let key = ad[end..].to_vec();
+        let mut state = armed(PERM_CM);
+        run(
+            &mut fs,
+            &mut state,
+            &cm_request(0x07, Some(&update), &TOKEN),
+            &mut out,
+        )
+        .unwrap();
+        let rp = subpara_rpidhash(&sha256(b"example.com"));
+        let n = run(
+            &mut fs,
+            &mut state,
+            &cm_request(0x04, Some(&rp), &TOKEN),
+            &mut out,
+        )
+        .unwrap();
+        assert!(out[..n].windows(key.len()).any(|w| w == key));
+    }
 }

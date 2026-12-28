@@ -8,7 +8,7 @@
 //!
 //! The applet itself (its AID, the counter, the APDU dispatch and the
 //! reboot-to-BOOTSEL gate) lives in `crates/rsk-vendor`, where it is host-tested
-//! and where `tools/emu` can reach it.
+//! and where `rsk-emu` can reach it.
 
 use rsk_device::reboot::RebootSlot;
 use rsk_fs::{Fs, Storage};

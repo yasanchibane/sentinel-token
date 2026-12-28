@@ -3,9 +3,10 @@
 
 # Signing keys (secure boot)
 
-A production board trusts the signing-key fingerprints in its OTP. Keep a
-backup of the corresponding private key and a signed recovery image before
-enabling Secure Boot. The full fuse sequence is in [Production](production.md).
+Before you enable Secure Boot, back up the signing key and keep a signed
+recovery image. Once the board trusts the key's fingerprint in OTP, you
+need the matching private key to sign updates. Follow the [production
+sequence](production.md) for the fuse steps.
 
 ## The keys on an RS-Key, and which one this is
 

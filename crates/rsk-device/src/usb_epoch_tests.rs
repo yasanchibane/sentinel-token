@@ -4,6 +4,26 @@
 use super::*;
 
 #[test]
+fn the_connection_indicator_survives_suspend_only_after_configuration() {
+    let mut bus = BusEpoch::new();
+    assert!(!bus.has_configuration());
+    bus.revoke(Revocation::Suspend);
+    assert!(!bus.has_configuration());
+    bus.resume();
+    for reason in [Revocation::ConfigurationLoss, Revocation::Reset] {
+        assert!(bus.configure());
+        assert!(bus.has_configuration());
+        bus.revoke(Revocation::Suspend);
+        assert!(bus.has_configuration());
+        assert!(!bus.accepts(bus.current()));
+        bus.resume();
+        assert!(bus.has_configuration());
+        bus.revoke(reason);
+        assert!(!bus.has_configuration());
+    }
+}
+
+#[test]
 fn only_an_accepted_configuration_opens_the_bus() {
     let mut bus = BusEpoch::new();
     let epoch = bus.current();
@@ -72,6 +92,7 @@ fn exhaustion_is_terminal_even_after_configuration_and_resume() {
     assert!(bus.accepts(rsk_usb::usb_abi::OVERFLOW - 1));
     bus.revoke(Revocation::Suspend);
     assert!(bus.exhausted());
+    assert!(!bus.has_configuration());
     assert!(!bus.accepts(LAST_EPOCH));
     assert!(!bus.configure());
     bus.resume();

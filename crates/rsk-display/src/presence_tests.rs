@@ -23,6 +23,51 @@ fn sign_in() -> Confirm<'static> {
     Confirm::new("Sign in?", b"example.com", b"alex@example.com")
 }
 
+fn permission(tap: bool) -> Confirm<'static> {
+    Confirm {
+        kind: rsk_sdk::ConfirmKind::Permission {
+            lines: &["Use passkeys"],
+            tap,
+        },
+        ..Confirm::new("Allow sign-in?", b"example.com", &[])
+    }
+}
+
+#[test]
+fn permission_granted_does_not_show_approved_before_pin_verification() {
+    let env = Env::new();
+    let bare = prompt(&env, Pad::taps(&[allow()]), 2_000);
+    let ui = prompt(&env, Pad::taps(&[allow()]), 2_000);
+    assert_eq!(
+        ask_card(&bare, permission(true)),
+        rsk_sdk::Presence::Confirmed
+    );
+    assert_eq!(
+        ask_fido(&ui, permission(true)),
+        rsk_sdk::Presence::Confirmed
+    );
+    assert!(ui.borrow().panel.pixels() == bare.borrow().panel.pixels());
+}
+
+#[test]
+fn a_permission_tap_cannot_approve_a_hold_or_carry_over_from_a_previous_screen() {
+    let env = Env::new();
+    for (pad, tap, expected) in [
+        (Pad::taps(&[allow()]), true, rsk_sdk::Presence::Confirmed),
+        (Pad::taps(&[deny()]), true, rsk_sdk::Presence::Declined),
+        (Pad::held(allow()), true, rsk_sdk::Presence::Timeout),
+        (Pad::taps(&[allow()]), false, rsk_sdk::Presence::Timeout),
+    ] {
+        let ui = prompt(&env, pad, 300);
+        assert_eq!(ask_fido(&ui, permission(tap)), expected);
+    }
+    let ui = prompt(&env, Pad::hold(allow()), 3000);
+    assert_eq!(
+        ask_fido(&ui, permission(false)),
+        rsk_sdk::Presence::Confirmed
+    );
+}
+
 fn allow() -> rsk_ui::Point {
     center(ALLOW_RECT)
 }

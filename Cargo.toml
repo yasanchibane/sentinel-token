@@ -65,6 +65,8 @@ rsk-vendor = { path = "crates/rsk-vendor" }
 # The applet wiring shared by the firmware and the emulator.
 rsk-device = { path = "crates/rsk-device" }
 rsk-display = { path = "crates/rsk-display" }
+# Encode public card data for camera export without USB or a heap.
+qrcodegen-no-heap = "=1.8.1"
 # The two-partition sequential-storage backend the device runs.
 rsk-store = { path = "crates/rsk-store" }
 rsk-led = { path = "crates/rsk-led" }

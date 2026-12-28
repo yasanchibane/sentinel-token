@@ -1,23 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 RS-Key contributors
 
-//! Icons drawn from hand-authored bitmaps with fixed-point coverage smoothing.
-//! Each glyph has art at the canonical sizes that the UI uses. A request for a
-//! different size selects the closest source and uses bilinear fixed-point
-//! sampling. Fixed UI sizes use compile-time coverage streams; uncommon sizes
-//! keep the same fixed-point sampler as a fallback.
-//!
-//! The source bitmaps live as `&[&str]` rows (`'#'` = ink) so they are readable
-//! and hand-editable: the maintainer tweaks a pixel by editing a character. They are
-//! host-testable like the rest of the UI model — one test asserts every bitmap is
-//! square and paints inside its box, a second asserts each glyph is mirror-symmetric
-//! about the axes `sym` claims for it, at every canonical size (this is what guards
-//! against the "crooked" look: symmetry is now a property of the authored art, checked
-//! exactly where it is authored).
-//!
-//! The set is deliberately small and abstract. Per-relying-party brand logos are
-//! **not** drawable — the device only knows the rp *string* (and its hash), not the
-//! brand — so a relying party gets the generic [`Glyph::Globe`] plus its rpId text.
+//! Four-bit masks keep thin strokes and round caps at each native size.
+//! Fixed sizes use precomputed runs. Other sizes sample the nearest mask.
+//! A relying party always gets a generic icon. Only trusted device chrome
+//! can display the RS-Key mark.
 
 use embedded_graphics::{
     draw_target::DrawTarget,
@@ -28,7 +15,7 @@ use embedded_graphics::{
 
 use crate::{Point, aa::blend_coverage};
 
-/// A drawable icon. Abstract, not brand-specific (see the module note on logos).
+/// A trusted display icon.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Glyph {
     /// USB plug — the "connected / powered" status (replaces a battery icon: this is
@@ -85,10 +72,11 @@ pub enum Glyph {
     Terminal,
     /// A person (head + shoulders) — the OpenPGP "card holder" identity row.
     User,
+    /// The two arcs from the RS-Key wordmark.
+    Mark,
 }
 
-/// One hand-authored 1-bit bitmap of a glyph at a single size. `rows` is `size` strings
-/// of `size` bytes each; a byte `b'#'` is ink, anything else (`'.'`) is clear.
+/// One four-bit coverage mask with one ASCII character per pixel.
 struct Bitmap {
     size: u16,
     rows: &'static [&'static str],
@@ -112,24 +100,17 @@ const fn pick(tbl: &'static [Bitmap], s: u16) -> &'static Bitmap {
     best
 }
 
-const fn source_ink(bitmap: &Bitmap, x: i32, y: i32) -> u16 {
+const fn source_coverage(bitmap: &Bitmap, x: i32, y: i32) -> u16 {
     if x < 0 || y < 0 || x >= bitmap.size as i32 || y >= bitmap.size as i32 {
         return 0;
     }
-    if bitmap.rows[y as usize].as_bytes()[x as usize] == b'#' {
-        1
-    } else {
-        0
+    match bitmap.rows[y as usize].as_bytes()[x as usize] {
+        b'.' => 0,
+        b'#' => 15,
+        c @ b'1'..=b'9' => (c - b'0') as u16,
+        c @ b'a'..=b'e' => (c - b'a' + 10) as u16,
+        _ => panic!("invalid icon coverage"),
     }
-}
-
-const fn source_coverage(bitmap: &Bitmap, x: i32, y: i32) -> u16 {
-    let weight = source_ink(bitmap, x, y) * 12
-        + source_ink(bitmap, x - 1, y)
-        + source_ink(bitmap, x + 1, y)
-        + source_ink(bitmap, x, y - 1)
-        + source_ink(bitmap, x, y + 1);
-    (weight * 15 + 8) / 16
 }
 
 const fn div_euclid_256(value: i32) -> i32 {
@@ -157,16 +138,26 @@ const fn scaled_coverage(bitmap: &Bitmap, x: i32, y: i32, size: i32) -> u8 {
 
 // These are all fixed sizes painted by the UI, including the four success-pop
 // frames. One byte stores a coverage and a run of up to 16 pixels.
-const FIXED_SIZES: [u16; 16] = [
-    12, 13, 14, 16, 18, 20, 22, 24, 28, 29, 32, 34, 36, 38, 40, 44,
-];
+const FIXED_SIZES: [u16; 14] = [12, 13, 14, 16, 18, 20, 22, 28, 29, 32, 34, 36, 40, 44];
 const FIXED_GLYPHS: [u32; FIXED_SIZES.len()] = [
-    0x000100, 0x010002, 0xffffff, 0xffffff, 0xffffff, 0x000804, 0xffffff, 0x000006, 0xffffff,
-    0x010002, 0x001011, 0x011012, 0xffffff, 0x000808, 0x000400, 0xffffff,
+    0x000100,
+    0x010002,
+    0x01ff_ffff,
+    0xffffff,
+    0xffffff,
+    0x000a06,
+    0xffffff,
+    0xffffff,
+    0x010002,
+    0x001011,
+    0x010002,
+    0xffffff,
+    0x000400,
+    0xffffff,
 ];
-const GLYPH_COUNT: usize = 24;
+const GLYPH_COUNT: usize = Glyph::Mark as usize + 1;
 const FIXED_MASK_COUNT: usize = GLYPH_COUNT * FIXED_SIZES.len();
-const FIXED_MASK_BYTES: usize = 37_857;
+const FIXED_MASK_BYTES: usize = 40_317;
 const SOURCE_SIZE_OFFSETS: [usize; 7] = [0, 98, 226, 388, 588, 1236, 2204];
 const SOURCE_BYTES_PER_GLYPH: usize = 2204;
 const SOURCE_MASK_BYTES: usize = GLYPH_COUNT * SOURCE_BYTES_PER_GLYPH;
@@ -362,6 +353,7 @@ pub fn draw<D: DrawTarget<Color = Rgb565>>(
     color: Rgb565,
     bg: Rgb565,
 ) -> Result<(), D::Error> {
+    let [color, bg] = [color, bg].map(crate::theme::color);
     let bm = pick(table(g), s);
     let mut colors = [Rgb565::new(0, 0, 0); 16];
     for (coverage, blended) in colors.iter_mut().enumerate() {
@@ -420,9 +412,10 @@ const GLYPH_TABLES: [&[Bitmap]; GLYPH_COUNT] = [
     GLYPH_APPS,
     GLYPH_TERMINAL,
     GLYPH_USER,
+    GLYPH_MARK,
 ];
 
-/// The hand-authored 1-bit bitmaps for `g`, one per canonical render size.
+/// The four-bit coverage masks for `g`, one per canonical render size.
 fn table(g: Glyph) -> &'static [Bitmap] {
     use Glyph::*;
     match g {
@@ -450,6 +443,7 @@ fn table(g: Glyph) -> &'static [Bitmap] {
         Apps => GLYPH_APPS,
         Terminal => GLYPH_TERMINAL,
         User => GLYPH_USER,
+        Mark => GLYPH_MARK,
     }
 }
 

@@ -15,13 +15,10 @@ there). Run it from the dev shell (the flake provides the deps):
   nix develop -c python tests/75_seed_backup.py --pin <PIN>
 """
 import hashlib
-import os
 import sys
 
-# Exercises the `rsk backup` implementation directly (tests -> tools is fine).
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-from rsk import backup as b  # noqa: E402
-from rsk.common import connect_fido  # noqa: E402
+from rsk import backup as b
+from rsk.common import connect_fido
 
 
 def main():

@@ -24,7 +24,7 @@ pub(super) fn render<D: DrawTarget<Color = Rgb565>>(
     match route {
         8 => render::render(sink, &Screen::Splash),
         9 => render::render(sink, &Screen::Onboard),
-        10 => render::render(sink, &Screen::Locked),
+        10 => render::render(sink, &Screen::Locked(rsk_ui::StatusKind::Idle)),
         11 => render::render(
             sink,
             &Screen::Home(HomeView {
@@ -33,7 +33,8 @@ pub(super) fn render<D: DrawTarget<Color = Rgb565>>(
                     StatusKind::Idle,
                     StatusKind::Processing,
                     StatusKind::Touch,
-                ][usize::from(flags % 4)],
+                    StatusKind::NoUsbData,
+                ][usize::from(flags % 5)],
                 pin_set: enabled,
                 passkeys: u16::from(byte(2)),
             }),
@@ -60,7 +61,8 @@ pub(super) fn render<D: DrawTarget<Color = Rgb565>>(
                     SettingsPage::Brightness,
                     SettingsPage::Timeout,
                     SettingsPage::Sleep,
-                ][usize::from(flags % 6)],
+                    SettingsPage::Themes(u16::from(byte(3) % 2)),
+                ][usize::from(flags % 7)],
                 brightness: byte(2) % BRIGHTNESS_LEVELS + 1,
                 timeout_secs: TIMEOUT_CHOICES[usize::from(byte(4)) % TIMEOUT_CHOICES.len()],
                 sleep_secs: SLEEP_CHOICES[usize::from(byte(5)) % SLEEP_CHOICES.len()],

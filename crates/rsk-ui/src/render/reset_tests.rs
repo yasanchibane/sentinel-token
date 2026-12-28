@@ -108,8 +108,8 @@ fn pin_blocked_frame(d: &mut Rec) {
     glyph::draw(
         d,
         Glyph::Lock,
-        Point::new(103, 102),
-        34,
+        Point::new(102, 101),
+        36,
         theme::DANGER,
         theme::DANGER_BG,
     )
@@ -155,8 +155,8 @@ fn wipe_failed_frame(d: &mut Rec) {
     glyph::draw(
         d,
         Glyph::Warn,
-        Point::new(103, 102),
-        34,
+        Point::new(102, 101),
+        36,
         theme::DANGER,
         theme::DANGER_BG,
     )
@@ -218,7 +218,7 @@ fn success_frame(d: &mut Rec, kind: SuccessKind, with_button: bool) {
             "Done",
             EgPoint::new(120, 276),
             Role::Strong,
-            FG,
+            theme::ON_ACTION,
             theme::ACCENT_FILL,
         )
         .unwrap();

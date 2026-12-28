@@ -31,42 +31,34 @@ cd "$(dirname "$0")/.." || exit 1
 #: refusal that points nowhere is the silent skip this file exists to refuse.
 HIL_PAGE="docs/reproducing.md"
 
-#: The host triple the host-target phases select, spelled and defaulted exactly
-#: as `scripts/check.sh` does it -- the workspace defaults to the firmware's
-#: thumbv8m, so a host row that forgets the flag builds the wrong tree.
-#: Read by the `eval` of the coverage phase's command, which shellcheck cannot
-#: see into -- hence the directive, whose own syntax takes no trailing comment.
-# shellcheck disable=SC2034
-HOST_TRIPLE="${HOST_TARGET:-aarch64-apple-darwin}"
-
 # --- the phases ---------------------------------------------------------------
 #
 # `name|tier|cost|what it reproduces|command`. The command field is what runs
 # AND what is printed, so the line a reviewer copies out of the log is the line
 # that produced the verdict -- a display string beside a separate dispatcher is
 # two copies of one fact, and this tree has been bitten by that shape often
-# enough (see `scripts/gate_lines.py` for the same argument one layer down).
+# enough (see `scripts/checks/gate_lines.py` for the same argument one layer down).
 #
 # Costs are wall-clock on an Apple M5 Pro with a warm `~/.cargo` and a warm nix
 # store; they are the order of magnitude a reviewer needs to plan a session, not
 # a benchmark. `formal/runs.toml` carries the model tiers' own measured matrix.
 PHASES=(
-  "pages|quick|~1 min|the four generated assurance pages, re-derived from the tree and diffed against what is committed|python scripts/evidence_gate.py && python scripts/matrix_gate.py && python scripts/platform_gate.py && python scripts/assurance_gate.py"
-  "docs|quick|~1 min|the documentation site builds and every relative link in it resolves offline|./scripts/docs.sh check"
+  "pages|quick|~1 min|check evidence vectors, the build matrix, platform assumptions and the property registry|python scripts/checks/evidence_gate.py && python scripts/checks/matrix_gate.py && python scripts/checks/platform_gate.py && python scripts/checks/assurance_gate.py"
+  "docs|quick|~1 min|build the book with checked reports and check source links offline|./scripts/docs.sh check"
   "gate|merge|~25 min|the per-commit gate: fmt, clippy, rustdoc, host tests over every feature flavour, the firmware builds, the image gates, SCA, and the roster guards|./scripts/check.sh"
-  "assurance|merge|~25 min|the gate's second layer, run once per pull request: the TLA+ plumbing and every registry and citation guard held against the prose, with their tables|./scripts/check-assurance.sh"
-  "proofs|merge|~10 min|the two Kani tiers a pull request runs: bounded proofs over the applet crates, then over the security-state crates|./scripts/kani.sh pr && ./scripts/kani.sh state"
-  "model-safety|model|~110 min|TLC over the safety tier: the eight modules, their mutants, the solo twins and the recorded floors|./formal/run-tlc.sh safety"
+  "assurance|merge|~25 min|the full model, citation, evidence and supply-chain checks and their tests|./scripts/check-assurance.sh"
+  "proofs|merge|~10 min|both PR tiers of bounded proofs for applets and security state|./scripts/testing/kani.sh pr && ./scripts/testing/kani.sh state"
+  "model-safety|model|~110 min|TLC safety checks, model mutants, solo configurations and recorded floors|./formal/run-tlc.sh safety"
   "model-liveness|model|~35 min|TLC over the liveness tier: the temporal properties and one mutant per property|./formal/run-tlc.sh liveness"
-  "comutants|deep|~60 min|co-refutation: every model defect injected into production Rust, each patch expected to redden a named test|python scripts/comutate.py run"
-  "emu|deep|~15 min|the on-device suites, the vendored OpenPGP and ykman suites and the diff against a frozen YubiKey 5.8.0, against tools/emu instead of a board|./scripts/emu-suites.sh"
-  "image|deep|~5 min|command stacks, known-secret lifetimes and interrupted writes in the partitioned firmware ELF on the emulated RP2350|./scripts/image-suites.sh"
-  "proofs-all|deep|~8 h|the weekly Kani roster: every harness in every proven crate, in the four tiers CI shards it into|./scripts/kani.sh light1 && ./scripts/kani.sh light2 && ./scripts/kani.sh light3 && ./scripts/kani.sh heavy"
-  "coverage|deep|~20 min|the default host line floor and MC/DC witness report|cargo llvm-cov --summary-only --fail-under-lines 80 --target \$HOST_TRIPLE --workspace --exclude firmware --exclude firmware-ns --exclude rsk-wipe && ./scripts/mcdc.sh"
+  "comutants|deep|~60 min|co-refutation of registered Rust patches using their test slices and any named Kani proof|python scripts/checks/comutate.py run"
+  "emu|deep|~15 min|the on-device suites, the vendored OpenPGP and ykman suites and the diff against a frozen YubiKey 5.8.0, against rsk-emu instead of a board|./scripts/testing/emu-suites.sh"
+  "image|deep|~5 min|command stacks, known-secret lifetimes and interrupted writes in the partitioned firmware ELF on the emulated RP2350|./scripts/testing/image-suites.sh"
+  "proofs-all|deep|~8 h|the weekly Kani roster: every harness in every proven crate, in the four tiers CI shards it into|./scripts/testing/kani.sh light1 && ./scripts/testing/kani.sh light2 && ./scripts/testing/kani.sh light3 && ./scripts/testing/kani.sh heavy"
+  "coverage|deep|~20 min|the default host line floor and MC/DC witness report|cargo llvm-cov --summary-only --fail-under-lines 80 --target \$HOST_TRIPLE --workspace --exclude firmware --exclude firmware-ns --exclude rsk-wipe && ./scripts/testing/mcdc.sh"
   "repro|deep|~30 min|the hermetic firmware build is bit-identical on a rebuild|nix build .#firmware -o result-repro && nix build .#firmware --rebuild"
-  "miri|deep|~40 min|every fuzz target's logic under Miri's UB checker|nix develop .#fuzz -c ./scripts/miri-all.sh"
-  "fuzz|deep|~2 h|a timed libFuzzer run over every fuzz target, from whatever corpus this checkout has|nix develop .#fuzz -c ./scripts/fuzz-all.sh"
-  "mutants|deep|~10 h|the cargo-mutants sweep, held against the accepted survivors in scripts/mutants-accepted.txt: would any test notice if this line changed|./scripts/mutants-container.sh"
+  "miri|deep|~40 min|every fuzz target's logic under Miri's UB checker|nix develop .#fuzz -c ./scripts/testing/miri-all.sh"
+  "fuzz|deep|~2 h|a timed libFuzzer run over every fuzz target, from whatever corpus this checkout has|nix develop .#fuzz -c ./scripts/fuzz/fuzz-all.sh"
+  "mutants|deep|~10 h|the cargo-mutants sweep, held against the accepted survivors in scripts/mutants/mutants-accepted.txt: would any test notice if this line changed|./scripts/mutants/mutants-container.sh"
 )
 
 #: Tier -> the phases it runs, cheapest first. `all` is every phase this
@@ -87,12 +79,12 @@ TIERS=(
 # reason a reviewer can act on. Naming them is the whole point: a reproduction
 # script that omits its own gaps is worth less than the list it replaced.
 REFUSED=(
-  "on-device suites|the numbered tests/*.py drive real USB and real flash on an RP2350 board; tools/emu covers 48 of them and the emu phase runs those"
-  "USB-stack suites|tests that need a host USB stack run tools/emu --usbip inside a Linux guest with vhci_hcd and KVM (scripts/usbip-suites.sh); a macOS or hosted-runner checkout has neither"
+  "on-device suites|the numbered tests/*.py drive real USB and real flash on an RP2350 board; the emu phase runs the subset supported by rsk-emu"
+  "USB-stack suites|integration runs the USB stack in a QEMU guest on Linux (scripts/testing/usbip-suites.sh) and the client examples with Docker on x86-64 and ARM64 (tests/compat/guest-examples.sh)"
   "two-key interop|the RS-Key/YubiKey differential cells under tests/interop need both keys attached; the emu phase runs three of them (getInfo, ATR, DeviceInfo) against a frozen YubiKey 5.8.0, the rest are not run"
-  "fuzz corpus coverage|scripts/fuzz-coverage.sh measures the corpus the weekly job has accumulated across runs, which is a CI cache artefact and not a property of this checkout"
+  "fuzz corpus coverage|scripts/fuzz/fuzz-coverage.sh measures the corpus the weekly job has accumulated across runs, which is a CI cache artefact and not a property of this checkout"
   "CodeQL|the buildless CodeQL pass runs on GitHub's own infrastructure, is advisory, and has no local entry point"
-  "release provenance|signing, attestation and the published-artifact half of the release manifest need a tag and the maintainer's signing identity; scripts/release_gate.py checks the recipe, not a release"
+  "release provenance|signing, attestation and the published-artifact half of the release manifest need a tag and the maintainer's signing identity; scripts/checks/release_gate.py checks the recipe, not a release"
   "board measurement|latency, SRAM residue, side-channel and secure-boot measurements are taken off silicon"
   "flashing and fuses|writing an image, sealing it, or blowing an OTP fuse is irreversible and maintainer-only"
 )
@@ -114,28 +106,28 @@ CLAIM_RUNNERS=(
   "scripts/check.sh|gate|"
   "scripts/build.sh|gate|builds and partitions the combined S/NS image used by the gate's firmware rows"
   "scripts/check-assurance.sh|assurance|"
-  "scripts/gate-lib.sh|gate|"
+  "scripts/ci/gate-lib.sh|gate|"
   "scripts/docs.sh|docs|"
-  "scripts/kani.sh|proofs|"
+  "scripts/testing/kani.sh|proofs|"
   "formal/run-tlc.sh|model-safety|"
-  "scripts/emu-suites.sh|emu|"
-  "scripts/image-suites.sh|image|"
-  "scripts/miri-all.sh|miri|"
-  "scripts/fuzz-all.sh|fuzz|"
-  "scripts/fuzz-dicts.sh|-|the per-target dictionary mapping, sourced by scripts/fuzz-all.sh and the gate's fuzz targets alive row; nothing runs it directly"
-  "scripts/mutants-all.sh|mutants|"
-  "scripts/mutants-container.sh|mutants|the memory-limited Linux launcher for full and in-diff mutation runs"
-  "scripts/mutants-nextest.sh|-|the mutation runner's nextest adapter; retains Cargo doctests after library tests"
-  "scripts/ci-scope.sh|gate|"
-  "scripts/ci-knobs.sh|gate|"
-  "scripts/complexity_gate.sh|gate|"
-  "scripts/token_refinement.sh|assurance|"
+  "scripts/testing/emu-suites.sh|emu|"
+  "scripts/testing/image-suites.sh|image|"
+  "scripts/testing/miri-all.sh|miri|"
+  "scripts/fuzz/fuzz-all.sh|fuzz|"
+  "scripts/fuzz/fuzz-dicts.sh|-|the per-target dictionary mapping, sourced by scripts/fuzz/fuzz-all.sh and the gate's fuzz targets alive row; nothing runs it directly"
+  "scripts/mutants/mutants-all.sh|mutants|"
+  "scripts/mutants/mutants-container.sh|mutants|the memory-limited Linux launcher for full and in-diff mutation runs"
+  "scripts/mutants/mutants-nextest.sh|-|the mutation runner's nextest adapter; retains Cargo doctests after library tests"
+  "scripts/ci/ci-scope.sh|gate|"
+  "scripts/ci/ci-knobs.sh|gate|"
+  "scripts/metrics/complexity_gate.sh|gate|"
+  "scripts/formal/token_refinement.sh|assurance|"
   "formal/gen-configs.sh|assurance|"
-  "scripts/fuzz-coverage.sh|-|measures the weekly job's accumulated corpus cache, which no checkout carries"
-  "scripts/usbip-suites.sh|-|needs a Linux host with vhci_hcd and KVM to boot the guest that owns the USB stack"
-  "scripts/usbip-guest.sh|-|the in-guest half of the same suite, invoked by it and never directly"
-  "scripts/metrics.sh|-|advisory refactor reconnaissance, explicitly not a gate and nothing depends on its numbers"
-  "scripts/mcdc.sh|coverage|"
+  "scripts/fuzz/fuzz-coverage.sh|-|measures the weekly job's accumulated corpus cache, which no checkout carries"
+  "scripts/testing/usbip-suites.sh|-|needs a Linux host to boot the QEMU guest that owns the USB stack"
+  "scripts/testing/usbip-guest.sh|-|the in-guest half of the same suite, invoked by it and never directly"
+  "scripts/metrics/metrics.sh|-|advisory refactor reconnaissance, explicitly not a gate and nothing depends on its numbers"
+  "scripts/testing/mcdc.sh|coverage|"
   "scripts/pages/build-site.sh|-|renders the published docs site for GitHub Pages; the docs phase builds and link-checks the same book"
   "scripts/reproduce.sh|-|this file: the runner the phases above are run by, and the one shape that cannot be a phase of itself — its own drift check is --self-test"
 )
@@ -145,12 +137,12 @@ CLAIM_RUNNERS=(
 #: read here at all -- which is stated so the omission is a decision and not an
 #: oversight.
 CLAIM_JOBS=(
-  "ci:changes|-|path classification for the jobs below; scripts/ci-scope.sh --self-test is a gate row"
+  "ci:changes|-|path classification for the jobs below; scripts/ci/ci-scope.sh --self-test is a gate row"
   "ci:docs|docs|"
   "ci:check|gate|"
   "ci:proofs|proofs|"
-  "ci:flavors|-|builds the fourteen published image flavours; the gate phase builds four of them and scripts/matrix_gate.py holds the matrix"
-  "ci:knob-builds|-|the same build matrix under the board and feature knobs, held by scripts/ci-knobs.sh --self-test in the gate phase"
+  "ci:flavors|-|builds the fourteen published image flavours; the gate phase builds four of them and scripts/checks/matrix_gate.py holds the matrix"
+  "ci:knob-builds|-|the same build matrix under the board and feature knobs, held by scripts/ci/ci-knobs.sh --self-test in the gate phase"
   "ci:knobs|-|the same, sharded; the self-test row is what says the shards cover the matrix"
   "ci:assurance|assurance|"
   "ci:miri-smoke|miri|the full Miri phase includes the APDU framing tests"
@@ -169,10 +161,11 @@ CLAIM_JOBS=(
   "deep-checks:comutants|comutants|"
   "deep-checks:formal|model-safety|"
   "deep-checks:assurance|assurance|"
-  "emulator:changes|-|path classification, as above"
-  "emulator:sockets|emu|"
-  "emulator:image|image|"
-  "emulator:usb|-|the USB-stack half, in a QEMU guest; see REFUSED"
+  "integration:changes|-|path classification, as above"
+  "integration:sockets|emu|"
+  "integration:image|image|"
+  "integration:usb|-|the USB-stack half, in a QEMU guest; see REFUSED"
+  "integration:clients|-|the guest examples need Docker and a Linux QEMU host on both runner architectures; see REFUSED"
   "fuzz:fuzz|fuzz|"
 )
 
@@ -188,9 +181,7 @@ CLAIM_JOBS=(
 #:
 #: `extended regex|phase|reason`, first match wins. One alternative per entry
 #: and never an `|` inside a pattern: the record separator is `|`, so an
-#: alternation would be cut in half and reach grep as `^(actionlint` --
-#: `Unmatched (`, on stderr, while the row it was meant to claim reads as
-#: unrecognised. Measured on the first run of this table.
+#: alternation would be cut in half before Bash matches the command.
 CLAIM_ROWS=(
   "^bash scripts/build\\.sh( --features [a-z0-9,-]+)?$|gate|builds the combined S/NS image from pinned local sources without a board or signing key"
   "^env FLASH_SIZE=16M bash scripts/build\\.sh$|gate|builds the 16 MB combined image locally"
@@ -199,19 +190,17 @@ CLAIM_ROWS=(
   "^env LED_KIND=none FLASH_SIZE=16M DISPLAY_TP_CHIP=cst3530 bash scripts/build\\.sh --features display$|gate|builds the combined display V2 image locally"
   "^cargo |gate|"
   "^env .*cargo |gate|"
-  "^nix develop \\.#tui -c cargo fmt --manifest-path tools/tui/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
-  "^nix develop \\.#tui -c cargo clippy --manifest-path tools/tui/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
-  "^nix develop \\.#tui -c cargo test --manifest-path tools/tui/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
-  "^nix develop \\.#tui -c cargo audit --file tools/tui/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
-  "^nix develop \\.#tui -c env RUSTDOCFLAGS=.* cargo doc --manifest-path tools/tui/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
+  "^nix develop \\.#tui -c cargo audit --file \"[$]RSK_TUI_SOURCE/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
+  "^nix develop \\.#tui -c env RUSTDOCFLAGS=.* cargo doc --manifest-path \"[$]RSK_TUI_SOURCE/|gate|the separate TUI shell provides host dependencies, with no board or secrets"
   "^python3? scripts/|gate|"
-  "^python3? -m pytest scripts\\b|gate|"
-  "^python3? -m pytest tools/rsk\\b|gate|"
-  "^python3? -m pytest tests/interop\\b|gate|"
-  "^\\./scripts/[a-z_0-9-]+\\.sh|gate|"
+  "^python3? -m pytest scripts([^[:alnum:]_].*)?$|gate|"
+  "^python3? -m pytest \"[$]RSK_CLI_SOURCE/rsk\"/test_[{]fido,flash,docs_commands[}][.]py|gate|"
+  "^python3? -m pytest tests/compat/guest/tests([^[:alnum:]_].*)?$|gate|guest harness tests use neither a VM nor a board"
+  "^python3? -m pytest tests/interop([^[:alnum:]_].*)?$|gate|"
+  "^\\./scripts/([a-z_0-9-]+/)*[a-z_0-9-]+\\.sh|gate|"
   "^\\./formal/[a-z_0-9-]+\\.sh|gate|"
   "^actionlint |gate|"
-  "^gitleaks |gate|"
+  "^betterleaks git |gate|"
   "^node --test |gate|"
   "^sh -c |gate|"
   "^[a-z_][a-z_0-9]*\$|gate|"
@@ -360,7 +349,7 @@ missing_tool() {
 
 RESULTS=()
 run_phase() {
-  local row name what cmd rc t0 t1 lack
+  local row name what cmd rc t0 t1 lack HOST_TRIPLE
   row=$(phase_row "$1") || { echo "no such phase: $1" >&2; exit 2; }
   name=$(field "$row" 1); what=$(field "$row" 4); cmd=$(rest "$row" 5)
   echo
@@ -373,6 +362,15 @@ run_phase() {
     echo "REFUSED: this phase needs $lack"
     RESULTS+=("$name|refused|-|missing $lack")
     return
+  fi
+  # Resolve the host only for the phase using it. Listing phases needs no Rust.
+  if [ "$name" = coverage ]; then
+    HOST_TRIPLE="${HOST_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}"
+    if [ -z "$HOST_TRIPLE" ]; then
+      echo "REFUSED: cannot determine the Rust host. Set HOST_TARGET."
+      RESULTS+=("$name|refused|-|missing host target")
+      return
+    fi
   fi
   t0=$(date +%s)
   # The command field is evaluated on purpose: it is one string so that what is
@@ -422,13 +420,13 @@ claim_of() {
   # $1 subject, $2… the table; echoes `phase|reason`, empty when unclaimed.
   local subject=$1 entry; shift
   for entry in "$@"; do
-    [ "$(field "$entry" 1)" = "$subject" ] && { printf '%s|%s' "$(field "$entry" 2)" "$(rest "$entry" 3)"; return; }
+    [ "${entry%%|*}" = "$subject" ] && { printf '%s|%s' "$(field "$entry" 2)" "$(rest "$entry" 3)"; return; }
   done
 }
 
 declared_phase() {
   local p
-  for p in "${PHASES[@]}"; do [ "$(field "$p" 1)" = "$1" ] && return 0; done
+  for p in "${PHASES[@]}"; do [ "${p%%|*}" = "$1" ] && return 0; done
   return 1
 }
 
@@ -452,8 +450,10 @@ self_test() {
   while IFS=$'\t' read -r subject cmd; do
     found=""
     for entry in "${CLAIM_ROWS[@]}"; do
-      pat=$(field "$entry" 1)
-      if printf '%s' "$cmd" | grep -qE "$pat"; then found=$(printf '%s|%s' "$(field "$entry" 2)" "$(rest "$entry" 3)"); break; fi
+      # Match in this shell. Forking grep for every row and pattern dominated
+      # the self-test, which the mutation tests run once per changed fixture.
+      pat=${entry%%|*}
+      if [[ $cmd =~ $pat ]]; then found=${entry#*|}; break; fi
     done
     [ -n "$found" ] || bad "rows: gate row \"$subject\" runs '$cmd', a shape no claim here recognises — say which phase reproduces it, and whether a clean checkout can"
     [ -n "$found" ] && check_claim rows "$subject" "$found"
@@ -515,7 +515,7 @@ self_test() {
 #: -- read with awk rather than a YAML parser so this stays a shell script.
 workflow_jobs() {
   local w
-  for w in ci deep-checks emulator fuzz mutants; do
+  for w in ci deep-checks integration fuzz mutants; do
     awk -v w="$w" '
       /^jobs:/ { j = 1; next }
       j && /^[a-z]/ { j = 0 }

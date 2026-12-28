@@ -20,7 +20,11 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.repository == 'RS-Key/RS-Key' &&
+      github.repository_id == '1266469959' &&
+      github.repository_owner_id == '293686327'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -35,5 +39,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PREVIEW_API_URL: https://rskey.fob.wtf/api/previews
-          PREVIEW_PAGE_URL: https://rskey.fob.wtf/preview
+          PREVIEW_PAGE_URL: https://flash.rskey.dev/preview
         run: node .github/scripts/publish-preview.mjs

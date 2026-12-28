@@ -1,23 +1,25 @@
 # Releases & verification
 
-Releases live on the [GitHub Releases](https://github.com/TheMaxMur/RS-Key/releases)
-page. Each is cut from a `v*` git tag by the
-[release workflow](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/release.yml).
-It builds every artifact reproducibly, hashes it, and signs the manifest. It
-runs only at the tag it releases: a run started by hand from a branch, or from
-another tag, stops before it builds anything. A run started by hand uses the
-workflow file at the ref it starts from, though, and the tags published up to
-v0.4.11 carry one without that test. A run started at one of them can still
-build another tag, signed under the old tag's name; the tag pin in step 1 below
-refuses it, and so does `gh attestation verify --source-ref`
-([supply-chain.md](supply-chain.md#3-build-provenance-github-attestation),
-step 3).
+For a board, [choose a firmware image](hardware.md#tested-boards) from
+[RS-Key releases](https://github.com/RS-Key/RS-Key/releases) and
+[verify the download](#verify-a-download) before flashing.
+For a virtual key, [download rsk-emu](https://github.com/RS-Key/rsk-emu/releases)
+and [check the emulator package](#check-one-desktop-package).
+
+The [firmware release workflow](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/release.yml)
+rebuilds each image and signs the checksum manifest for the `v*` tag.
+
+> **Pin the tag you intended to download.** Manual builds from another
+> ref stop before the build. Tags through v0.4.11 still use a workflow
+> that could publish a different build under the old tag. Check the tag
+> in both the [signature](#check-a-complete-download) and
+> [provenance](supply-chain.md#3-build-provenance-github-attestation).
 
 ## What a release contains
 
-- **Fifteen firmware images**: `rs-key-<tag>-<flavor>.uf2`. Every published image
-  requires a physical touch; the `no-touch` test builds are never released (a
-  signed presence-bypass asset would remove the consent gate):
+- **Sixteen firmware images**: `rs-key-<tag>-<flavor>.uf2`. Release builds keep
+  physical confirmation enabled. The `no-touch` test feature is excluded.
+  For silent FIDO assertions, see [presence policy](guides/fido2.md#touch-and-silent-assertions).
 
   | flavor | flags | use |
   |---|---|---|
@@ -31,42 +33,48 @@ step 3).
   | `always-uv-pqc` | + both | |
   | `strict-up` | + strict-up | **not spec-conformant:** a touch on *every* assertion, so a WebAuthn `allowCredentials` login asks for two touches ([build.md](build.md)). Pick it only if you want that stricter stance |
   | `strict-up-pqc` | + both | |
-  | `display` | + display | experimental trusted-display build (Waveshare RP2350-Touch-LCD-2.8, [guides/display.md](guides/display.md)) |
+  | `display` | + display | [Waveshare RP2350-Touch-LCD-2.8 V1](guides/display.md). [Check the revision](hardware.md#trusted-display) before flashing. V2 needs its own build |
   | `2mb` | `FLASH_SIZE=2M KVMAIN=896K` | 2 MB boards (Seeed XIAO RP2350, Waveshare RP2350-Zero-CM) |
   | `16mb` | `FLASH_SIZE=16M` | 16 MB boards (e.g. TenStar RP2350-USB) |
   | `romu` | `BOARD=romu` | Bitmerse Romu's 2 MiB flash, discrete RGB and capacitive touch |
+  | `token2-pico` | `BOARD=token2-pico` + `pinplus` | Token2 Pico with 16 MiB flash, GPIO25 LED, BOOTSEL and the RS-Key AAGUID. `strict-up` and `advertise-pqc` are off. |
   | `strict-config` | + strict-config | the historical strict admin-write posture: config writes stay presence/PIN-gated and the ungated transport writes are refused ([build.md](build.md), [threat-model.md](threat-model.md)). The `default` build is now the permissive full-ykman admin surface |
 
-  All fifteen present the default **RS-Key** USB identity: `0x1209:0xF1D2`
-  from build `0x0A8A`; older images use the test PID `0x1209:0x0001`. For the
+  All sixteen present the default **RS-Key** USB identity: `0x1209:0xF1D2`
+  (builds before `0x0A8A` use the test PID `0x1209:0x0001`). For the
   YubiKey-interop identity, build `VIDPID=Yubikey5` yourself ([build.md](build.md)).
-- **`SHA256SUMS`**: a checksum for every image and the SBOM.
-- **`SHA256SUMS.sigstore.json`**: a keyless [cosign](https://docs.sigstore.dev/)
-  signature of `SHA256SUMS` (sigstore/Fulcio; the signer is the reusable build
-  workflow's GitHub OIDC identity, `release-build.yml`, see the verify step
-  below; logged in Rekor). Releases up to and including v0.4.10 carry the same
-  file under the older name `SHA256SUMS.cosign.bundle` — identical bytes, and
-  `.sigstore.json` is simply the canonical extension for what it always was
-  (`application/vnd.dev.sigstore.bundle.v0.3+json`). Those releases are immutable
-  and cannot be renamed in place, so both names exist in the wild.
-- **`rs-key-<tag>.intoto.jsonl`**: the build-provenance attestation, as a file.
-  The authoritative copy stays in GitHub's attestation API and in Rekor; this one
-  is for checking a download offline.
+- **`SHA256SUMS`** covers every UF2 and both firmware SBOMs.
+- **`SHA256SUMS.sigstore.json`** contains the keyless
+  [cosign](https://docs.sigstore.dev/) signature of `SHA256SUMS`.
+  Sigstore/Fulcio uses the GitHub OIDC identity of the reusable workflow
+  `release-build.yml`. Rekor logs the signature. Immutable releases through
+  v0.4.10 use the name `SHA256SUMS.cosign.bundle`. Only the extension
+  changed to `.sigstore.json`. The bytes and media type
+  (`application/vnd.dev.sigstore.bundle.v0.3+json`) are identical.
+- **`rs-key-<tag>.intoto.jsonl`** is an offline copy of the build
+  provenance. GitHub's attestation API and Rekor hold the authoritative copy.
 - **`rs-key-<tag>-sbom.cdx.json`** and **`rs-key-<tag>-sbom-nonsecure.cdx.json`**:
   CycloneDX bills of materials for the Secure and Non-secure dependency trees.
 
-> **The images are UNSIGNED for secure boot.** The cosign signature attests *who
-> built them*, not the boot seal. On a secure-boot device you seal an image with
-> your own key before flashing. `nix run .#flash` does it, or see
-> [production.md](production.md). The reproducibility claim is about the unsigned
-> payload (a seal is signer-specific and not reproducible by a third party).
+> **Release images are unsigned for secure boot.** Cosign identifies the
+> builder. Before flashing a secure-boot device, seal the image with your
+> own key using `nix run .#flash`. See [production.md](production.md).
+> Only the unsigned payload is reproducible. A third party cannot
+> reproduce your signer-specific seal.
 
 ## Verify a download
 
-Grab the images you want plus `SHA256SUMS` and the signature —
-`SHA256SUMS.sigstore.json`, or `SHA256SUMS.cosign.bundle` on releases up to
-v0.4.10. Same bytes either way; substitute the name you actually downloaded, and
-the release's tag for `<tag>`.
+### Check a complete download
+
+Download the files, `SHA256SUMS` and its signature. Use
+`SHA256SUMS.sigstore.json` or, through v0.4.10, `SHA256SUMS.cosign.bundle`.
+Substitute the downloaded filename and replace `<tag>` with the release tag.
+
+The commands below use `RS-Key/RS-Key` for releases published by the
+organization. Releases through `v0.5.0` were signed under `TheMaxMur/RS-Key`.
+For an archived release, check the tag and commit against the original
+release first. Use its original publisher in every repository and workflow
+argument. Never retry a failed verification with a different owner.
 
 ```sh
 # 1. the checksums file is authentic (keyless cosign — needs cosign >= 2.0)
@@ -77,22 +85,33 @@ the release's tag for `<tag>`.
 #    the last flag pins the repository of the run.
 cosign verify-blob \
   --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/TheMaxMur/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$' \
+  --certificate-identity-regexp '^https://github\.com/RS-Key/RS-Key/\.github/workflows/release-build\.yml@refs/tags/v.*$' \
   --certificate-github-workflow-ref refs/tags/<tag> \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  --certificate-github-workflow-repository TheMaxMur/RS-Key \
+  --certificate-github-workflow-repository RS-Key/RS-Key \
   SHA256SUMS
 
-# 2. the images match the (now-trusted) checksums
+# 2. check every file in a complete download
 sha256sum -c SHA256SUMS
 ```
 
-Both must pass. Step 1 proves `SHA256SUMS` was produced by this repo's release
-workflow; step 2 ties each `.uf2` (and the SBOM) to it.
+Both checks must pass. The first authenticates `SHA256SUMS` against the
+repository's release workflow. The second matches each file to the manifest.
 
-`rsk flash` runs these checks and flashes only when they pass. Keep
-`SHA256SUMS` and `SHA256SUMS.sigstore.json` in the folder with the image, put
-the board in BOOTSEL, and:
+### Check one desktop package
+
+Choose the package for [Linux](emulator/install/linux.md),
+[macOS](emulator/install/macos.md) or [Windows](emulator/install/windows.md).
+Use the [emulator verifier](emulator/install/source.md#verify-a-release-package)
+with the tag, commit and signed manifest from
+[rsk-emu releases](https://github.com/RS-Key/rsk-emu/releases).
+The platform SBOM identifies the firmware revision inside the app.
+
+### Check and flash a firmware image
+
+`rsk flash` checks the manifest signature and image digest before writing.
+Keep `SHA256SUMS` and `SHA256SUMS.sigstore.json` next to the release UF2.
+Put the board in BOOTSEL mode and run the command below.
 
 ```sh
 rsk flash rs-key-<tag>-default.uf2    # --dry-run checks and writes nothing
@@ -104,8 +123,8 @@ GitHub CLI is installed, and says so when it is not
 
 ## Verify the build is reproducible
 
-The images are bit-for-bit reproducible per platform, per `flake.lock`, so you can
-rebuild them yourself and compare (no need to trust the published binary):
+Rebuild with the same platform and `flake.lock` to compare the unsigned
+firmware byte for byte.
 
 ```sh
 git checkout <tag>
@@ -113,6 +132,5 @@ nix build .#firmware              # the default flavor (others: .#firmware-fips,
 sha256sum result/firmware.uf2     # compare against SHA256SUMS for rs-key-<tag>-default.uf2
 ```
 
-A match on Linux reproduces the CI-built artifact exactly. (Cross-platform
-identity, macOS vs Linux, is not guaranteed; the canonical bytes are the
-Linux ones the workflow publishes.)
+Linux produces the reference bytes published by CI. A matching digest
+on Linux reproduces the release exactly. A macOS build may differ.

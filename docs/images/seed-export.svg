@@ -1,0 +1,70 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (C) 2026 RS-Key contributors -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 622" role="img" aria-labelledby="title desc">
+  <title id="title">Export the seed and close the window</title>
+  <desc id="desc">The host and key establish a protected channel. You approve the export on the device. The host decrypts the seed and shows the words. A second approval closes the export window.</desc>
+  <defs>
+    <style>
+      :root {
+        --paper: #f8fbff; --surface: #fff; --ink: #101a2b;
+        --text: #455369; --line: #dce4ed; --edge: #cdd7e3;
+        --edge-hover: #b6c4d6; --action: #0069e5; --blue: #0079fa;
+        --active: #eaf3ff; --success: #13734c;
+        --wire: color-mix(in srgb, var(--blue) 48%, var(--edge-hover));
+        --tint: color-mix(in srgb, var(--success) 10%, var(--surface));
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #202121; --surface: #1b1c1c; --ink: #e7e8e5;
+          --text: #c5c9c6; --line: #343535; --edge: #444745;
+          --edge-hover: #909590; --action: #8db9dc; --blue: #8db9dc;
+          --active: #253441; --success: #88d8aa;
+        }
+      }
+      text { font: 16px Geist, Arial, sans-serif; fill: var(--text) }
+      .heading { font-size: 22px; font-weight: 550; fill: var(--ink); letter-spacing: -.7px }
+      .label { font-weight: 580; fill: var(--ink) }
+      .accent { font-weight: 580; fill: var(--action) }
+      .code { font: 500 14px "Geist Mono", ui-monospace, monospace; fill: var(--action) }
+      .note { font-size: 14px }
+      .box { fill: var(--surface); stroke: var(--edge) }
+      .focus { fill: var(--active); stroke: var(--blue) }
+      .store { fill: var(--tint); stroke: var(--success) }
+      .rule { fill: none; stroke: var(--line) }
+      .arrow, .both { fill: none; stroke: var(--wire); stroke-width: 1.8; marker-end: url(#tip) }
+    </style>
+    <marker id="tip" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse">
+      <path d="M1 1L6 4L1 7" fill="none" stroke="var(--wire)" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="678" height="620" rx="12" fill="var(--paper)" stroke="var(--line)"/>
+  <path transform="translate(24 22.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
+  <text x="56" y="40" class="heading">Export the seed and close the window</text>
+  <text x="84" y="84" class="label" text-anchor="middle">Host</text>
+  <text x="596" y="84" class="label" text-anchor="middle">RS-Key</text>
+  <path d="M84 94V605 M596 94V605" class="rule"/>
+  <text x="340" y="118" class="label" text-anchor="middle">MSE · P-256 public key</text>
+  <path d="M91 130L588 130" class="arrow"/>
+  <text x="340" y="151" class="note" text-anchor="middle">Optional ML-KEM public key</text>
+  <text x="340" y="183" class="label" text-anchor="middle">P-256 public key</text>
+  <path d="M589 195L92 195" class="arrow"/>
+  <text x="340" y="216" class="note" text-anchor="middle">Optional ML-KEM ciphertext</text>
+  <rect x="34" y="236" width="612" height="50" rx="8" class="store"/>
+  <text x="340" y="257" class="label" text-anchor="middle">Both sides derive the channel key with HKDF</text>
+  <text x="340" y="277" class="note" text-anchor="middle">The host is an endpoint and will see the seed.</text>
+  <text x="340" y="313" class="code" text-anchor="middle">BACKUP_EXPORT</text>
+  <path d="M91 325L588 325" class="arrow"/>
+  <text x="340" y="346" class="note" text-anchor="middle">Include PIN/UV authentication if a FIDO PIN is set.</text>
+  <rect x="34" y="366" width="612" height="50" rx="8" class="focus"/>
+  <text x="340" y="387" class="accent" text-anchor="middle">On the key, approve the export</text>
+  <text x="340" y="407" class="note" text-anchor="middle">If you set a device PIN, enter it on the display as well.</text>
+  <text x="340" y="443" class="label" text-anchor="middle">Seed encrypted with ChaCha20-Poly1305</text>
+  <path d="M589 455L92 455" class="arrow"/>
+  <text x="340" y="476" class="note" text-anchor="middle">The host decrypts it and displays BIP-39 words or SLIP-39 shares.</text>
+  <text x="340" y="508" class="label" text-anchor="middle">BACKUP_FINALIZE</text>
+  <path d="M91 520L588 520" class="arrow"/>
+  <text x="340" y="541" class="note" text-anchor="middle">After saving the words, follow the configured PIN policy.</text>
+  <rect x="34" y="561" width="612" height="50" rx="8" class="focus"/>
+  <text x="340" y="582" class="accent" text-anchor="middle">On the key, approve closing the window</text>
+  <text x="340" y="602" class="note" text-anchor="middle">The device confirms closure to the host.</text>
+</svg>

@@ -21,11 +21,20 @@ pub fn render_passkeys_list<D>(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
-    title_bar(t, "Passkeys", theme::ACCENT, false)?;
-    passkeys_body(t, rows, page, total)?;
+    list_body(t, rows, page, total)?;
     render_nav(t, NavTab::Passkeys)
+}
+
+pub(super) fn list_body<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    rows: &[RpRow],
+    page: u16,
+    total: u16,
+) -> Result<(), D::Error> {
+    title_bar(t, "Passkeys", theme::ACCENT, false)?;
+    passkeys_body(t, rows, page, total)
 }
 
 /// Replace a Passkeys page body while its typed screen identity, title, and active
@@ -157,7 +166,7 @@ pub fn render_service<D>(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     // The title is the attacker-chosen rpId unless the user set a device-local nickname; when
     // it is the rpId, head-ellipsize so the registrable-domain suffix stays visible (matches
@@ -278,19 +287,33 @@ pub fn render_rename<D>(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
-    render_rename_chrome(t)?;
+    t.clear(crate::theme::color(BG))?;
+    render_rename_chrome(t, "Rename", "NICKNAME")?;
     render_rename_field(t, value, pending)?;
     render_rename_keys(t, active_group)
 }
 
+pub fn render_identity<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    value: &str,
+) -> Result<(), D::Error> {
+    t.clear(crate::theme::color(BG))?;
+    render_rename_chrome(t, "OpenPGP", "PUBLIC USER ID")?;
+    render_rename_field(t, value, None)?;
+    render_rename_keys(t, None)
+}
+
 /// Status + title bar + caption (static chrome).
-fn render_rename_chrome<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::Error> {
+fn render_rename_chrome<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    title: &str,
+    caption: &str,
+) -> Result<(), D::Error> {
     status_bar(t)?;
-    title_bar(t, "Rename", theme::ACCENT, true)?;
+    title_bar(t, title, theme::ACCENT, true)?;
     text_left(
         t,
-        "NICKNAME",
+        caption,
         EgPoint::new(14, RN_FIELD_RECT.y as i32 - 10),
         Role::Mono,
         theme::CAPTION,
@@ -315,7 +338,7 @@ pub fn render_rename_field<D: DrawTarget<Color = Rgb565>>(
         EgPoint::new(clear.x as i32, clear.y as i32),
         Size::new(clear.w as u32, clear.h as u32),
     )
-    .into_styled(PrimitiveStyle::with_fill(BG))
+    .into_styled(PrimitiveStyle::with_fill(crate::theme::color(BG)))
     .draw(t)?;
 
     let field = RN_FIELD_RECT;
@@ -364,14 +387,20 @@ pub fn render_rename_field<D: DrawTarget<Color = Rgb565>>(
             EgPoint::new(px, baseline + 4),
             EgPoint::new(px + pw, baseline + 4),
         )
-        .into_styled(PrimitiveStyle::with_stroke(theme::ACCENT, 2))
+        .into_styled(PrimitiveStyle::with_stroke(
+            crate::theme::color(theme::ACCENT),
+            2,
+        ))
         .draw(t)?;
     } else {
         Line::new(
             EgPoint::new(cursor_x, field.y as i32 + 7),
             EgPoint::new(cursor_x, field.y as i32 + field.h as i32 - 7),
         )
-        .into_styled(PrimitiveStyle::with_stroke(theme::ACCENT, 1))
+        .into_styled(PrimitiveStyle::with_stroke(
+            crate::theme::color(theme::ACCENT),
+            1,
+        ))
         .draw(t)?;
     }
     Ok(())
@@ -394,7 +423,14 @@ pub fn render_rename_keys<D: DrawTarget<Color = Rgb565>>(
                 }
                 (3, 2) => {
                     crate::aa::rounded_rect(t, r, KEY_RADIUS, Some(ALLOW_FILL), None, BG)?;
-                    text_on(t, "Save", center(r), Role::Strong, FG, ALLOW_FILL)?;
+                    text_on(
+                        t,
+                        "Save",
+                        center(r),
+                        Role::Strong,
+                        theme::ON_ACTION,
+                        ALLOW_FILL,
+                    )?;
                 }
                 _ => {
                     let idx = if row < 3 { (row * 3 + col) as usize } else { 9 };
@@ -405,7 +441,11 @@ pub fn render_rename_keys<D: DrawTarget<Color = Rgb565>>(
                         KEY_FILL
                     };
                     key_surface(t, r, fill, !is_active)?;
-                    let color = if is_active { FG } else { theme::TEXT };
+                    let color = if is_active {
+                        theme::ON_ACTION
+                    } else {
+                        theme::TEXT
+                    };
                     let (digit, letters) = T9_KEY_LABELS[idx];
                     let cx = r.x as i32 + r.w as i32 / 2;
                     text_on(
@@ -441,7 +481,7 @@ pub fn render_confirm_delete<D>(t: &mut D, rp: &Label, account: &Label) -> Resul
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::DENY)?;
     text_left(
         t,

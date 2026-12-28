@@ -18,6 +18,21 @@ pub(super) fn settings<D: DrawTarget<Color = Rgb565>>(
     match v.page {
         SettingsPage::Root => settings_root(t, v.version),
         SettingsPage::Display => settings_display(t),
+        SettingsPage::Themes(page) => settings_themes(t, page),
+        SettingsPage::DevicePin => {
+            status_bar(t)?;
+            title_bar(t, "Device PIN", theme::ACCENT, true)?;
+            components::rect_card(t, crate::PIN_CHANGE_RECT)?;
+            components::rect_row(
+                t,
+                crate::PIN_CHANGE_RECT,
+                Glyph::Lock,
+                "Change device PIN",
+                None,
+                true,
+            )?;
+            danger_row(t, crate::PIN_REMOVE_RECT, "Remove device PIN")
+        }
         SettingsPage::Brightness => settings_brightness(t, v.brightness),
         SettingsPage::Timeout => settings_timeout(t, v.timeout_secs),
         SettingsPage::Sleep => settings_sleep(t, v.sleep_secs),
@@ -37,8 +52,15 @@ pub(super) fn settings<D: DrawTarget<Color = Rgb565>>(
 /// Apps — no back chevron; the nav is the way out.
 fn settings_root<D: DrawTarget<Color = Rgb565>>(t: &mut D, version: u16) -> Result<(), D::Error> {
     status_bar(t)?;
+    root_body(t, version)?;
+    render_nav(t, NavTab::Settings)
+}
+
+pub(super) fn root_body<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    version: u16,
+) -> Result<(), D::Error> {
     title_bar(t, "Settings", theme::ACCENT, false)?;
-    // Display drills into the brightness / sleep / touch-timeout panel knobs.
     components::rect_card(t, settings_row_rect(0))?;
     components::rect_row(t, settings_row_rect(0), Glyph::Sun, "Display", None, true)?;
     // Security drills into the Set/Change PIN + Audit / Backup + Factory reset sub-page,
@@ -64,13 +86,9 @@ fn settings_root<D: DrawTarget<Color = Rgb565>>(t: &mut D, version: u16) -> Resu
         "Firmware",
         Some((str8(&vbuf), theme::FAINT)),
         true,
-    )?;
-    render_nav(t, NavTab::Settings)
+    )
 }
 
-/// The Display sub-page: the three panel/interaction knobs — Brightness, Display sleep, and
-/// the Touch timeout — each drilling into its −/+ adjust page (which backs out to here). The
-/// title-bar back chevron returns to the Root list; no nav (a sub-page).
 fn settings_display<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::Error> {
     status_bar(t)?;
     title_bar(t, "Display", theme::ACCENT, true)?;
@@ -102,7 +120,68 @@ fn settings_display<D: DrawTarget<Color = Rgb565>>(t: &mut D) -> Result<(), D::E
         "Touch timeout",
         None,
         true,
+    )?;
+    let row = settings_row_rect(3);
+    components::rect_card(t, row)?;
+    components::rect_row(
+        t,
+        row,
+        Glyph::Mark,
+        "Theme",
+        Some((theme::Theme::current().label(), theme::ACCENT_TEXT)),
+        true,
     )
+}
+
+fn settings_themes<D: DrawTarget<Color = Rgb565>>(t: &mut D, page: u16) -> Result<(), D::Error> {
+    use theme::Theme;
+
+    status_bar(t)?;
+    title_bar(t, "Theme", theme::ACCENT, true)?;
+    let pages = page_count(Theme::choices().count() as u16);
+    let page = page.min(pages - 1);
+    let choices = Theme::on_page(page);
+    components::list::group_card(t, PK_LIST_TOP, choices.clone().count() as u16)?;
+    for (i, choice) in choices.enumerate() {
+        let row = crate::row_rect(PK_LIST_TOP, i as u16);
+        let cy = row.y + row.h / 2;
+        let (role, ink) = if choice == Theme::current() {
+            glyph::draw(
+                t,
+                Glyph::Check,
+                Point::new(row.x + 8, cy - 8),
+                16,
+                theme::ACCENT,
+                theme::ROW_BG,
+            )?;
+            (Role::BodyStrong, theme::ACCENT_TEXT)
+        } else {
+            (Role::Body, theme::TEXT)
+        };
+        font::left(
+            t,
+            choice.label(),
+            EgPoint::new(i32::from(row.x + 30), i32::from(cy)),
+            role,
+            ink,
+            theme::ROW_BG,
+        )?;
+        const SIZE: u16 = 14;
+        const GAP: u16 = 3;
+        let mut right = row.x + row.w - 11;
+        for color in [theme::TEXT, theme::ACCENT, theme::KEY_BG, theme::BG] {
+            crate::aa::rounded_rect_rgb(
+                t,
+                Rect::new(right - SIZE, cy - SIZE / 2, SIZE, SIZE),
+                u32::from(SIZE),
+                Some(choice.color(color)),
+                Some((theme::color(theme::BORDER_CARD), 1)),
+                theme::color(theme::ROW_BG),
+            )?;
+            right -= SIZE + GAP;
+        }
+    }
+    render_pager(t, page, pages)
 }
 
 /// The Security sub-page: the three credential PINs (device and FIDO labelled by whether
@@ -128,7 +207,7 @@ fn settings_security<D: DrawTarget<Color = Rgb565>>(
         settings_row_rect(0),
         Glyph::Lock,
         if device_pin_set {
-            "Change device PIN"
+            "Device PIN"
         } else {
             "Set device PIN"
         },
@@ -195,6 +274,71 @@ fn settings_security<D: DrawTarget<Color = Rgb565>>(
         true,
     )?;
     danger_row(t, settings_row_rect(6), "Factory reset")
+}
+
+/// The device PIN is also a second gate on sensitive host commands.
+pub fn render_remove_pin<D: DrawTarget<Color = Rgb565>>(
+    t: &mut D,
+    state: crate::PinRemoval,
+) -> Result<(), D::Error> {
+    use crate::PinRemoval;
+    t.clear(crate::theme::color(BG))?;
+    let (title, first, second, color) = match state {
+        PinRemoval::Confirm => (
+            "Remove device PIN?",
+            "Anyone can open menus.",
+            "Backup exports and admin",
+            theme::WARN,
+        ),
+        PinRemoval::Removed => (
+            "Device PIN removed",
+            "Menus are now unlocked.",
+            "Your FIDO PIN is unchanged.",
+            theme::OK,
+        ),
+        PinRemoval::Failed => (
+            "Storage error",
+            "Could not verify removal.",
+            "Check Device PIN in Settings.",
+            theme::DANGER,
+        ),
+    };
+    glyph::draw(
+        t,
+        Glyph::Lock,
+        Point::new(PANEL_W / 2 - 16, 51),
+        32,
+        color,
+        BG,
+    )?;
+    text(t, title, EgPoint::new(MIDX, 109), Role::Heading, FG)?;
+    text(t, first, EgPoint::new(MIDX, 141), Role::Body, theme::TEXT_2)?;
+    text(
+        t,
+        second,
+        EgPoint::new(MIDX, 161),
+        Role::Body,
+        theme::TEXT_2,
+    )?;
+    if state == PinRemoval::Confirm {
+        back_button(t, PK_BACK_RECT, theme::ACCENT)?;
+        text(
+            t,
+            "actions lose this PIN check.",
+            EgPoint::new(MIDX, 180),
+            Role::Body,
+            theme::TEXT_2,
+        )?;
+        text(
+            t,
+            "Your FIDO PIN stays the same.",
+            EgPoint::new(MIDX, 212),
+            Role::Body,
+            theme::MUTED,
+        )?;
+        render_hold_button(t, DEL_HOLD_RECT, crate::PIN_REMOVE_HOLD, theme::DANGER_FILL)?;
+    }
+    Ok(())
 }
 
 /// A destructive option row: a red-tinted rounded card with a warning glyph, label,
@@ -310,7 +454,7 @@ pub fn render_firmware<D>(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::ACCENT)?;
     text_left(
         t,
@@ -395,7 +539,7 @@ pub fn render_rebooting<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     glyph::draw(
         t,
         Glyph::Usb,
@@ -445,7 +589,7 @@ fn level_bar<D: DrawTarget<Color = Rgb565>>(t: &mut D, filled: u8) -> Result<(),
             EgPoint::new(x0 + i as i32 * (SEG_W + SEG_GAP) as i32, BAR_Y),
             Size::new(SEG_W as u32, SEG_H as u32),
         )
-        .into_styled(PrimitiveStyle::with_fill(fill))
+        .into_styled(PrimitiveStyle::with_fill(crate::theme::color(fill)))
         .draw(t)?;
     }
     Ok(())

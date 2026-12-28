@@ -97,6 +97,11 @@ pub trait Hooks {
         rsk_led::STATUS_IDLE
     }
     fn set_led_status(&mut self, _status: u8) {}
+    /// A physical panel reads the bus configuration. The native simulator
+    /// starts with an available virtual connection.
+    fn usb_configured(&self) -> bool {
+        true
+    }
     /// Milliseconds since the USB *attach*, so a panel-originated audit entry is
     /// stamped on the same clock as a host-originated one.
     fn attach_elapsed_ms(&self) -> u64 {
@@ -118,8 +123,8 @@ pub trait Hooks {
     /// A device PIN was re-keyed from the panel: the host side must end every
     /// session credential the old PIN authorized (CTAP 2.1 §6.5.5.6).
     fn note_local_pin_changed(&mut self) {}
-    /// A panel operation replaced a PIV PIN, PUK or management key.
-    fn note_local_piv_changed(&mut self) {}
+    /// A panel operation changed PIV or OpenPGP credentials.
+    fn note_local_card_changed(&mut self) {}
     /// A clientPIN comparison *failed* at the panel's pad. Same consequence — the
     /// host's outstanding `pinUvAuthToken` ends — for the other reason: the pad's
     /// current-PIN prompt is `changePIN`'s old-PIN check, and over USB that check
@@ -161,8 +166,8 @@ pub trait Hooks {
     }
 }
 
-/// Touch poll cadence during a confirm wait; `block_for` keeps interrupts on, so
-/// the high-priority USB executor runs between polls (mirrors the BOOTSEL wait).
+/// Touch poll cadence on Home, in menus and during confirmation. Blocking
+/// waits keep interrupts on so the high-priority USB executor can still run.
 const TOUCH_POLL_MS: u64 = 16;
 /// Status-spinner arc step per ~100ms status-loop tick (≈1.5s per revolution — the
 /// design's ~1.4s request spinner).
@@ -193,7 +198,7 @@ const SETTINGS_PERSIST_QUIET_MS: u64 = 1_500;
 /// [`Hooks::host_request_pending`] and yield the instant a host command
 /// arrives, so this bound can be generous (a comfortable browse) without making the
 /// host wait for it.
-/// Public for the same reason [`UI_YIELD_FLOOR_MS`] is: `tools/emu`'s panel bench
+/// Public for the same reason [`UI_YIELD_FLOOR_MS`] is: `rsk-emu`'s panel bench
 /// separates "yielded" from "timed out" with a bound between the two, and a bound
 /// that cannot see this end of the pair is prose.
 pub const MENU_INACTIVITY_MS: u64 = 60_000;
@@ -296,13 +301,17 @@ fn level_duty(level: u8) -> u16 {
 struct BandCoverage<'a> {
     coverage: &'a mut [u8],
     band: Rectangle,
+    ramp: [Rgb565; rsk_ui::aa::COVERAGE_MAX as usize + 1],
 }
 
 impl<'a> BandCoverage<'a> {
     fn new(coverage: &'a mut [u8], band: rsk_ui::Rect) -> Self {
         coverage.fill(0);
+        let fg = rsk_ui::theme::color(rsk_ui::theme::TEXT);
+        let bg = rsk_ui::theme::color(rsk_ui::theme::PANEL_BG);
         Self {
             coverage,
+            ramp: core::array::from_fn(|i| rsk_ui::aa::blend_coverage(fg, bg, i as u8)),
             band: Rectangle::new(
                 EgPoint::new(band.x as i32, band.y as i32),
                 Size::new(band.w as u32, band.h as u32),
@@ -313,13 +322,11 @@ impl<'a> BandCoverage<'a> {
     /// The coverage that produced `color` on the TEXT/PANEL_BG ramp. Anything off the
     /// ramp is ink, which is the 1-bit mask's rule this replaced: refusing it instead
     /// would give a frame the only way it has to come back empty.
-    fn encode(color: Rgb565) -> u8 {
-        (0..=rsk_ui::aa::COVERAGE_MAX)
-            .find(|&coverage| {
-                rsk_ui::aa::blend_coverage(rsk_ui::theme::TEXT, rsk_ui::theme::PANEL_BG, coverage)
-                    == color
-            })
-            .unwrap_or(rsk_ui::aa::COVERAGE_MAX)
+    fn encode(&self, color: Rgb565) -> u8 {
+        self.ramp
+            .iter()
+            .position(|&shade| shade == color)
+            .map_or(rsk_ui::aa::COVERAGE_MAX, |i| i as u8)
     }
 
     fn set(&mut self, index: usize, value: u8) {
@@ -353,7 +360,7 @@ impl DrawTarget for BandCoverage<'_> {
             let y = p.y - self.band.top_left.y;
             if x >= 0 && y >= 0 && x < w && (y as u32) < self.band.size.height {
                 let idx = y as usize * w as usize + x as usize;
-                self.set(idx, Self::encode(c));
+                self.set(idx, self.encode(c));
             }
         }
         Ok(())
@@ -473,6 +480,8 @@ where
     hooks: H,
     /// What is currently on screen, so the status loop only repaints on a change.
     shown: Option<Screen>,
+    /// Only a known root page can carry its unchanged navigation into the next frame.
+    tab: Option<rsk_ui::TabState>,
     /// Whether the panel has been seen *untouched* since the current ambient screen
     /// was painted, so the next contact is a deliberate tap on what is now shown.
     /// The CST328 reports level, not edges: without this, a finger still down when a
@@ -521,11 +530,13 @@ where
     shuffle_ctr: u32,
     /// Four-bit scratch for the flicker-free PIN-title marquee blit ([`BandCoverage`]).
     marquee_coverage: [u8; MARQUEE_COVERAGE_BYTES],
-    /// Cached Home status-card facts (device-PIN-set + resident passkey count), refreshed
-    /// by [`Local::refresh_home_stats`] only at modal boundaries — boot, wake, a closed tab
-    /// modal — so the idle Home frame never triggers a per-paint flash enumeration.
+    /// Cached Home status-card facts (device-PIN-set + resident passkey count), refreshed by
+    /// [`Local::refresh_home_stats`] at modal boundaries and once the store has been written,
+    /// so an idle Home frame never triggers a per-paint flash enumeration.
     home_pin_set: bool,
     home_passkeys: u16,
+    /// The [`Fs::write_gen`] the two facts above were read at; `None` before the first read.
+    home_write_gen: Option<u32>,
 }
 
 impl<'a, P, T, H> Ui<'a, P, T, H>
@@ -547,8 +558,6 @@ where
         info: DeviceInfo,
         cells: Parked<'a, S, R>,
     ) -> Self {
-        let _ = rsk_ui::render(&mut rsk_ui::scene::Frame::new(&mut panel), &Screen::Splash);
-
         // Restore the persisted display settings before lighting the panel, so it
         // comes up at the saved brightness (no full-bright flash then dim) and the
         // saved sleep timeout. Absent (fresh device) keeps the live defaults.
@@ -559,6 +568,13 @@ where
                 dcfg.apply_block(&buf[..n.min(buf.len())]);
             }
         }
+        // Treat an unreadable color slot like an absent one. Settings remain accessible.
+        let custom = rsk_fido::display_theme::load(&mut cells.fs.borrow_mut())
+            .ok()
+            .flatten()
+            .and_then(|block| rsk_fido::display_theme::decode(&block));
+        dcfg.theme.restore(custom);
+        let _ = rsk_ui::render(&mut rsk_ui::scene::Frame::new(&mut panel), &Screen::Splash);
         SLEEP_TIMEOUT_MS.store(dcfg.sleep_secs as u32 * 1000, Ordering::Relaxed);
         let brightness = dcfg.brightness.clamp(1, BRIGHTNESS_LEVELS);
 
@@ -585,6 +601,7 @@ where
             touch,
             hooks,
             shown: None,
+            tab: None,
             touch_armed: false,
             info,
             brightness,
@@ -601,17 +618,25 @@ where
             // `refresh_home_stats` before Home is ever painted.
             home_pin_set: locked,
             home_passkeys: 0,
+            home_write_gen: None,
         }
     }
 
     /// Record and present one full frame. Small animation updates use `panel`
     /// directly and do not rebuild the retained scene.
     pub(crate) fn frame(&mut self) -> rsk_ui::scene::Frame<'_, P> {
+        self.tab = None;
         rsk_ui::scene::Frame::new(&mut self.panel)
+    }
+
+    fn paint_tab(&mut self, view: rsk_ui::TabView<'_>) {
+        self.shown = None;
+        self.tab = Some(view.present(&mut self.panel, self.tab.take()));
     }
 
     /// Record and present one typed component repaint as exact retained damage.
     pub(crate) fn damage_frame(&mut self) -> rsk_ui::scene::DamageFrame<'_, P> {
+        self.tab = None;
         rsk_ui::scene::DamageFrame::new(&mut self.panel)
     }
 }
@@ -627,8 +652,8 @@ where
     /// Refresh the Home status-card facts — whether a device PIN is set and how many
     /// resident passkeys are stored — into the cache the idle Home frame reads. Enumerates
     /// flash (the seed-unboxing RP walk), so it runs only at modal boundaries (boot, wake,
-    /// a closed tab modal), never per idle frame: a per-paint partition scan would stall the
-    /// panel, the lesson the PIV `has_data` lag taught. Borrow-safe like [`Self::load_rps`]
+    /// a closed tab modal) and after a store write, never per idle frame: a per-paint scan
+    /// would stall the panel, as the PIV `has_data` lag did. Borrow-safe like [`Self::load_rps`]
     /// (the worker is parked while this thread-executor task runs).
     fn refresh_home_stats(&mut self) {
         let mkek = read_fused(self.cells.keys.mkek_source);
@@ -642,6 +667,7 @@ where
             });
         }
         self.home_passkeys = creds;
+        self.home_write_gen = Some(store.write_gen());
     }
 }
 
@@ -660,25 +686,20 @@ where
             marquee_coverage,
             ..
         } = self;
-        {
+        let ramp = {
             let mut target = BandCoverage::new(marquee_coverage, band);
             assert!(
                 rsk_ui::render_pin_title(&mut target, title, off).is_ok(),
                 "marquee composition failed"
             );
-        }
+            target.ramp
+        };
         let area = Rectangle::new(
             EgPoint::new(band.x as i32, band.y as i32),
             Size::new(band.w as u32, band.h as u32),
         );
         let n = band.w as usize * band.h as usize;
-        let colors = (0..n).map(|i| {
-            rsk_ui::aa::blend_coverage(
-                rsk_ui::theme::TEXT,
-                rsk_ui::theme::PANEL_BG,
-                packed_coverage(marquee_coverage, i),
-            )
-        });
+        let colors = (0..n).map(|i| ramp[usize::from(packed_coverage(marquee_coverage, i))]);
         assert!(
             panel.fill_contiguous(&area, colors).is_ok(),
             "direct display presentation failed"

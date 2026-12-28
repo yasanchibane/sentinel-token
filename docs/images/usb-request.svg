@@ -1,0 +1,73 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (C) 2026 RS-Key contributors -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 542" role="img" aria-labelledby="title desc">
+  <title id="title">A USB request on the RP2350</title>
+  <desc id="desc">The Secure USB controller exposes bounded endpoint operations. Non-secure code frames the request. CMSE gateways copy messages to and from the Secure worker, which checks presence and accesses storage. Secure core1 helps with RSA prime searches.</desc>
+  <defs>
+    <style>
+      :root {
+        --paper: #f8fbff; --surface: #fff; --ink: #101a2b;
+        --text: #455369; --line: #dce4ed; --edge: #cdd7e3;
+        --edge-hover: #b6c4d6; --action: #0069e5; --blue: #0079fa;
+        --active: #eaf3ff;
+        --wire: color-mix(in srgb, var(--blue) 48%, var(--edge-hover));
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #202121; --surface: #1b1c1c; --ink: #e7e8e5;
+          --text: #c5c9c6; --line: #343535; --edge: #444745;
+          --edge-hover: #909590; --action: #8db9dc; --blue: #8db9dc;
+          --active: #253441;
+        }
+      }
+      text { font: 16px Geist, Arial, sans-serif; fill: var(--text) }
+      .heading { font-size: 22px; font-weight: 550; fill: var(--ink); letter-spacing: -.7px }
+      .label { font-weight: 580; fill: var(--ink) }
+      .accent { font-weight: 580; fill: var(--action) }
+      .note { font-size: 14px }
+      .box { fill: var(--surface); stroke: var(--edge) }
+      .focus { fill: var(--active); stroke: var(--blue) }
+      .rule { fill: none; stroke: var(--line) }
+      .arrow, .both { fill: none; stroke: var(--wire); stroke-width: 1.8; marker-end: url(#tip) }
+      .both { marker-start: url(#tip) }
+    </style>
+    <marker id="tip" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse">
+      <path d="M1 1L6 4L1 7" fill="none" stroke="var(--wire)" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="678" height="540" rx="12" fill="var(--paper)" stroke="var(--line)"/>
+  <path transform="translate(24 22.16) scale(0.82)" d="M9 4a12 12 0 0 0-2 16M20 4a12 12 0 0 0-2 16" fill="none" stroke="var(--action)" stroke-width="5" stroke-linecap="round"/>
+  <text x="56" y="40" class="heading">A USB request on the RP2350</text>
+  <rect x="24" y="66" width="130" height="54" rx="8" class="box"/>
+  <text x="89" y="99" class="label" text-anchor="middle">USB host</text>
+  <path d="M162 93L204 93" class="both"/>
+  <rect x="212" y="66" width="444" height="54" rx="8" class="focus"/>
+  <text x="434" y="88" class="accent" text-anchor="middle">Secure · core0</text>
+  <text x="434" y="109" class="note" text-anchor="middle">USB controller and device lifecycle</text>
+  <path d="M434 128L434 168" class="both"/>
+  <text x="238" y="153" class="note">Bounded endpoints</text>
+  <rect x="24" y="176" width="632" height="111" rx="8" class="box"/>
+  <text x="41" y="205" class="label">Non-secure · core0</text>
+  <text x="638" y="205" class="note" text-anchor="end">USB framing</text>
+  <path d="M24 217H656M210 217V287M423 217V287" class="rule"/>
+  <text x="117" y="245" class="label" text-anchor="middle">FIDO HID</text>
+  <text x="117" y="269" class="note" text-anchor="middle">CTAPHID</text>
+  <text x="317" y="245" class="label" text-anchor="middle">CCID</text>
+  <text x="317" y="269" class="note" text-anchor="middle">APDUs and Secure PIN</text>
+  <text x="539" y="245" class="label" text-anchor="middle">Keyboard HID</text>
+  <text x="539" y="269" class="note" text-anchor="middle">OTP reports and typing</text>
+  <path d="M340 295L340 341" class="both"/>
+  <text x="320" y="324" class="accent" text-anchor="end">CMSE gateways</text>
+  <text x="360" y="324" class="note">Copied requests and replies</text>
+  <rect x="24" y="349" width="632" height="101" rx="8" class="focus"/>
+  <text x="42" y="378" class="accent">Secure · core0</text>
+  <text x="638" y="378" class="note" text-anchor="end">Applet dispatch</text>
+  <path d="M45 391H635" class="rule"/>
+  <text x="44" y="425">Button or display</text>
+  <path d="M192 419L254 419" class="arrow"/>
+  <text x="340" y="425" class="label" text-anchor="middle">Worker</text>
+  <path d="M425 419L491 419" class="both"/>
+  <text x="562" y="425" text-anchor="middle">Flash store</text>
+  <path d="M340 458L340 493" class="both"/>
+  <text x="340" y="521" class="label" text-anchor="middle">Secure · core1 assists with RSA prime searches</text>
+</svg>

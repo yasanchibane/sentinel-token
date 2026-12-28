@@ -1,0 +1,254 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 RS-Key contributors
+
+# Exercise this checkout's firmware on the pinned emulator. Keep the required
+# sockets and usb checks on every PR, even when their suites can be skipped.
+# The image matrix runs the ARM firmware in Picoem. The USB suites use a QEMU
+# guest for kernel drivers. Clients also exercise usbredir and guest examples.
+
+name: integration
+
+on:
+  push:
+    branches: [main, dev]
+    tags: ["v*"]
+  pull_request:
+  schedule:
+    - cron: "20 4 * * *" # 04:20 UTC daily, clear of deep-checks at 05:17
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  changes:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      emulator: ${{ steps.scope.outputs.emulator }}
+      image: ${{ steps.scope.outputs.image }}
+      clients: ${{ steps.scope.outputs.clients }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The refs go through `env`, never through `${{ }}` inside the script: a
+      # branch name is attacker-supplied on a fork PR, and the difference is a
+      # shell injection.
+      - name: what changed
+        id: scope
+        shell: bash
+        env:
+          BASE: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: ./scripts/ci/ci-scope.sh --github | tee -a "$GITHUB_OUTPUT"
+
+  sockets:
+    needs: changes
+    if: >-
+      github.ref_type != 'tag' && github.event.deleted != true && !cancelled() &&
+      (needs.changes.result != 'success' || needs.changes.outputs.emulator != 'false')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Require a valid integration scope
+        env:
+          SCOPE: ${{ needs.changes.result }}
+          EMULATOR: ${{ needs.changes.outputs.emulator }}
+        run: test "$SCOPE/$EMULATOR" = success/true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: emu-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
+
+      - name: Read the emulator revision used by the development shell
+        id: emulator
+        run: |
+          rev=$(jq -er '.nodes as $n | $n[$n[.root].inputs["rsk-emu"]].locked |
+            select(.type == "github" and .owner == "RS-Key" and .repo == "rsk-emu") |
+            .rev | select(test("^[a-f0-9]{40}$"))' flake.lock)
+          echo "revision=$rev" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: RS-Key/rsk-emu
+          ref: ${{ steps.emulator.outputs.revision }}
+          path: target/rsk-emu-src
+          persist-credentials: false
+      - name: Test this firmware over sockets
+        env:
+          HOST_TARGET: x86_64-unknown-linux-gnu
+          RSK_EMU_SOURCE: ${{ github.workspace }}/target/rsk-emu-src
+          RSK_EMU_REVISION: ${{ steps.emulator.outputs.revision }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C "$RSK_EMU_SOURCE" rev-parse HEAD)" = "$RSK_EMU_REVISION"
+          echo "PR head $PR_HEAD, tested $GITHUB_SHA with emulator $RSK_EMU_REVISION"
+          nix develop -c ./scripts/testing/emu-suites.sh
+
+      - name: emulator logs
+        if: failure()
+        run: |
+          # The script keeps each session's stderr next to its store; a failure
+          # is usually the device saying why, not the suite.
+          find /tmp -name '*.log' -newermt '-45 minutes' -path '*/tmp.*' \
+            -exec sh -c 'echo "--- $1"; tail -40 "$1"' _ {} \; 2>/dev/null || true
+
+  image:
+    needs: changes
+    if: github.ref_type != 'tag' && needs.changes.outputs.image == 'true'
+    runs-on: ubuntu-latest
+    # RSA key generation and the TrustZone/OTP checks need independent budgets.
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [platform, operations-core, rsa-piv-4096, rsa-openpgp, rsa-openpgp-4096]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: image-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
+            image-${{ matrix.suite }}-${{ runner.os }}-
+            image-${{ runner.os }}-
+
+      - name: run the firmware image suite
+        run: nix develop -c ./scripts/testing/image-suites.sh target/image-assurance "$IMAGE_SUITE"
+        env:
+          HOST_TARGET: x86_64-unknown-linux-gnu
+          IMAGE_SUITE: ${{ matrix.suite }}
+
+      - name: image reports and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-assurance-${{ matrix.suite }}
+          path: |
+            target/image-assurance/**/*.log
+            target/image-assurance/**/report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  usb:
+    needs: changes
+    if: >-
+      github.ref_type != 'tag' && github.event.deleted != true && !cancelled() &&
+      (needs.changes.result != 'success' || needs.changes.outputs.emulator != 'false')
+    runs-on: ubuntu-latest
+    # The guest runs on TCG, so everything inside it is several times slower than
+    # the same suites on metal. The budget is generous on purpose: a timeout here
+    # would read as a device fault.
+    timeout-minutes: 60
+    steps:
+      - name: Require a valid integration scope
+        env:
+          SCOPE: ${{ needs.changes.result }}
+          EMULATOR: ${{ needs.changes.outputs.emulator }}
+        run: test "$SCOPE/$EMULATOR" = success/true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: usb-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
+
+      - name: the suites that need a real USB stack, in a QEMU guest
+        run: nix develop -c ./scripts/testing/usbip-suites.sh target/usbip-assurance
+        env:
+          HOST_TARGET: x86_64-unknown-linux-gnu
+
+      - name: USB stack, PICOBOOT and MSC reports and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: usbip-assurance
+          path: |
+            target/usbip-assurance/**/*.log
+            target/usbip-assurance/**/report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  clients:
+    needs: changes
+    # Match the upstream repository across owner changes and skip fork pushes.
+    if: >-
+      (github.event_name == 'pull_request' && needs.changes.outputs.clients == 'true') ||
+      (github.event_name == 'push' && github.repository_id == '1266469959')
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Build the firmware under test with the pinned emulator
+        run: nix build .#rsk-emu -o "$RUNNER_TEMP/launcher"
+
+      - name: Check USB fixtures and pinned client compatibility
+        run: |
+          nix build .#rs-key-tests-smoke -o tests.tar
+          system=$(nix eval --impure --raw --expr builtins.currentSystem)
+          nix build ".#checks.$system.host-clients" --no-link
+
+      - name: Check board startup with the pinned TypeScript SDK
+        run: |
+          work=$(mktemp -d)
+          nix build .#typescript-rs-key-sdk -o "$work/sdk"
+          ln -s "$work/sdk/lib/node_modules" "$work/node_modules"
+          cp tests/compat/boards.mjs tests/compat/contracts/library.json "$work/"
+          nix develop -c node "$work/boards.mjs" "$RUNNER_TEMP/launcher/bin/rsk-emu"
+
+      - name: Run standalone clients with the installed wheel
+        run: |
+          work=$(mktemp -d)
+          git archive HEAD:tests/compat/guest/examples | tar -x -C "$work"
+          nix build .#rs-key-tests-vm -o "$work/resources.json"
+          nix build '.#rs-key-sdk^dist' -o "$work/sdk-wheel"
+          cd "$work"
+          python3 -m venv venv
+          export PATH="$PWD/venv/bin:$RUNNER_TEMP/launcher/bin:$PATH"
+          export RSK_TEST_VM="$PWD/resources.json"
+          wheel=(sdk-wheel-dist/*.whl)
+          python -I -m pip install --no-index "${wheel[0]}"
+          python -I -m pip install "${wheel[0]}[pytest]"
+          bash "$GITHUB_WORKSPACE/tests/compat/smoke.sh" "$GITHUB_WORKSPACE/tests.tar"
+          python -I "$GITHUB_WORKSPACE/tests/compat/uv_check.py" "$GITHUB_WORKSPACE/tests.tar"
+          for file in */Dockerfile; do
+            name=${file%/Dockerfile}
+            docker build -t "rsk-example:$name" "$name"
+            docker save -o "$name.tar" "rsk-example:$name"
+          done
+          bash "$GITHUB_WORKSPACE/tests/compat/guest-examples.sh"

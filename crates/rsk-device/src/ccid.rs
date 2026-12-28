@@ -155,7 +155,7 @@ pub struct CcidApplets<'a, S: Storage, R: rsk_sdk::Rng + 'static, VP: rsk_vendor
 /// `is_oath_lock_fid` was private, so it could not be named from this crate and was
 /// simply left out, and a torn device reset then served every surviving TOTP secret
 /// unauthenticated (audit run-36). A new applet adds its predicate to its own crate
-/// and one line here; `scripts/gate_union.py` fails the gate when it does not.
+/// and one line here; `scripts/checks/gate_union.py` fails the gate when it does not.
 pub fn gates_wiped_last(fid: u16) -> bool {
     rsk_fido::is_fido_gate_fid(fid)
         || rsk_piv::files::is_piv_gate_fid(fid)
@@ -451,8 +451,9 @@ impl<'a, S: Storage, R: rsk_sdk::Rng + 'static, VP: rsk_vendor::Platform>
         // panel's one-shot clientPIN signal is taken here as well: the token it ends
         // must not survive into the next command on either transport.
         crate::reset_token_on_local_pin_change(self.hooks, self.fido.state, self.rng);
-        if self.hooks.borrow_mut().local_piv_changed() {
+        if self.hooks.borrow_mut().local_card_changed() {
             self.piv.deselect(&mut *self.fs.borrow_mut());
+            self.openpgp.deselect(&mut *self.fs.borrow_mut());
             self.disp.clear_pending();
             self.disp.clear_chaining();
         }

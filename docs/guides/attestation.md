@@ -1,29 +1,73 @@
-# Enterprise attestation (org provisioning)
+# Enterprise attestation
 
-Out of the box, ordinary `makeCredential` returns packed **basic** attestation:
-an ES256 signature by the device key over `authData ‖ clientDataHash`, with the
-device's own certificate as the `x5c` leaf. That certificate is a per-device
-P-256 X.509 leaf (subject `C=XX, O=RS-Key, OU=Authenticator Attestation,
-CN=RS-Key FIDO2`) built over the seed at first boot, and U2F registration
-presents the same one.
+<span id="enterprise-attestation-org-provisioning"></span>Use enterprise attestation when a company sign-in service must check
+that an organization issued the key. At registration, the service checks
+a certificate chain against an issuer it trusts. For a personal account,
+[register a passkey](fido2.md#try-a-sign-in) without provisioning an issuer.
 
-The two alternatives were both tried and both break clients. `fmt:"none"` with
-an empty statement is rejected by OpenSSH below 10.0, which hands every
-credential without a certificate to libfido2's `fido_cred_verify_self()`
-regardless of format. Packed **self**-attestation signs with the credential key
-and so inherits its algorithm, and an Ed25519 statement fails on Windows
-WinHello, which broke `ed25519-sk` enrollment (issue #26). Basic attestation
-signs with ES256 whatever the credential algorithm is, so neither path is
-reached.
+## Check a key before enrollment
 
-Because the leaf is per-device it is a stable identifier: every relying party
-that asks for attestation sees the same certificate, and two of them can tell
-they met the same key. Browsers strip it unless the site explicitly requests
-`attestation: "direct"` (WebAuthn §5.1.3 replaces the statement otherwise), but
-native CTAP clients do not. There is also no root to publish — a per-device
-self-signed leaf chains to nothing, so `attestationRootCertificates` in the
-metadata statement stays empty and a relying party that requires a trusted
-anchor will treat the attestation as untrusted.
+Connect only the key you want to inspect. These [CLI](cli.md#running-it)
+commands read the two identities separately.
+
+```sh
+rsk fido attestation status
+rsk fido attestation pq status
+```
+
+- **No organization certificate.** Expect [ordinary registration](#ordinary-registration).
+  If your service requires a managed key, review [privacy](#privacy-note)
+  with the issuer before [provisioning](#provisioning).
+- **Certificate installed.** For P-256, compare the chain hash with your
+  enrollment record. A post-quantum identity takes priority for FIDO2
+  enterprise attestation. [Check the policy](#what-changes-once-a-chain-is-installed)
+  and test a new registration on the managed site. The service must verify
+  the returned chain. Installation alone cannot confirm that it trusts the issuer.
+
+For PIV, use [slot F9](piv.md#attestation). It has separate certificate,
+management and reset rules.
+
+## Ordinary registration
+
+By default, `makeCredential` returns packed **self attestation**. The credential
+key signs `authData ‖ clientDataHash`. The two fields in `attStmt` are `sig`
+and `alg`, the exact COSE identifier in the credential public key. For example,
+a request that selects ESP384 (`-51`) gets `alg: -51` even though ES384 (`-35`)
+uses the same curve. There is no `x5c` chain for a relying party such as Keeper
+to validate. Self attestation proves possession of the credential key and
+provides no certificate of device origin.
+
+| Credential | COSE identifiers | Packed statement |
+|---|---|---|
+| ECDSA | `-7`, `-9`, `-35`, `-51`, `-36`, `-52`, `-47` | Self |
+| ML-DSA-44 and ML-DSA-65 | `-48`, `-49` | Self |
+| Composites with ML-DSA-44 or ML-DSA-65, including ML-DSA-44 + Ed25519 | `-54`, `-55`, `-56`, `-58` | Self |
+| Standalone Ed25519 | `-8`, `-19` | Basic for Windows Hello compatibility |
+| ML-DSA-87 and ML-DSA-87 + P-384 | `-50`, `-57` | Basic to keep the response within the 7,609-byte CTAPHID limit |
+
+The table describes defaults for the enabled algorithms. With
+[`pqc-self-attestation`](fido2.md#verify-a-post-quantum-registration),
+`-50` and `-57` also self-attest. Large registrations can fail with `0x15`
+before storage. Standalone Ed25519 still uses the device certificate.
+
+In **basic attestation**
+the device key signs the same data with ES256 (`alg: -7`). Its `x5c` leaf is a
+per-device P-256 certificate derived from the seed at first boot (subject
+`C=XX, O=RS-Key, OU=Authenticator Attestation, CN=RS-Key FIDO2`). U2F
+registration uses the same certificate by default. A valid request carrying
+`enterpriseAttestation` follows the enterprise rules below.
+
+When the platform sends `attestationFormatsPreference: ["none"]` and the
+device does not perform enterprise attestation, the response has `fmt: "none"`
+and an empty statement. OpenSSH before 10.0 tries to verify a certificate-free
+statement with `fido_cred_verify_self()`, which fails for an empty statement.
+Ed25519 self attestation also broke `ed25519-sk` enrollment through Windows
+Hello ([issue #26](https://github.com/RS-Key/RS-Key/issues/26)).
+
+The per-device certificate is a stable identifier. Two relying parties
+that receive the same leaf can link registrations. The self-signed leaf
+has no trust anchor, so `attestationRootCertificates` in the metadata
+statement stays empty.
 
 An organization can replace that device cert with its
 **own attestation key and certificate chain**, so its relying parties can
@@ -34,6 +78,14 @@ This page is for the team that provisions fleet keys. If you do not work for an
 org that has provisioned yours, it is a no-op: nothing here changes how an
 unprovisioned key behaves, and EA is never served unless a managed platform
 explicitly asks for it.
+
+For the experimental [ML-DSA-44 enrollment flow](#enroll-a-post-quantum-enterprise-key),
+the device generates the key. Use the `pq` subcommands for that flow.
+The P-256 import and U2F instructions below apply to the conventional signer.
+`rsk fido attestation status` and `clear` cover only the P-256 identity.
+Use `rsk fido attestation pq status` to check for a PQ leaf. When both
+identities are present, authorized FIDO2 EA uses the PQ leaf. U2F still
+uses the P-256 configuration.
 
 ## The key + chain model
 
@@ -113,10 +165,8 @@ rsk fido attestation clear [--pin …]
 - **U2F / CTAP1 registration** attests with the chain's **leaf** instead of the
   self-signed device cert (classic batch attestation: a U2F response carries
   exactly one certificate, so only the leaf travels).
-- **Ordinary makeCredential is untouched**: packed basic attestation under the
-  device's own certificate, no org chain. EA fires only when the platform sets
-  the `enterpriseAttestation` request field *and* `enableEnterpriseAttestation`
-  is on (below).
+- **Ordinary makeCredential** follows the [algorithm table](#ordinary-registration).
+  Installing an org chain alone never enables enterprise attestation.
 
 The chain has to read back whole to be used for enterprise attestation. A build
 before 0.4.11 could store one past the cap above, and it now reads back cut. An
@@ -138,17 +188,19 @@ gave the device certificate too, a registration attested by the wrong key for go
 
 ### Without an org chain (the default)
 
-If no org key is provisioned, the request field still has an effect, per the
-spec:
+The table assumes packed attestation. When EA is disabled, any
+`enterpriseAttestation` field returns `INVALID_PARAMETER`. When EA is
+enabled, only levels 1 and 2 are valid. Other values, including 0, return
+`INVALID_OPTION`.
 
 | EA level | Without org key | With org key |
 |---|---|---|
-| (absent / 0) | basic, device cert | basic, device cert |
+| (absent) | [Ordinary registration](#ordinary-registration) | [Ordinary registration](#ordinary-registration) |
 | 1 — vendor-facilitated, RP **listed** | basic, device cert, `ep` flag | full org attestation |
 | 1 — vendor-facilitated, RP **not listed** | basic, device cert, no `ep` flag | basic, device cert, no `ep` flag |
 | 2 — platform-managed | basic, device cert, `ep` flag | full org attestation |
 
-Without an org key every level answers with the same per-device basic
+Without an org key every level present answers with the same per-device basic
 attestation; what an EA request adds is the org chain and the `ep` response
 flag. The device key and that self-signed cert are the same pair U2F register
 uses.
@@ -260,25 +312,104 @@ and chain is the explicit, gated `attestation clear`. Nothing else clears them.
 
 ## Privacy note
 
-A shared org chain makes credentials linkable *to the organization* across its
-relying parties. That is the entire point of EA, and why the spec gates it
-behind both an explicit per-request field and a device-wide enable. Ordinary
-(non-EA) makeCredential still carries the per-device certificate, which is
-linkable to the device but not to the organization; the org chain is served only
-on explicit EA requests.
+A shared org chain links credentials to the organization across its
+relying parties. The platform must request EA and the device must have
+it enabled. In ordinary registration, only standalone Ed25519 and the
+two ML-DSA-87 variants expose the per-device leaf.
+
+## Enroll a post-quantum enterprise key
+
+This opt-in experiment needs a build with `pqc-attestation`, a Client PIN,
+a managed RP and an issuer with ML-DSA-44 support. Start with an ES256
+credential to keep the response inside ordinary CTAPHID. The device creates
+a distinct ML-DSA-44 key. Its private seed stays in a sealed slot. Only the
+issuer holds the CA key. U2F, PIV and classical enrollment are unchanged.
+If both enterprise identities are installed, an eligible FIDO2 request uses
+ML-DSA-44. Clearing only the PQ identity restores the configured P-256 signer.
+An unlisted RP asking for level 1 never receives either organization's leaf.
+
+1. Authenticate the device and operator through your inventory process.
+   Have the issuer send 32 fresh random bytes as `challenge.bin`. On a
+   host connected to the intended test key, run the following command and
+   confirm generation on the key.
+
+   ```sh
+   rsk fido attestation pq request --challenge challenge.bin --out request.cbor
+   ```
+
+2. Give the public CBOR file to the issuer. Check the [proof format](../protocol.md#ml-dsa-enterprise-enrollment)
+   against the outstanding challenge, then consume the challenge once.
+   Proof of possession alone cannot establish that the board is genuine
+   or running approved firmware. Issue one DER or PEM leaf directly from
+   the trusted CA. Use the packed subject profile, CA=false, an ML-DSA-44
+   subject key and ML-DSA-44 signature. Keep the DER at most 4,044 bytes.
+   Inspect the issued certificate before proceeding.
+3. Install the leaf. Before opening the device, `rsk` checks the validity
+   period against the host clock and requires one nonempty C, O, CN and OU.
+   The OU must be `Authenticator Attestation`. Verify the issuer separately.
+   Expect two separate confirmations for staging and
+   activation within two minutes. Configure type 1 only for named RPs.
+
+   ```sh
+   rsk fido attestation pq install --cert leaf.der
+   rsk fido attestation pq status
+   rsk fido attestation set-rpids login.example
+   ```
+
+4. Enable enterprise attestation through the managed platform as described
+   above. Type 2 relies on the platform to authorize disclosure. Installation
+   alone does not enable EA. Require `ep=true` on the direct CTAP result,
+   a packed `alg=-48` statement, and a valid signature over the registration.
+   Validate the leaf against a separately provisioned CA. Check issuer,
+   validity, constraints, subject, key usage and the AAGUID extension if
+   present. Apply your own inventory and revocation policy. Never take
+   the trust anchor from the registration.
+
+### Rotation and recovery
+
+Repeat enrollment with a fresh challenge. A new request replaces the
+pending key. The current identity remains usable until the complete new
+record is committed. A failed transfer needs a fresh install from the
+first fragment. After an interrupted activation, check status and perform
+a fresh registration against the expected issuer and leaf before retiring
+the previous trust entry. Status only reports record presence. An error
+during cleanup can occur after activation.
+
+`authenticatorReset` keeps the organization identity, disables EA and
+clears the RP list. Remove the PQ identity explicitly with
+`rsk fido attestation pq clear`. This also removes pending key material.
+Before [offboarding](fleet.md), clear these records while the Client PIN
+is still available. A pending key alone blocks offboarding even when
+`pq status` reports no active certificate. Check `rsk fido attestation status`
+for the separate PQ records indicator on firmware `0x0C06` and later.
+The separate P-256 configuration and EA enablement are unchanged. Where
+EA is still allowed the conventional signer can be selected again. An RP
+requiring ML-DSA must enforce that requirement on every new enrollment.
+Removing the device certificate does not revoke prior credentials at RPs.
+A per-device leaf can link registrations, so limit disclosure to managed RPs.
+
+### Test a fully post-quantum path
+
+A PQ credential plus an issued ML-DSA statement can exceed the standard HID
+limit. Use `pqc-long-attestation` only with a [matching test client](../emulator/firmware-tests.md#attestation-profiles).
+Verify a fresh ML-DSA login after the pinned CA, leaf and registration
+signature have all passed. A browser, platform authenticator or standard
+HID reader may refuse or truncate the extended registration. Keep this
+private experiment off deployed keys.
 
 ## Troubleshooting
 
 - `attestation key must be P-256 (got …)`: the `--key` PEM is the wrong curve.
-  RS-Key attests with ECDSA P-256 only. Re-issue the org key on secp256r1.
+  The `import` command needs a secp256r1 organization key.
 - `chain too large (… B, max 2132)`: trim the bundle. You rarely need the root
   CA in `x5c`; leaf + one intermediate is usually enough, and the leaf alone is
   all U2F can carry.
 - `device requires a PIN — pass --pin` (status `0x36`): import/clear are gated;
   set a FIDO PIN first (`rsk fido set-pin`) and pass it.
-- An EA `makeCredential` comes back self-attested (no `x5c`, no `ep`). Either
-  `enableEnterpriseAttestation` was never issued (check `options.ep`), or it was
-  cleared by a factory reset. Have the managed platform re-enable it.
+- A registration unexpectedly self-attests. Check whether the
+  platform sent `enterpriseAttestation`. If EA is disabled, a request with
+  that field fails. Check `options.ep` and have the managed platform
+  re-enable EA if a reset cleared it.
 - `import failed: 0x33` (`PIN_AUTH_INVALID`): the PIN was wrong, or its token
   lacked the `acfg` permission. Re-run with the correct `--pin` (do not guess,
   wrong attempts burn PIN retries).

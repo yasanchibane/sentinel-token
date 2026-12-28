@@ -1,32 +1,28 @@
-# `age` encryption + secretspec
+# Encrypt files with `age`
 
-Encrypt files — and a project's secrets — to a key that only opens with the
-device in your hand. Two layers, and this page is in that order: `age` on its
-own, then [secretspec](https://github.com/cachix/secretspec) on top of it.
+<span id="age-encryption--secretspec"></span>Encrypt a file with `age` using the default RS-Key build. The plugin
+uses the FIDO2 `hmac-secret` extension over CTAPHID. You can also use
+it with [secretspec](https://github.com/cachix/secretspec) for project
+secrets. This route needs no PKCS#11, OpenSC or special reader name.
 
-RS-Key drives both over **FIDO2, not the smart card**. The plugin asks for the
-CTAP `hmac-secret` extension over CTAPHID, so nothing here wants PKCS#11,
-OpenSC, or a particular reader name, and the stock build works as shipped.
-[PIV](piv.md) is the other route to `age` and buys something different — the
-trade-off is at the [end of this page](#which-route).
+> **Use a trusted computer.** The plugin unwraps the `age` identity in
+> host memory. Anyone who copies it can decrypt past and future files for
+> that identity without the device. If the private key must stay on the
+> card, [compare the PIV route](#which-route). See the
+> [threat model](../threat-model.md).
 
-> **What you are trusting.** `hmac-secret` unwraps an `age` identity **into host
-> memory**. Whoever lifts it from there decrypts your past and future files with
-> no token at all. The device gates access; it is not a wall the key never
-> crosses. On the [PIV route](piv.md) the private key does stay on the card.
-> [threat-model.md](../threat-model.md) draws that line, and this page sits on
-> the permissive side of it.
+To try it, [install the plugin](#install) and [create an identity](#create-an-identity)
+in an empty directory. Encrypt a test message first. Keep a working
+recovery method for important files.
 
 ## What the token actually does
 
-FIDO2 has no asymmetric decryption to offer, so nothing here is "decrypted by
-the key". `hmac-secret` returns 32 deterministic bytes for a given (credential,
-salt) pair; the plugin uses them to unwrap an `age` identity it stored in the
-recipient, or in the encrypted file's own stanza.
+For a given credential and salt, `hmac-secret` returns 32 deterministic
+bytes. The plugin uses them to unwrap the identity stored in the
+recipient or the file's encrypted stanza. The host decrypts the file.
 
-What it costs on the device: nothing persistent. The credential is
-**non-discoverable**, so it takes no slot in the credential store and shows up
-in no passkey list. Its relying party is `age-encryption.org`, and the same
+The credential is **non-discoverable**. It uses no storage slot and
+doesn't appear in the passkey list. Its relying party is `age-encryption.org`, and the same
 token mints as many independent recipients as you care to ask for.
 
 ## Install
@@ -66,15 +62,22 @@ Its yes/no questions want a **digit, not a letter** — `1` for yes, `2` for no 
 and it reads them straight from `/dev/tty`, so the prompts survive redirecting
 stdout to a file but a pipe on stdin will not answer them.
 
-`-g` writes the recipients into the file as comment lines. Pull **one** out and
-encrypt to it:
+`-g` writes the public recipients as comments. Encrypt a test message
+with the classic recipient.
 
 ```sh
 grep '^# public key:' identity.txt | sed 's/^.*: //' > recipient.txt
 echo 'secret' | age -R recipient.txt -o secret.age
-age -d -i identity.txt secret.age          # with an identity file
-age -d -j fido2-hmac secret.age            # data-less
 ```
+
+Use the command that matches the choice you made during setup.
+
+| Choice | Decrypt the test message |
+| --- | --- |
+| Separate identity file | `age -d -i identity.txt secret.age` |
+| Data-less mode | `age -d -j fido2-hmac secret.age` |
+
+Confirm on the key and check that the terminal prints `secret`.
 
 An ordinary run prints **two** of them — a plain `age1…` X25519 recipient and,
 because deriving it is nearly free, an `age1pq…` post-quantum hybrid on a
@@ -121,7 +124,7 @@ before anything is written. Nothing is left behind; just rerun with `es256`.
 > off, so the touch-only path above is the default. Build with
 > `--features always-uv` (or flip it with `ykman fido config toggle-always-uv`)
 > and a `makeCredential` carrying no PIN token is refused whatever else it asks
-> for — see [`tests/16_always_uv_gate.py`](https://github.com/TheMaxMur/RS-Key/blob/main/tests/16_always_uv_gate.py).
+> for — see [`tests/16_always_uv_gate.py`](https://github.com/RS-Key/RS-Key/blob/main/tests/16_always_uv_gate.py).
 > So set a FIDO PIN first, then answer *yes* to the require-PIN question.
 
 RS-Key packs the whole credential into the credential id, because a
@@ -201,14 +204,14 @@ refused `UNSUPPORTED_ALGORITHM` first, so the algorithm check runs ahead of the
 UV gate. An `authenticatorReset` brings the shipped image back with `alwaysUv`
 **off**, which is the state the touch-only path assumes.
 
-**On the software emulator** (`tools/emu`, see [testing.md](../testing.md)):
+**What we checked with [rsk-emu](../testing.md#without-a-board--the-emulator)**
 
 - `makeCredential` (relying party `age-encryption.org`, non-discoverable,
   `hmac-secret`) is served for `es256` and `eddsa` and refused for `rs256`.
   Credential ids came back at 131 and 135 bytes.
 - `getAssertion` returns a 32-byte `hmac-secret` output, identical across calls
   for one salt and different for another — the contract the plugin checks before
-  it will unwrap anything. [`tests/24_extensions.py`](https://github.com/TheMaxMur/RS-Key/blob/main/tests/24_extensions.py)
+  it will unwrap anything. [`tests/24_extensions.py`](https://github.com/RS-Key/RS-Key/blob/main/tests/24_extensions.py)
   asserts the same thing as part of the suite.
 - secretspec's `age` provider round-trips `set` / `get` / `run` / `check` with a
   plain identity and the provider declared in `secretspec.toml` as above, and it

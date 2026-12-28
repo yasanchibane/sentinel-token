@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 RS-Key contributors
-"""Record a seam trace from a live `tools/emu` — the phase-4 recorder.
+"""Record a seam trace from a live `rsk-emu` — the phase-4 recorder.
 
 Drives one scripted CCID session against the emulator's card socket and writes
 `formal/traces/seams-session.jsonl`: one wire-level event per line, in the
-vocabulary `scripts/trace_map.py` maps onto `RSKeyAppletSeams` actions. The
+vocabulary `scripts/formal/trace_map.py` maps onto `RSKeyAppletSeams` actions. The
 mapped trace is then CHECKED against the model by TLC (`TraceSeams.cfg`): every
 recorded session must be a behavior the model admits, and a divergence is a
 deadlock at the exact step.
@@ -13,9 +13,9 @@ deadlock at the exact step.
 This script needs a LIVE emulator and is therefore not a gate row — run it only
 to regenerate the committed trace:
 
-    cargo run --manifest-path tools/emu/Cargo.toml --target <host>   # shell 1
+    rsk-emu raw   # shell 1
     python3 formal/record-seam-trace.py                              # shell 2
-    python3 scripts/trace_map.py --write                             # re-map
+    python3 scripts/formal/trace_map.py --write                             # re-map
     ./formal/run-tlc.sh TraceSeams.cfg                               # re-check
 
 The session deliberately speaks ONLY the mapped vocabulary (SELECT, VERIFY,

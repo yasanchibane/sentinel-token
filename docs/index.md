@@ -3,73 +3,67 @@
 
 # RS-Key
 
-**An open-source hardware passkey.** Flash one file onto a Raspberry Pi RP2350
-board and it becomes a USB security key: passkey logins in the browser, `ssh`
-and `git` signing, GPG, PIV, and TOTP codes.
+Turn an RP2350 or RP2354 board into a USB security key. Press a button
+to confirm a sign-in, or use a touchscreen to check the site and account
+before you approve.
 
-| | |
-|---|---|
-| **What this is** | Firmware. A `.uf2` file you drop onto a board. Nothing here is for sale. |
-| **What you need** | Any RP2350 board (from about $5) and a USB cable. No soldering, no programmer, no toolchain. |
-| **What you get** | A USB authenticator your browser, `ssh`, `gpg` and `ykman` already know how to talk to. |
+<span id="start-here"></span>
+<span id="set-up-a-board"></span>
 
-![What RS-Key is: any RP2350 board, plus this firmware, gives you passkey and WebAuthn logins, ssh and git signing, an OpenPGP card for gpg, a PIV smart card, and TOTP codes](images/what-it-is.svg)
+## First sign-in
 
-> **This project is experimental.** It has had no external security audit. The
-> RP2350 is not a secure element. A stolen board is only as strong as the
-> optional OTP / secure-boot hardening you have applied to it. Do not use it to
-> guard credentials you cannot afford to lose or have stolen. Read the
-> [threat model](threat-model.md) and [limitations](limitations.md) before
-> trusting it with anything real.
+**With a board**, [choose an image](hardware.md) and follow the
+[quick start](quickstart.md) to install it and sign in. You can flash
+a released image without a compiler.
 
-Written in Rust (`no_std`, [embassy](https://embassy.dev)). Under the hood it is
-FIDO2/WebAuthn/U2F, an OpenPGP card, PIV, OATH and Yubico-style OTP, plus the
-host-side tooling to drive and provision all of it.
+**Without a board**, select the virtual touchscreen in the
+[WebAuthn Playground](https://demo.rskey.dev/). Choose **Create passkey**,
+then **Authenticate**. The inspector shows what the key signed.
 
-## Start here
+> **Use a test account.** RS-Key is experimental and has had no independent
+> security audit. The chip has no dedicated secure element. Read the
+> [threat model](threat-model.md) and [limitations](limitations.md)
+> before using real credentials.
 
-- **[Quick start](quickstart.md)**: flash a released image, set a PIN, enroll
-  something. No toolchain needed; the images are on the
-  [releases page](https://github.com/TheMaxMur/RS-Key/releases/latest) and
-  [releases.md](releases.md) says which one to take
-- **No board yet?** The emulator runs the same applet code over sockets, and its
-  `--display` mode opens the trusted screen in a window — the Approve/Deny
-  ceremony can be tried with a mouse before buying anything
-  ([testing.md](testing.md#without-a-board--the-emulator))
-- **[Hardware](hardware.md)**: supported boards and the knobs for them
-- **[Build options](build.md)**: every compile-time flag and environment knob
-- **[Using the device](guides/fido2.md)**: per-feature guides for FIDO2, SSH,
-  OpenPGP, PIV, OATH, OTP, seed backup, soft-lock, and more
-- **[Production hardening](production.md)**: OTP master key + secure boot
-  (**irreversible** fuses; read it end to end first)
-- **[Security](threat-model.md)**: threat model, [limitations](limitations.md),
-  and the [`unsafe` audit](unsafe.md)
-- **Project**:
-  [Contributing](https://github.com/TheMaxMur/RS-Key/blob/main/CONTRIBUTING.md) ·
-  [Security policy](https://github.com/TheMaxMur/RS-Key/blob/main/SECURITY.md) ·
-  [Licensing & compliance](https://github.com/TheMaxMur/RS-Key/blob/main/COMPLIANCE.md)
+<span id="use-and-protect-your-key"></span>
 
-## What it is, plainly
+## Set up your key
 
-- It aims to behave like a USB security key and to work with the host software
-  people already use: `ssh`, `gpg`, browsers, libfido2, and `ykman` (which needs
-  the opt-in `VIDPID=Yubikey5` build, see below). What has actually been checked
-  on hardware is recorded in the [interop report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md).
-- It is **not** a certified hardware security key, and not a drop-in replacement
-  for an audited commercial key in production. There is no secure element.
-- The default USB identity is RS-Key's own (VID `0x1209` / PID `0xF1D2`, from
-  [pid.codes](https://pid.codes/1209/F1D2/)), presenting as
-  "RS-Key Security Key". An opt-in `VIDPID=Yubikey5` build instead borrows a
-  YubiKey's identity (VID `0x1050` / PID `0x0407`) so that `ykman` and Yubico
-  Authenticator (which key off the "Yubico YubiKey" reader name) work without
-  custom rules. That flavor is for interop only and is never distributed. See
-  [limitations](limitations.md). RS-Key is not affiliated with or endorsed by
-  Yubico, Nitrokey, or Raspberry Pi.
+![Waveshare RP2350-One with a BOOT button for confirming requests](images/rp2350-one.webp)
 
-## License
+- [Set a FIDO PIN](guides/fido2.md#set-a-pin-first) or
+  [use the touchscreen](guides/display.md). For smart cards, check the
+  [Linux](linux.md) or [Windows](windows.md) setup first.
+- Configure the key with the [CLI](guides/cli.md) or
+  [terminal dashboard](guides/tui.md). For a service that expects a keyboard,
+  see [OTP slots](guides/otp.md).
+- [Register a backup key](guides/backup-key.md) to keep access if you lose
+  the first one. A [seed backup](guides/seed-backup.md) restores only
+  deterministic credentials. It cannot restore resident passkeys.
+- Read [production setup](production.md) before you enable Secure Boot
+  or provision the OTP master key. Writing fuses is irreversible.
 
-AGPL-3.0-only. RS-Key is a from-scratch Rust reimplementation of the
-AGPL-3.0-only [pico-keys](https://github.com/polhenarejos) firmware family, so it
-inherits that license and cannot be relicensed. See
-[NOTICE](https://github.com/TheMaxMur/RS-Key/blob/main/NOTICE) and
-[COMPLIANCE.md](https://github.com/TheMaxMur/RS-Key/blob/main/COMPLIANCE.md).
+<span id="try-it-without-hardware"></span>
+
+## Test your application
+
+[Run a display firmware file in a browser](emulator/web.md) to try the
+touchscreen. To use a key with your own app, connect the
+[desktop emulator](emulator/overview.md) over USB/IP.
+Download [rsk-emu](https://github.com/RS-Key/rsk-emu/releases) or
+[build it from source](emulator/install/source.md). Then [try a local sign-in](emulator/first-key.md),
+[run an existing test suite](emulator/existing-tests.md) or
+[control the key from Python or TypeScript](emulator/sdk.md).
+
+<span id="what-it-is-plainly"></span>
+
+## Work on the firmware
+
+[Build from source](build.md), [verify a release](releases.md) or
+[follow a USB request through the firmware](architecture.md).
+For client integrations, see the [host protocol](protocol.md) and
+[interoperability results](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md).
+
+<span id="license"></span>
+
+[Source and license](https://github.com/RS-Key/RS-Key) · [Contributing](https://github.com/RS-Key/RS-Key/blob/main/CONTRIBUTING.md) · [Security policy](https://github.com/RS-Key/RS-Key/blob/main/SECURITY.md) · [Compliance](https://github.com/RS-Key/RS-Key/blob/main/COMPLIANCE.md)

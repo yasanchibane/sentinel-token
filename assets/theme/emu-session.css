@@ -1,0 +1,264 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright (C) 2026 RS-Key contributors */
+
+.session, [data-focus-preview] {
+  --on-action: #fff;
+  --action-hover: #004fb9;
+  --danger: #c51636;
+  container: sample / inline-size;
+  margin-block: 28px;
+}
+.ayu :is(.session, [data-focus-preview]) {
+  --on-action: #171818;
+  --action-hover: #b4dbfa;
+  --danger: #ff9790;
+}
+.session {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  line-height: 1.5;
+}
+.session button, .session-options button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding-inline: 16px;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 550;
+  border-radius: 10px;
+}
+.session button:focus-visible, .session-options button:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+.session button:disabled { cursor: default }
+.session-bar, .session-bar > span, .session-actions, .session-footer, .session-form, .session-form label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.session-bar, .session-footer {
+  justify-content: space-between;
+  padding-inline: 20px;
+}
+.session-bar {
+  border-bottom: 1px solid var(--line);
+  padding-block: 4px;
+  font-weight: 550;
+}
+.session-bar > span { gap: 8px }
+.session-bar > span svg, .session-entry b, .session-device { color: var(--action) }
+.session-bar small, .session-counter {
+  font: 500 14px var(--mono);
+  color: var(--muted);
+  border-left: 1px solid var(--edge);
+  padding-left: 12px;
+  margin-left: 4px;
+}
+.session .session-restart { padding: 0; color: var(--action); font-size: 14px }
+.session .session-restart:hover { color: var(--action-hover) }
+.session .session-primary { background: var(--action); color: var(--on-action) }
+.session .session-primary:hover { background: var(--action-hover) }
+.session .session-secondary { background: var(--control); border: 1px solid var(--edge) }
+.session .session-secondary:hover { background: var(--hover); border-color: var(--edge-hover) }
+.session-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 29%;
+  background: var(--paper);
+}
+.session-console, .session-log {
+  padding: 20px;
+  font: 14px/1.6 var(--mono);
+}
+.session-console { align-self: center; min-width: 0 }
+.session-art {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 20px 8px;
+  border-left: 1px solid var(--line);
+  background: radial-gradient(var(--dots) .85px, transparent 1px) center / 20px 20px, var(--surface);
+  color: var(--muted);
+  font: 500 14px var(--mono);
+}
+.session .session-board {
+  width: 92px;
+  height: 184px;
+  position: relative;
+  background: center / contain no-repeat url("../../images/boards/one-face.webp");
+}
+.session-board:enabled::before {
+  content: "";
+  position: absolute;
+  left: 24%;
+  top: 64.5%;
+  width: 26%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 2px var(--action);
+}
+.session-board:enabled:hover::before {
+  box-shadow: 0 0 0 3px var(--action), 0 0 0 9px color-mix(in srgb, var(--blue) 22%, transparent);
+}
+.session-entry {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 8px;
+}
+.session-entry + .session-entry { margin-top: 16px }
+.session-entry span:not([aria-hidden]) { white-space: nowrap }
+.session-entry .session-copy:focus-visible { outline-offset: 0 }
+.session-entry span[aria-hidden], .session-form label > span:first-child { color: var(--action); user-select: none }
+.session-entry b { font-weight: 600 }
+.session-entry samp {
+  grid-column: 1 / -1;
+  font: inherit;
+  color: var(--text);
+  white-space: pre-wrap;
+  padding-left: 2ch;
+}
+.session .session-copy {
+  min-height: 32px;
+  min-width: 32px;
+  border-radius: 6px;
+  padding: 4px;
+  color: var(--muted);
+  font: 13px Geist, sans-serif;
+}
+.session .session-copy:hover { background: var(--hover); color: var(--action) }
+.session-footer { border-top: 1px solid var(--line); padding-block: 16px }
+.session-caption, .session-welcome { color: var(--text); font: 16px/1.5 Geist, sans-serif }
+.session-caption strong, .session-welcome strong { display: block; font-size: 16px; margin-bottom: 4px }
+.session-actions { gap: 8px; flex-shrink: 0 }
+.session-actions:empty { display: none }
+[data-session="desktop"] .session-console { font: 16px/1.55 Geist, sans-serif; color: var(--text); padding-block: 28px }
+.session-device, .session-rp { font: 500 14px/1.6 var(--mono) }
+.session-console strong { display: block; font: 580 24px/1.12 Geist, sans-serif; letter-spacing: -.05em; margin: 20px 0 8px }
+.session-rp { color: var(--muted); margin-top: 24px }
+
+.session-log {
+  background: var(--paper);
+  height: 208px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  outline-offset: -3px;
+}
+.session-welcome { margin-top: 20px; max-width: 54ch }
+.session-welcome strong { color: var(--ink) }
+.session-form { padding: 16px 20px; border-top: 1px solid var(--line) }
+.session-form label {
+  flex: 1;
+  gap: 8px;
+  background: var(--control);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font: 14px/24px var(--mono);
+  align-items: flex-start;
+  min-width: 0;
+}
+.session-form label:focus-within { outline: 2px solid var(--blue); outline-offset: 1px }
+.session-form label:has([aria-invalid]) { border-color: var(--danger) }
+/* Keep option names intact at narrow widths without changing the editable command. */
+.session-field { display: grid; flex: 1; min-width: 0 }
+.session-field > * { grid-area: 1 / 1 }
+.session-preview { pointer-events: none }
+.session-preview span { white-space: nowrap }
+.session-field:focus-within .session-preview { visibility: hidden }
+.session-field:not(:focus-within) .session-preview:not([hidden]) + textarea { opacity: 0 }
+.session-form textarea {
+  resize: none;
+  min-width: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  outline: 0;
+}
+.session-options {
+  display: inline-flex;
+  border-radius: 8px;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  margin-bottom: 16px;
+  gap: 4px;
+}
+.session-options button { border-radius: 6px; color: var(--text); min-height: 38px }
+@media (prefers-reduced-motion: no-preference) {
+  .session button, .session-options button {
+    transition: color 160ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out;
+  }
+}
+.session-options button[aria-pressed=true] { color: var(--action); background: var(--active) }
+.session-options button:hover { color: var(--action) }
+[data-focus-preview] figcaption { margin-top: 12px; font-size: 15px }
+[data-focus-preview] figure + figure { margin-top: 20px }
+.session-options ~ figure + figure { margin-top: 0 }
+@container sample (max-width: 600px) {
+  .session-footer { align-items: start; flex-direction: column; gap: 16px }
+  .session-actions { flex-wrap: wrap }
+  .session-console, .session-log { padding: 16px; font-size: 13px }
+  .session-bar, .session-footer, .session-form { padding-inline: 16px }
+  .session-art { gap: 12px }
+  .session .session-board { width: 72px; height: 144px }
+  .session-bar small { display: none }
+}
+@container sample (max-width: 500px) {
+  .session-scene { display: flex; flex-direction: column }
+  .session-art { display: none }
+  [data-session="desktop"] .session-scene { display: grid; grid-template-columns: 1fr 30% }
+  [data-session="desktop"] .session-art { display: grid }
+  .session-art span { display: none }
+  .session .session-board { width: 64px; height: 128px }
+  .session-console { width: 100% }
+  .session-device, .session-rp { font-size: 13px }
+  [data-session="desktop"] .session-console { padding-block: 16px }
+  .session-console strong, .session-rp { margin-top: 8px }
+  .session-form { flex-wrap: wrap; gap: 8px }
+  .session-form label { flex-basis: 100% }
+  .session-form .session-primary { width: 100% }
+  .session-log { height: 212px }
+  .session-welcome { margin-top: 12px; font-size: 15px }
+  .session-field { font-size: 16px }
+  .session-caption { font-size: 15px }
+  .session-entry samp { padding-left: 0 }
+  .session-bar { font-size: 15px }
+  .session-bar > span { flex-wrap: wrap; gap: 6px }
+  .session .session-restart { gap: 4px; font-size: 13px }
+  .session-counter { padding: 0; border: 0; margin: 0; font-size: 12px }
+  .session-actions { width: 100% }
+  .session-actions button { flex: 1 1 auto; padding-inline: 12px }
+}
+@container sample (max-width: 355px) {
+  .session-bar { gap: 4px }
+  .session-bar > span:has(.session-counter) svg { display: none }
+  .session-entry { font-size: 13px }
+  .session-entry + .session-entry { margin-top: 12px }
+}
+@container sample (max-width: 310px) {
+  .session-entry { font-size: 12px }
+  .session-art { padding-inline: 4px }
+  .session .session-board { width: 56px; height: 112px }
+  .session-bar { font-size: 14px }
+  .session-bar > span { gap: 4px }
+  .session-bar, .session-form, .session-footer { padding-inline: 12px }
+  .session-form label { padding-inline: 8px; gap: 4px }
+  .session .session-restart { gap: 4px }
+}
+@media print {
+  .session, .session-options { display: none }
+  [data-focus-preview] figure[hidden] { display: block !important }
+}

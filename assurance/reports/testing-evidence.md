@@ -1,70 +1,22 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Copyright (C) 2026 RS-Key contributors -->
 
-# Testing
+# Testing evidence
 
-Several layers, fastest first. The protocol and applet crates are
-hardware-agnostic on purpose (only `firmware` touches the HAL), so everything
-except board bring-up is tested and fuzzed on the host. The device is reserved
-for end-to-end integration.
+See [Testing](../../docs/testing.md) for the harnesses, local commands and CI
+jobs. The [campaign records](testing-campaigns.md) describe their scope,
+controls and outcomes.
 
-The [testing roadmap](testing-campaigns.md) describes the planned expansion of
-these checks using SQLite's methods, with separate completion criteria for
-coverage, failures, semantic oracles, configurations and the delivered image.
+## Dependency boundaries
 
-| Layer | What it checks | Where |
-|---|---|---|
-| Host unit tests | parsers, state machines, applets, crypto, USB transports, the display flow | `#[cfg(test)]` in each crate |
-| Fuzzing | the same logic under adversarial bytes | `fuzz/` |
-| Miri | the fuzz targets' logic under the UB checker | `fuzz/tests/miri.rs` |
-| Kani proofs | bounded model checking — every input, not a sample | `#[cfg(kani)]` in the crates |
-| `no_std` build | the crates still link for the device | default `thumbv8m` target |
-| On-device tests | real USB + flash on the board | `tests/*.py` |
-
-```mermaid
-flowchart TD
-    u["Host unit tests"] --> f["Fuzzing"] --> m["Miri"] --> k["Kani proofs"] --> n["no_std build"] --> d["On-device tests"]
-```
-
-Top to bottom: fast and host-only, tapering to slow and needs-a-board.
-
-## The two commands
-
-```sh
-nix develop -c ./scripts/check.sh            # every commit
-nix develop -c ./scripts/check-assurance.sh  # once, before opening a pull request
-```
-
-The first runs fmt, clippy (embedded **and** host targets, `-D warnings`), rustdoc over
-every workspace (also `-D warnings`, so a broken intra-doc link fails the gate,
-private items included — but only links in `///` and `//!`: a name in a plain
-`//` comment is not parsed, and rots unseen), all host tests, both firmware
-builds (touch + no-touch), the rsk-wipe build, a firmware flash-size ratchet
-(the shipping image must stay under a ceiling that hugs its current size, well
-below the 2560K code region), `cargo-audit`, `cargo-deny`, `cargo-vet` and
-`gitleaks`.
-Green check.sh is the bar for every commit; green check-assurance.sh is the bar
-for a pull request.
-
-The second is the gate's other layer: the TLA+ plumbing (generated
-configurations, citations, scopes, verdicts, the trace and token refinements)
-and the registries held against the prose (assurance, build matrix, threat
-model, platform assumptions, evidence, bounds, published counts and claims, the
-release manifest), with their own tables. It goes red only when a model, a
-registry, a generated page, or code they cite or count moves, so it runs once
-before a pull request rather than on every commit. CI runs the two as separate
-jobs on every pull request, and the second weekly as well.
-
-Two of those rows hold the crate tiers of
-[architecture.md](../../docs/architecture.md#crates) rather than a dependency's licence or
-CVEs. `cargo-deny`'s `[bans]` stanza is the enforcing one: an applet that names
+The [crate tiers](../../docs/architecture.md#crates) constrain dependencies.
+`cargo-deny` enforces them through `[bans]`. An applet that names
 another applet, or any crate but `rsk-crypto` that names one of the four
 hash/signature backends, is a banned edge and the row exits 2. The
 `-D unused-wrapper` flag fails it the other way too, when an allowlisted edge is
-gone and its entry has quietly become decoration. The `crate graph` row
-regenerates `docs/images/crate-graph.svg` from the manifests and fails when the
-committed drawing has drifted from them; its mutation table is
-`scripts/test_crate_graph.py`.
+gone and its entry has quietly become decoration. The `crate graph` row checks the layers, applet
+bans and architecture table. The book renders the diagram from those
+same manifests. See `scripts/tests/test_crate_graph.py` for the controls.
 
 ## Host tests
 
@@ -81,7 +33,7 @@ members not under `crates/`, and both are thumbv8m-only. `HOST_TARGET` env
 overrides the triple in `check.sh`, which selects the same way — this used to be
 a hand-written 24-crate `-p` list written out nine times over four files, and
 it had rotted to 16 crates here, 20 on the nightly coverage row and 12 in
-`nix flake check`. `scripts/roster_gate.py` now holds every copy of the
+`nix flake check`. `scripts/checks/roster_gate.py` now holds every copy of the
 selection to that pair, and finds the copies rather than being told where they
 are.) Crypto tests pin NIST/RFC vectors; applet tests drive full protocol flows
 (register → assert, PIN lockout ladders, OpenPGP import → sign → verify, PIV
@@ -335,7 +287,7 @@ be new so that a failed run cannot inherit an older report:
 
 ```sh
 COVERAGE_PROFILE=display,strong-pin COVERAGE_OUT=target/coverage-display-strong \
-  nix develop .#fuzz -c ./scripts/metrics.sh --coverage
+  nix develop .#fuzz -c ./scripts/metrics/metrics.sh --coverage
 ```
 
 With no profile it measures the default workspace. It retains the diff from
@@ -368,7 +320,7 @@ The later [PIV cache and boot-repair continuation](testing-campaigns.md#2026-10-
 passes 3268 unique cases plus the child repeat and records 6980/7975 condition
 outcomes, retaining 995 raw residuals. It reproduces and fixes stale public-key
 metadata after PIV key replacement, exercises ten semantic controls through the
-host-test gate row and passes both full gates. The roadmap distinguishes LLVM's
+host-test row. The roadmap distinguishes LLVM's
 38541/39627 function-group line summary from LCOV's 38327/39047 file-line union,
 with a local calibration for overlapping closures and generic instantiations.
 
@@ -436,7 +388,7 @@ RSA has no second implementation in the tree to check itself against — the `rs
 crate that used to serve as one left with RUSTSEC-2023-0071 — so its ground
 truth is frozen instead: `crates/rsk-rsa/src/vectors.rs` holds OpenSSL
 signatures and ciphertexts under three fixed keys, and every signature the card
-produces is compared to them byte for byte. `scripts/rsa_vectors.py` regenerates
+produces is compared to them byte for byte. `scripts/generators/rsa_vectors.py` regenerates
 that file from python-cryptography; run it inside `nix develop`.
 
 ML-DSA's ground truth is NIST's own. `third_party/acvp/` holds every ACVP-Server
@@ -446,7 +398,7 @@ case `rsk-mldsa` can express — the external interface, pure, μ computed insid
 so a missing file fails the build instead of running zero cases, and each test
 asserts its count. keyGen is checked on `sk` as well as `pk`, because sigGen
 signs from the vector's own `sk` and nothing else sees the `K` the seed
-expansion derives. `scripts/acvp_vectors.py` rewrites the files from the pinned
+expansion derives. `scripts/generators/acvp_vectors.py` rewrites the files from the pinned
 ACVP-Server commit, byte for byte.
 
 RSA's second opinion is Wycheproof's, whose cases are written to break an
@@ -480,7 +432,7 @@ OpenPGP makes: `6A80` (`BadPoint`) for anything but `04 ‖ x ‖ y` at the fiel
 width, compressed points included, and `6581` (`RejectedPoint`) for such a point
 off the curve or an X25519 peer that agrees to all zeros. The other X25519 cases
 agree as RFC 7748 computes them.
-`scripts/wycheproof_vectors.py` rewrites the files from the pinned commit.
+`scripts/generators/wycheproof_vectors.py` rewrites the files from the pinned commit.
 
 Fixed vectors cannot say which imported `(p, q, e)` a key assembly *refuses*, so
 that half is settled by a differential against `rsa` 0.9.10 in a throwaway crate
@@ -590,7 +542,7 @@ multi-step):
   then mounts a second time to cross the reboot boundary again.
 
 `cross_applet` and `fs_ops` had no local seed generator until 2026-10-14;
-`scripts/external_corpus.py` now emits the capability-gate and record-lifecycle
+`scripts/fuzz/external_corpus.py` now emits the capability-gate and record-lifecycle
 `cross_applet` seeds (22), the six `fs_ops` sequences, 19 `fido_session` seeds
 (12 of them `TOK1`) and 28 `authenticated_store` seeds (18 `V2H1`). The `cross_applet` set drives the
 target's own opcodes — `SET_CAPS`, `refresh`, `reset_card`, `factory_wipe`, the
@@ -637,20 +589,20 @@ with one difference it cannot dodge: this workspace always enables
 compiled here where a display-less `strict-config` image drops them.
 
 ```sh
-FUZZ_CONFIG=flavours nix develop .#fuzz -c ./scripts/fuzz-all.sh
+FUZZ_CONFIG=flavours nix develop .#fuzz -c ./scripts/fuzz/fuzz-all.sh
 ```
 
 Neither suite gates a commit. CI runs both daily in the `deep-checks`
 workflow: the Miri suite, plus a timed libFuzzer pass over every target with
 the corpus carried between runs, crash artifacts uploaded. A separate
 `fuzz-coverage` job then measures per-target region/line coverage over that
-accumulated corpus (`scripts/fuzz-coverage.sh`, run it the same way locally),
+accumulated corpus (`scripts/fuzz/fuzz-coverage.sh`, run it the same way locally),
 writing a summary table and uploading a per-target HTML report. A
 `for t in $(cargo fuzz list)` word list reports green when the list is empty, so
 both loops floor the roster first — `FUZZ_TARGET_FLOOR` in the workflow and the
 same number in the script. Lower it only in the commit that removes a target.
 
-The union those per-target reports make is reproducible: `scripts/fuzz-union.py`
+The union those per-target reports make is reproducible: `scripts/fuzz/fuzz-union.py`
 reads `fuzz/coverage/*/coverage.lcov`, keeps repository sources (`crates/`,
 `firmware/`, `third_party/`, `tools/`), counts each distinct `(file, line)` once
 with a line covered when any target counted it above zero, and prints the
@@ -682,14 +634,14 @@ peak RSS, binary/source hashes and the negative controls are retained in
 runs record the other build profile; they are not folded into the default
 campaign counts.
 
-Coverage says which *lines* a corpus reached. `scripts/fuzz-dimensions.py` says
+Coverage says which *lines* a corpus reached. `scripts/fuzz/fuzz-dimensions.py` says
 which **inputs** it explored, for `power_cut`: how much of the storage was
 invalid before init, how many operations and distinct FIDs an exec drove, how
 many times the power went, how many erases and bytes the store spent. It replays
 a corpus with `RSK_POWER_CUT_STATS=1` and prints one log-bucket row per axis.
 
 ```sh
-nix develop .#fuzz -c ./scripts/fuzz-dimensions.py fuzz/corpus/power_cut
+nix develop .#fuzz -c ./scripts/fuzz/fuzz-dimensions.py fuzz/corpus/power_cut
 ```
 
 It gates nothing and is not in CI — there is no fuzz-coverage floor, and a
@@ -772,7 +724,7 @@ crypto-critical helpers, where a proof genuinely beats a sample:
 Some of that production source means something different under Kani than in the
 shipped build: an array cut to 16 so CBMC does not bit-blast 3 KiB, a file id
 aliased into a 24-bit map. Each such shrink narrows every proof over it, so each
-one says beside itself what it stops proving — and eight `cfg(not(kani))`
+one says beside itself what it stops proving — and nine `cfg(not(kani))`
 compile-time assertions carry the part of that shape a shrunk proof no longer
 can, about the width that ships.
 
@@ -783,6 +735,7 @@ can, about the width that ships.
 | `rsk-device` | `ccid.rs` | `const _` |
 | `rsk-device` | `ccid.rs` | `const _` |
 | `rsk-device` | `ctap.rs` | `const _` |
+| `rsk-device` | `ctap.rs` | `const _` |
 | `rsk-fs` | `fs.rs` | `FID_PRESENT_BYTES` |
 | `rsk-fs` | `fs.rs` | `const _` |
 | `rsk-fs` | `lib.rs` | `EF_META` |
@@ -792,16 +745,12 @@ can, about the width that ships.
 | `rsk-sdk` | `applet.rs` | `RESP_BUILD` |
 | `rsk-sdk` | `applet.rs` | `RESP_CHAIN_CAP` |
 | `rsk-usb` | `ctaphid.rs` | `CTAP_MAX_MESSAGE` |
+| `rsk-usb` | `ctaphid.rs` | `CTAP_MAX_RESPONSE` |
 | `rsk-usb` | `ctaphid.rs` | `const _` |
 
-`scripts/shrink_gate.py` derives that table from the crates and fails the merge
-gate on either direction — a shrink that arrives unrostered, and a row whose item
-has gone away — and on one that carries no reason above it. The rows are names
-only, deliberately: the values and the reason live in the code, and copying either
-here would give them a second place to rot — which is what the sentence above did
-until now. It said "one of four in the tree" and named three of them, having twice
-stayed green while a new shrink arrived, and `rsk-sdk` shrinks two constants rather
-than the one it was counted for.
+The table lists every production item that changes under `cfg(kani)`.
+The rationale belongs beside the affected arm. `shrink_gate.py` checks
+both directions of the roster and requires that explanation.
 
 Kani is **not** in nixpkgs and its setup downloads a prebuilt CBMC bundle, so
 this is the one deliberately non-nix tool (install once, outside the dev
@@ -809,19 +758,19 @@ shell):
 
 ```sh
 cargo install --locked kani-verifier --version 0.67.0 && cargo kani setup
-./scripts/kani.sh pr       # the fast tier — what every pull request runs
-./scripts/kani.sh state    # rsk-fido + rsk-fs, the security-state sequences
-./scripts/kani.sh all      # every harness — the roster, and the local command
-./scripts/kani.sh light1   # one of the three weekly shards of "all but heavy"
-./scripts/kani.sh light2
-./scripts/kani.sh light3
-./scripts/kani.sh heavy    # rsk-phy alone, in its own job
+./scripts/testing/kani.sh pr       # the fast tier — what every pull request runs
+./scripts/testing/kani.sh state    # rsk-fido + rsk-fs, the security-state sequences
+./scripts/testing/kani.sh all      # every harness — the roster, and the local command
+./scripts/testing/kani.sh light1   # one of the three weekly shards of "all but heavy"
+./scripts/testing/kani.sh light2
+./scripts/testing/kani.sh light3
+./scripts/testing/kani.sh heavy    # rsk-phy alone, in its own job
 ```
 
-`scripts/kani.sh` owns the tier → crate table and nothing else does, and it
+`scripts/testing/kani.sh` owns the tier → crate table and nothing else does, and it
 floors the number of harnesses each tier has to come back with — a roster that
 selects nothing prints a summary and exits 0, the same shape as a `cargo test`
-name filter that matches no test. `scripts/kani_gate.py` reads that table back
+name filter that matches no test. `scripts/checks/kani_gate.py` reads that table back
 with `--tiers` and fails the merge gate on a crate that carries a
 `#[kani::proof]` and is on no tier.
 
@@ -840,7 +789,7 @@ SATISFIED on the other, and the summary line says "2 of 3" over a cover that is
 genuinely reached. Reading the summary would have failed a correct harness and
 sent someone to repair it.
 
-That grouping is why `scripts/kani.sh` refuses `--jobs`. Extra arguments go
+That grouping is why `scripts/testing/kani.sh` refuses `--jobs`. Extra arguments go
 through to `cargo kani`, and parallel harnesses would interleave `Checking
 harness` with another one's checks, filing every verdict under whichever printed
 last. On the pinned 0.67.0 that cannot actually happen: `--jobs` there *requires*
@@ -851,117 +800,54 @@ that would otherwise die half an hour later on a confusing one. It is also the
 thing that has to be revisited if a later Kani lets the two combine, because then
 the interleaving becomes real and grouping by harness stops being safe.
 
-The split is by measured cost, not by guess — but a row is not one reading, and
-its two halves must not be read as if they were. **Crates, Harnesses and Covers
-are the current tree's counts**, derived from source by `scripts/kani_gate.py`
-and held against `scripts/kani.sh`'s floors in both directions; they move the day
-a harness lands, and no run stands behind them. **Solve, Wall, Peak and Slowest
-harness are a measurement**, of one run of the command above the table, taken on
-2026-08-26 under kani 0.67.0 on the maintainer's 18-core Apple M5 Pro (48 GB,
-macOS 27) with nothing else on the machine. Nothing re-checks those four:
-`kani_gate.py` reads a row's Crates, Harnesses and Covers cells and stops there,
-so a tier that has gained harnesses since keeps the timing it was given before
-them, and only a fresh measurement moves it. "Solve" is the sum of Kani's own
-per-harness `Verification Time` and so excludes compilation; "Wall" is the whole
-command with it. "Peak" is the tier's `maximum resident set size` under
-`/usr/bin/time -l` — the largest single CBMC process, not the sum of them:
+### Current proof inventory
 
-| Tier | Crates | Harnesses | Covers | Solve | Wall | Peak | Slowest harness |
-|---|---|---|---|---|---|---|---|
-| `pr` | 13 | 75 | 60 | 229 s | 251 s | 2.8 GiB | `rsk-usb::no_buffer_overrun_after_any_single_frame`, 39 s |
-| `state` | 2 | 33 | 39 | 1341 s | 1365 s | 15.3 GiB | `rsk-fido::…_at_call_site`, 6 m 06 s |
-| `all` | 17 | 108 | 89 | 3735 s | 3770 s | 19.0 GiB | `rsk-phy::serialize_parse_roundtrip`, 19 m 07 s |
-| `light1` | 4 | 36 | 38 | 528 s | 538 s | 9.3 GiB | `rsk-fido::…_at_call_site`, 5 m 35 s |
-| `light2` | 5 | 34 | 14 | 1289 s | 1300 s | 8.9 GiB | `rsk-rsa::sieve_step_keeps_residues`, 17 m 38 s |
-| `light3` | 7 | 33 | 36 | 162 s | 176 s | 2.4 GiB | `rsk-usb::no_buffer_overrun_after_any_single_frame`, 36 s |
-| `heavy` | 1 | 5 | 1 | 1785 s | 1788 s | 19.9 GiB | `rsk-phy::serialize_parse_roundtrip`, 18 m 35 s |
+Run `python scripts/checks/kani_gate.py --report` in the development shell.
+For each tier it counts crates, proof harnesses and cover statements
+from source and checks both runner floors. A new harness changes this
+inventory before anyone runs it. Only a completed proof run can report
+verification and reached covers.
 
-On 2026-10-05 the `pr` runner verified its current 70 harnesses and reached all
-58 source covers, with 418 seconds of solving. Three OTP additions cover TX
-load/replacement bounds, one RX report and plaintext record reads. Their CRC
-and slot-domain abstractions are stated in the [testing roadmap](testing-campaigns.md#otp-hid-fuzz-oracle-and-copy-proofs).
-The table's wall, peak and weekly timings remain the older readings below.
+### Historical Kani measurements
 
-> **`state` is the one row re-measured after the authorization slice, and it
-> more than doubled.** Three new `credmgmt_kani.rs` harnesses drive a real
-> `pinUvAuthParam` through `verify_cm_token`, and an HMAC-SHA-256 evaluation is
-> what a bounded proof pays for at this call site: measured, a harness whose only
-> content is two of them costs 233 s on its own. Solving went 546 → 1341 s and
-> the peak 9.3 → **15.3 GiB**, over what a hosted `ubuntu-latest` has. `state` is
-> a CI step (`ci.yml`, gated on `proofs_state`), and **the margin is negative
-> before the OS is counted**: the measured peak is 16 418 144 256 bytes and a
-> `ubuntu-latest` runner is advertised at 16 GB — 16 000 000 000 bytes — so the
-> single largest CBMC process is already 418 MB over the machine's whole RAM,
-> with the kernel, the runner agent and cargo still to fit. Three ways out, and
-> the one that is **cheapest to reverse is the first**: a larger `runs-on:` label
-> is one line, moves no floor and re-measures nothing. Shrinking a `cfg(kani)`
-> constant across `rsk-fido` (`CredMgmtState::rp_index` alone is 1 KiB of
-> symbolic struct) changes every existing proof's domain, owes each one a "what
-> stops being proved", and cannot be undone without re-measuring the ratchets a
-> second time. Moving the crate to a weekly-only tier is one commit but takes
-> `rsk-fido` out of PR-time proof coverage, which is a gate weakening rather than
-> a scheduling change. The other six rows were NOT re-measured; their harness and
-> cover counts moved with the ratchets and their timings are the 2026-08-26
-> reading.
+The following timings were measured with Kani 0.67.0 on an 18-core Apple
+M5 Pro with 48 GB RAM and macOS 27. The runs date to 2026-08-26 except
+for `state`, which was remeasured after the authorization slice. Solve
+sums the per-harness verification times. Wall includes compilation.
+Peak measures the largest individual process with `/usr/bin/time -l`.
 
-Every tier came back at exactly the floor it carried that day: the four weekly
-shards ran separately in the same session and checked the same harness names as
-`all` did, compared name by name out of the four logs against `all`'s own
-listing, for 3763 s of solving against `all`'s 3735 s. That count was the `all`
-roster **of the 2026-08-26 tree: 89 names**. The same tier is **today's
-`FLOOR_all` of 108** — the `all` row above, nineteen harnesses later — and the four
-weekly floors still sum to it, because the shards partition the crates and
-`kani.sh` refuses to run when they stop. The count adds up; the *solving* does
-not, which is what 3763 s against 3735 s says. So `FLOOR_all` and `COVERS_all`
-are numbers a run has reached, and the reading they have reached is the 89 —
-moving it onto the 108 takes a fresh run of the four shards.
+| Tier | Solve | Wall | Peak | Slowest harness |
+|---|---|---|---|---|
+| `pr` | 229 s | 251 s | 2.8 GiB | `rsk-usb::no_buffer_overrun_after_any_single_frame`, 39 s |
+| `state` | 1341 s | 1365 s | 15.3 GiB | `rsk-fido::…_at_call_site`, 6 m 06 s |
+| `all` | 3735 s | 3770 s | 19.0 GiB | `rsk-phy::serialize_parse_roundtrip`, 19 m 07 s |
+| `light1` | 528 s | 538 s | 9.3 GiB | `rsk-fido::…_at_call_site`, 5 m 35 s |
+| `light2` | 1289 s | 1300 s | 8.9 GiB | `rsk-rsa::sieve_step_keeps_residues`, 17 m 38 s |
+| `light3` | 162 s | 176 s | 2.4 GiB | `rsk-usb::no_buffer_overrun_after_any_single_frame`, 36 s |
+| `heavy` | 1785 s | 1788 s | 19.9 GiB | `rsk-phy::serialize_parse_roundtrip`, 18 m 35 s |
 
-Two figures this page carried are refuted by that run rather than confirmed.
-`rsk-phy`'s tier peaks at **19.9 GiB** against the 11.1 GB recorded for the
-harness alone while it still lived in `rsk-rescue` — not a like-for-like pair,
-and not a close one either, wrong in the direction that makes `heavy`'s own job
-more necessary rather than less. And `light3`'s slowest harness is not
-`rsk-mldsa`'s rounding round-trips: all four of those together take 3.7 s, and
-the shard's cost is `rsk-usb` at 54 s and `rsk-led` at 36 s. So the three shards
-are balanced 528 : 1289 : 162 s, and the crate placed in `light3` to weigh it
-down weighs nothing. Left as it is on purpose — re-balancing moves harnesses between
-shards and every shard floor with them, which is a change to make deliberately
-and not as a side effect of measuring.
+- On 2026-08-26 all four weekly shards together verified the same 89
+  harness names as `all`, checked against the individual logs. The shards
+  took 3,763 seconds of solving and 3,802 seconds of wall time together.
+  The separate `heavy` job isolates the peak memory use of `rsk-phy`.
+  On `light3`, USB and LED took 54 and 36 seconds respectively, compared
+  with 3.7 seconds for the four ML-DSA rounding harnesses.
+- On 2026-10-05 `pr` verified 70 harnesses and reached 58 covers with
+  418 seconds of solving. The [OTP campaign](testing-campaigns.md#otp-hid-fuzz-oracle-and-copy-proofs)
+  describes the added CRC and slot-domain abstractions.
+- After three credential-management proofs started exercising
+  `verify_cm_token` with real `pinUvAuthParam` values, `state` solving
+  rose from 546 to 1,341 seconds and peak memory from 9.3 to 15.3 GiB.
+  Two HMAC evaluations alone took 233 seconds in an isolated harness.
+  The new peak of 16,418,144,256 bytes exceeds a 16 GB machine's capacity.
+  Reducing a bound to fit a runner would change the scope of the proof.
+- On 2026-08-23, CI run `32621720655` at `06813cc1` took 20 m 33 s,
+  54 m 52 s, 4 m 59 s and 1 h 33 m 41 s for `light1`, `light2`, `light3`
+  and `heavy` respectively. The full roster at that revision had 66
+  harnesses, with 17 in `light1` and 21 in `light2`. Those measurements
+  apply only to that revision.
 
-**Where each of these has actually run.** The four weekly shards are the CI half.
-`deep-checks.yml` run 32621720655, the Sunday cron of 2026-08-23, took `light1`
-20 m 33 s, `light2` 54 m 52 s, `light3` 4 m 59 s and `heavy` 1 h 33 m 41 s on
-hosted `ubuntu-latest` runners, all four inside the 6 h job cap — and only one of
-the four is a reading of the roster above. That run was `main` at `06813cc1`,
-where `FLOOR_all` was 66 against today's `FLOOR_all` of 108, `light1` carried 17
-harnesses against today's `FLOOR_light1` of 36 and `light2` 21 against today's
-`FLOOR_light2` of 34. A run that proved 17 of `light1` is not evidence for a
-`light1` floor of 36.
-
-By *cost* it reads better than by count, and the two answers should not be
-conflated. Every harness the three shards have gained since is in one crate each
-— `rsk-fido` 3 → 14 in `light1`, `rsk-fs` 5 → 13 in `light2`, `rsk-usb` 3 → 9 in
-`light3` — and the single harness that dominates any of them,
-`rsk-rsa::sieve_step_keeps_residues` at 82% of `light2`, was in that run already.
-So the times are better evidence than the floors are. `heavy` needs no such
-correction at all: 5 harnesses and 1 cover then and now, over a proof file
-`189f24c` moved byte-identical. It is also the job that died twice while this
-split was being drawn, which makes its 1 h 33 m 41 s the figure that mattered.
-The three `light*` floors still owe a reading, and the next Sunday cron is the
-first that can give them one.
-
-`all` is the maintainer's half and stays off CI by arithmetic: one job costs what
-the four cost between them, which on this machine is 3770 s of wall clock against
-their 3802 s. It runs where the table says.
-
-None of the fourteen figures in the Harnesses and Covers columns is kept by hand, and
-neither are `kani.sh`'s `FLOOR_*`/`COVERS_*`. `scripts/kani_gate.py` counts the
-tree's `#[kani::proof]` and `kani::cover!` per tier — comments stripped, since two
-`*_kani.rs` files discuss `kani::cover!` in prose — and fails the merge gate on
-any of the four copies that disagrees, in either direction. They *had* been kept
-by the instruction "raise it in the commit that adds one", and `FLOOR_all` drifted
-to 64 against a tree of 65: one harness could have gone missing under a floor that
-still passed.
+### Runner limits
 
 `pr` passes `--harness-timeout 5m`. That cap is
 the tripwire on the tier assignment: a fast-tier harness that grows past it
@@ -1035,18 +921,18 @@ CI runs the tiers above, from this same script (rustup-based, version pinned,
 `~/.kani` cached — Kani is the one tool outside the nix shell). `ci.yml`'s
 `proofs` job runs `pr` on any change under `crates/`, and adds `state` when the
 diff reaches `rsk-fido`, `rsk-fs`, `rsk-store` or `rsk-wipe` — the surface those
-sequence proofs are about (`scripts/ci-scope.sh`, `PROOFS` / `PROOFS_STATE`,
+sequence proofs are about (`scripts/ci/ci-scope.sh`, `PROOFS` / `PROOFS_STATE`,
 both covered by its `--self-test`). `deep-checks.yml`'s weekly `kani` job runs the
 three `light*` shards and `heavy`, one runner each, which together are `all`.
 
-`scripts/kani_gate.py` is in the merge gate and holds the tiers to their word:
+`scripts/checks/kani_gate.py` is in the merge gate and holds the tiers to their word:
 the `all` tier must be exactly the crates carrying a `#[kani::proof]` less the
 exclusion below, every other tier a non-empty subset of it, every tier both run
 by a CI row and written on this page, and no workflow or page may hand-write a
 `cargo kani … -p …` roster of its own. That guard exists because the row named
 "prove every harness" was running 29 of 49, and because commenting the `run:`
 line out once left the file's other copies agreeing with each other over a job
-that proved nothing. Its own mutation table is `scripts/test_kani_gate.py`.
+that proved nothing. Its own mutation table is `scripts/tests/test_kani_gate.py`.
 
 One crate is deliberately off the tiers. `rsk-bench`'s `summarize` sorts
 `samples[warmup..]`, whose length is symbolic, so CBMC unwinds it unbounded and
@@ -1066,58 +952,21 @@ harness names — three in `rsk-fido`, `NoCrossTransportTouchConsumption` in
 `rsk-device` — so those four read model → code → harness by grep.
 
 It exists because Kani proves a property over *one call* and RS-Key's dangerous
-defects have lived in *orderings*. It is a **design artefact, not a proof of the
-firmware**: a green run is a statement about the model. `formal/README.md` is
-its scope statement — what it covers, where it departs from the firmware **and
-in which direction**, the mutation experiment that keeps its invariants
-falsifiable, and the counterexamples it has produced on the shipped tree. Read
-that before quoting a result from it.
+defects have lived in *orderings*. A green run applies to the model. Read the
+[model guide](../../formal/README.md) and [limitations](../../docs/assurance-bounds.md)
+before quoting a result.
 
 ```sh
 nix develop            # exports TLA2TOOLS_JAR; the JVM comes with it
-cd formal && ./gen-configs.sh && ./run-tlc.sh safety   # the tier CI runs
+./formal/run-tlc.sh safety   # generates the matrix before running the tier
 ```
 
-<!-- run-count-tlc-roster:start -->
-<!-- Generated by scripts/run_count_gate.py --write; do not edit. -->
-`safety` is the nine shipped models, the 108 mutation switches that have a
-configuration family of their own (110 `Bug*` switches exist;
-`BugDeadTokenAuthorized`, `BugRecordWriteBeforeRearm` have none), floors and
-the vacuity check.
-<!-- run-count-tlc-roster:end -->
-
-That tier is `deep-checks.yml`'s weekly `formal` row, which also fires on any
-push touching `formal/`. `liveness` is the temporal half and is not in CI: it
-needs a 12g heap. `all` is both. Tier membership lives in `formal/run-tlc.sh`.
-
-<!-- run-count-tlc-measured:start -->
-<!-- Generated by scripts/run_count_gate.py --write; do not edit. -->
-Both tiers are measured runs, not sums. On 2026-10-09, on the Apple M5 Pro (18
-cores) of the Kani table above at the default `WORKERS=2`, `safety` came back
-over **262 configurations in 9469 s — 26 GREEN, 236 RED, and not one row that
-missed what `floors.txt` asks of it**; `liveness` took **3185 s** for its 4, at
-the heap that file gives each of them.
-<!-- run-count-tlc-measured:end -->
-
-Every number in that paragraph is counted out of `formal/runs.toml`, which keeps
-the runner's own matrix per tier; `scripts/run_count_gate.py` writes the
-paragraph and refuses a run-count typed anywhere else on this page. CI has the
-`safety` half: `deep-checks.yml` run 32684551258 discharged it in 1 h 14 m 47 s
-against a 120-minute cap.
-
-> **That cap is the thing to watch, and the margin shrank once already.**
-> `safety` was 2003 s here before the token-less `makeCredential` widening, and
-> `Shipped.cfg` alone went 48 679 968 distinct to the count the generated
-> paragraph above prints — which is why what it costs now is not typed here.
-> The CI figure was measured on that older tree, so scaling it by the ratio
-> between the two local readings is the only projection available, and it
-> leaves the row minutes of headroom rather than the three quarters of an hour
-> it used to have. Nothing has timed out — that is a projection off one local
-> ratio, not a measurement of the runner — but the next model widening should
-> re-measure the CI row before assuming it fits. `liveness` has no CI row and is
-> the maintainer's, and
-`Liveness_Full.cfg` is nobody's yet — `floors.txt` reserves it a 24 GB heap that
-no run has asked for.
+The [formal model chapter](../../docs/formal.md#recorded-runs) shows the
+results from [runs.toml](../../formal/runs.toml). Run
+`python scripts/checks/run_count_gate.py --report` to check and print them
+locally. CI runs safety in shards. The liveness tier runs locally with the
+heap settings in [floors.txt](../../formal/floors.txt). The full liveness
+configuration is a separate manual experiment.
 
 The emulator CI also records raw security-state snapshots from the real
 `21_pin_webauthn` suite and replays them against `RSKeySecurityState`. R4a
@@ -1141,24 +990,10 @@ destructive HIL script performs the same check across physical USB power loss.
 See [Cross-reset refinement pilot](../../docs/reset-refinement.md) for the abstraction
 boundary, measurements, and the still-required per-board HIL witness.
 
-The companion co-refutation run asks whether production tests reject those
-same semantic defects.
-
-<!-- run-count-comutate-roster:start -->
-<!-- Generated by scripts/run_count_gate.py --write; do not edit. -->
-The original phase-2 baseline is fixed at 31 rows, and the full 103-entry live
-roster runs weekly.
-<!-- run-count-comutate-roster:end -->
-
-Which of those rows a code-level harness kills, and which are unreachable by
-construction, is the generated table in `formal/README.md` and is not restated
-here; `check-assurance.sh` rejects a stale copy of it.
-
-```sh
-python scripts/comutate.py --lint
-python scripts/comutate.py run
-python scripts/comutate.py run --write-readme  # full run, then refresh its table
-```
+The [mutation table](../../docs/assurance-vector.md#model-and-code-mutations)
+lists the expected outcomes. Run `python scripts/checks/comutate.py --lint`
+to check the register and patches, then `python scripts/checks/comutate.py run`
+to measure whether each test or proof detects its designated change.
 
 ## Formal claims — what is and is not verified
 
@@ -1181,11 +1016,9 @@ is measured; nothing in it is an aspiration.
 > are linked by unit tests and sampled power-cut fuzz, not by that proof. On top
 > of that sits a
 > **TLA+ model** of the authenticator's security state.
-> <!-- run-count-shipped-row:start -->
-> <!-- Generated by scripts/run_count_gate.py --write; do not edit. -->
-> TLC checks 11 named invariants exhaustively over 108 618 956 distinct states at
-> the firmware's own PIN-retry constants.
-> <!-- run-count-shipped-row:end -->
+> TLC explores the bounded model at the firmware PIN retry limits.
+> The [recorded runs](../../docs/formal.md#recorded-runs) give the checked
+> invariants and distinct state count for `Shipped.cfg`.
 > **That is a result about the model, not about the
 > firmware binary**: it is only as good as the model's fidelity to the code.
 > Citations and co-refutation are maintained by hand; a bounded emulator trace
@@ -1316,7 +1149,7 @@ corpus directories from it. Each adaptation and source revision is recorded in
 `third_party/corpus/README.md`. These inputs carry no expected response codes.
 
 Three other ecosystems' own conformance suites live in
-[third_party/](https://github.com/TheMaxMur/RS-Key/tree/main/third_party) —
+[third_party/](https://github.com/RS-Key/RS-Key/tree/main/third_party) —
 pico-fido's, pico-openpgp/Gnuk's and Yubico's `ykman` and `python-fido2` device tests — and
 `tests/third_party.py` runs them against RS-Key:
 
@@ -1336,7 +1169,7 @@ and interface tests are deselected, as are the applications RS-Key has none of
 The selected python-fido2 modules exercise PRF (including `evalByCredential`
 and registration-time evaluation), largeBlob checksums and capacity, credBlob,
 credential management, algorithm negotiation, allow/exclude lists and getInfo.
-The upstream fixtures run both PIN protocols. `scripts/usbip-guest.sh` runs
+The upstream fixtures run both PIN protocols. `scripts/testing/usbip-guest.sh` runs
 this suite with the real HID backend; the external plugin supplies selection,
 an initial reset and the emulator's power-cycle stand-in.
 
@@ -1351,19 +1184,20 @@ one that upstream had corrected.
 The one thing repaired in place is a suite's own harness: a test that raises in
 its own Python before a byte reaches the device measures nothing, so listing it
 would record only that it is broken. Those edits are marked at the site and in
-[third_party/README.md](https://github.com/TheMaxMur/RS-Key/blob/main/third_party/README.md).
+[third_party/README.md](https://github.com/RS-Key/RS-Key/blob/main/third_party/README.md).
 
 Running an upstream corpus shows conformance on the cases it covers; it is not a
 security audit.
 
 ## Without a board — the emulator
 
-`tools/emu` runs the applet crates on the host and serves CTAPHID and APDUs over
+`rsk-emu raw` runs the applet crates on the host and serves CTAPHID and APDUs over
 TCP, so the suites above can run with no hardware attached:
 
 ```sh
-nix develop -c cargo run --manifest-path tools/emu/Cargo.toml \
-  --target "$HOST" -- --store ./emu.store
+nix develop -c python3 scripts/emu-cargo.py build --locked --release --target "$HOST"
+"target/emu/$HOST/release/rsk-emu" raw --store ./emu.store
+# In a second terminal
 nix develop -c python tests/emu.py tests/11_fido_makecredential.py
 ```
 
@@ -1373,7 +1207,7 @@ opcode, so no test file changes and neither hidapi nor pyscard need be installed
 **42 of the 52 suites pass**, FIDO and card alike (two want `--pin`, one wants
 `--yubico`; a 43rd needs an enrolled `ed25519-sk` key and skips without one); the
 other 9 are refused by name with their reason and exit 77 — they need raw USB,
-python-fido2, or hardware, and `tools/emu/README.md` lists which is which. The
+python-fido2, or hardware. `tests/emu.py` explains each skip. The
 store underneath is the device's own (`crates/rsk-store`) over a mock NOR flash
 with the board's geometry, so the suites run against a log-structured ring that
 migrates and reclaims — not a map that overwrites in place. A harness that cannot
@@ -1388,10 +1222,10 @@ One command runs everything that needs no board — the suites above plus the
 vendored OpenPGP conformance suite, each against a fresh flash image:
 
 ```sh
-nix develop -c ./scripts/emu-suites.sh
+nix develop -c ./scripts/testing/emu-suites.sh
 ```
 
-That is what CI runs (`.github/workflows/emulator.yml`), on pull requests and
+That is what CI runs (`.github/workflows/integration.yml`), on pull requests and
 nightly. It is the answer to the oldest gap in this table: `tests/*.py` were
 hand-run against a flashed key, so nothing caught a *test* that had rotted — and
 several had.
@@ -1403,7 +1237,7 @@ change to what the device advertises fails the run unless a rule in
 rules that allow any value — written for a key whose state can differ.
 
 It builds the emulator with `debug_assert!` and overflow checks on, and so does
-`scripts/usbip-suites.sh` below. A plain `--release` build turns both off, and a
+`scripts/testing/usbip-suites.sh` below. A plain `--release` build turns both off, and a
 false assertion or a wrapped counter in an applet then answers on as if nothing
 happened. Nothing in the tree branches on `cfg(debug_assertions)`, so the suites
 drive the same command surface either way.
@@ -1422,12 +1256,12 @@ OpenPGP through `opensc-pkcs11.so`, as ssh and a browser do, and diffs each resu
 against the reference beside it. A YubiKey 5.8.0 provisioned the same way answers PIV
 identically; its OpenPGP differs only where RS-Key keeps RSA-1024 and MSE. Needs
 Linux and root; the emulator itself can stay on a Mac, because USB/IP is
-network-transparent. See `tools/emu/README.md`.
+network-transparent. See [USB tests](../../docs/emulator/protocol-tests.md#usb-tests).
 
-`scripts/usbip-suites.sh` is that run in one command, and it is what CI calls:
+`scripts/testing/usbip-suites.sh` is that run in one command, and it is what CI calls:
 
 ```sh
-nix develop -c ./scripts/usbip-suites.sh   # Linux only
+nix develop -c ./scripts/testing/usbip-suites.sh   # Linux only
 ```
 
 A GitHub-hosted runner cannot supply `vhci_hcd` — it cannot load a module, and
@@ -1449,14 +1283,13 @@ about enumeration or interface order. The applet wiring
 *is* shared (`crates/rsk-device`), so a routing or gating bug does show up here;
 what is still written twice is the worker's sequencing and the board's own
 `firmware/src/{main,worker,presence,led}.rs`
-([tools/emu/README.md](https://github.com/TheMaxMur/RS-Key/tree/main/tools/emu)
-lists the gaps). A green emulator run is a protocol result, not a device result.
+(see [emulator limitations](../../docs/emulator/limits.md)). A green emulator run is a protocol result, not a device result.
 
 ### The image itself — `--image`
 
 The external picoem fork includes the TrustZone isolation model and the ARM
 Linux build fix: affinity helpers compile only on x86_64 hosts supported by its
-threaded runtime; ARM hosts use the serial emulator. `tools/emu/Cargo.toml` and
+threaded runtime; ARM hosts use the serial emulator. `rsk-emu/Cargo.toml` and
 `Cargo.lock` pin the exact fork commit. The gate resolves that checkout through
 Cargo metadata and runs both model libraries' formatting, Clippy and unit tests.
 Publish the pinned fork commit before publishing an RS-Key revision that uses it;
@@ -1465,27 +1298,27 @@ cache.
 
 `--image <elf>` closes most of that gap: the same ports serve the firmware ELF,
 cold-booted through the real bootrom on an emulated RP2350
-([picoem](https://github.com/TheMaxMur/picoem), pinned in `tools/emu/Cargo.toml`),
+([picoem](https://github.com/RS-Key/picoem), pinned in `rsk-emu/Cargo.toml`),
 with the USB controller, OTP, the QMI and its NOR flash, the SHA-256 block and the
-TRNG modelled in `tools/emu/src/image/`. A host controller inside the emulator
+TRNG modelled in `rsk-emu/chip/`. A host controller inside the emulator
 enumerates the image and carries the sockets over its endpoints, so what answers
 is the board's `main.rs`, worker, USB stack and flash driver, not a second copy:
 
 ```sh
 nix develop -c bash scripts/build.sh --features no-touch
-nix develop -c cargo run --release --manifest-path tools/emu/Cargo.toml \
-  --target "$HOST" -- --image target/trustzone/combined.elf \
+nix develop -c python3 scripts/emu-cargo.py build --locked --release --target "$HOST"
+"target/emu/$HOST/release/rsk-emu" raw --image target/trustzone/combined.elf \
   --store ./image.store
 ```
 
-Over the `tests/emu.py` sessions of `scripts/emu-suites.sh` it passes the same 54
+Over the `tests/emu.py` sessions of `scripts/testing/emu-suites.sh` it passes the same 54
 suites the applet backend passes and refuses the same 11 (bcdDevice 0x0A88), in
 about three times its wall time. Time is held to the wall clock, so the §6.6
 window and the keepalives keep their meaning; one busy core runs at about the
 board's speed, two slower (an RSA-2048 keygen: 13.6 s, the board's ~4.3 s). Presence and identity are the image's own: a no-touch build, and a
 `VIDPID=Yubikey5` build for the Yubico session. `--store` is the whole flash, with
 the OTP beside it. What it still is not is silicon: every model goes as deep as
-the bootrom and the image reach, no deeper. `tools/emu/README.md` has the rest.
+the bootrom and the image reach, no deeper. See [combined images](../../docs/emulator/protocol-tests.md#boot-a-combined-elf).
 
 Neither backend models XIP-cache misses. Measure getInfo latency on an idle
 board with `nix develop -c python tests/105_fido_getinfo_latency.py`.
@@ -1494,12 +1327,12 @@ board with `nix develop -c python tests/105_fido_getinfo_latency.py`.
 #### Display image testing
 
 `--image display.elf --display --headless` runs an ordinary Waveshare display
-build without opening a window. `tools/emu/image_display.py` reads ST7789 pixels and sends
+build without opening a window. `scripts/emu/scripts/image_display.py` reads ST7789 pixels and sends
 touches through I2C1. It drives registration, sign-in, cancellation and PIN
 entry over the firmware's USB endpoints. Its shuffled-keypad tests read the
 visible digits, and its SRAM checks include a planted-PIN control. Each run
 retains the ELF, emulator, frame captures, stack and transport samples.
-See the [image laboratory instructions](../../tools/emu/README.md#image-laboratory).
+See the [image laboratory instructions](../../docs/emulator/protocol-tests.md#image-laboratory).
 These results cover the modelled board; electrical and optical measurements
 still need hardware.
 
@@ -1513,7 +1346,7 @@ the firmware's commands. PIO differential tests compare the bulk advance with
 individual system clocks, including divider rewrites, FIFO wake-up, side-set,
 counter wrapping and the fallback for other stalls and active machines.
 
-`tools/emu/image_assurance.py` drives image-only checks through an opt-in
+`scripts/emu/scripts/image_assurance.py` drives image-only checks through an opt-in
 `--inspect-port` on loopback: per-command SP high-water, whole-SRAM searches for
 known OATH, FIDO, PIV, OpenPGP and OTP secret material,
 release-to-current persistent-flash upgrades and cuts
@@ -1537,11 +1370,11 @@ of the Secure core0 stack and checked by the same operation runner.
 Core1's tail remains inside the stack measurement; its timeout follows emulated
 time, with a separate host progress bound. Every RSA size has a planted-factor
 control and independent verification of a signature from the generated key.
-The [image laboratory instructions](../../tools/emu/README.md#image-laboratory)
+The [image laboratory instructions](../../docs/emulator/protocol-tests.md#image-laboratory)
 describe the commands and limits, including why stack paint alone lies when
-the firmware sweeps its dead stack. `scripts/image-suites.sh` builds a partitioned
+the firmware sweeps its dead stack. `scripts/testing/image-suites.sh` builds a partitioned
 no-touch image and runs the basic, stack, operations and power-cut scenarios;
-the emulator workflow's `image` job runs it on pull requests and nightly.
+the integration workflow's `image` job runs it on pull requests and nightly.
 It also runs the hostile NS resource matrix, RSA session barriers and authorized
 fatal-fault recovery. `tests/106_trustzone_rsa_events.py` builds its disposable
 source copy outside the checkout, so Cargo does not merge two `.cargo/config.toml`
@@ -1552,7 +1385,7 @@ each scenario; this checks the copy and retained bytes, not silicon permissions.
 Release upgrades still need an explicit old-image fixture. These checks are
 evidence about the emulator's fault model, not analog flash cells.
 
-`tools/emu/image_picoboot.py` adds a privileged, isolated Linux run with real
+`scripts/emu/scripts/image_picoboot.py` adds a privileged, isolated Linux run with real
 `picotool` over USB/IP into the A4 ROM loader. It verifies SRAM/flash transfers,
 full firmware reload and reboot, preserved OATH state, refreshed USB/IP
 descriptors, the KV partition's write refusal, and raw/ECC OTP persistence and
@@ -1560,15 +1393,15 @@ refused bit clearing. It selects only its owned `vhci_hcd` device and unbinds
 that device's mass-storage driver during the session. Host regressions hold
 control and data completions until the final ACK, preserve BOOTSEL during
 transport handover, and exercise metadata refresh after each boot mode.
-See [the PICOBOOT runner](../../tools/emu/README.md#picoboot-through-usbip) for
-setup and retained evidence. The emulator workflow's `usb` job runs PICOBOOT
+See [the PICOBOOT runner](../../docs/emulator/protocol-tests.md#picoboot-through-usbip) for
+setup and retained evidence. The integration workflow's `usb` job runs PICOBOOT
 and MSC in its isolated NixOS guest, with a host-built partitioned no-touch
-image and picoem's hash-checked A4 ROM. `scripts/usbip-suites.sh` runs the same
+image and picoem's hash-checked A4 ROM. `scripts/testing/usbip-suites.sh` runs the same
 path locally on Linux and keeps
 reports and logs on success or failure; CI uploads that evidence without
 virtual flash or OTP contents. These runs are separate from the `image` job
 and do not validate physical OTP fuses.
-`tools/emu/image_msc.py` leaves the owned kernel mass-storage driver active,
+`scripts/emu/scripts/image_msc.py` leaves the owned kernel mass-storage driver active,
 reads the ROM's FAT16 directory and files, checks coexistence with `picotool`,
 refuses a damaged UF2 sector and reloads the complete UF2 through the virtual
 block device. Every payload and unchanged bytes outside the image are checked;
@@ -1583,7 +1416,10 @@ Secure buffer-validation counters.
 
 ## Host tools
 
-The three host tools are measured in their **own** workspaces, apart from the
+The 2026-10-15 results below use the original directory layout. The [current
+emulator tests](../../docs/emulator/protocol-tests.md) run against a separate checkout.
+
+The three host tools were measured in their **own** workspaces, apart from the
 crate workspace above. `tools/tui` and `tools/emu` are detached Cargo workspaces
 (their own manifests and locks); the CLI is the `rsk` Python package. None is a
 member of the `crates/` workspace, so none of their totals is folded into the
@@ -1850,27 +1686,9 @@ over TCP. The matrix still carries an untested row for the actual
 [Telesma](https://github.com/go-ctap/app) application: a protocol run does not
 exercise its user flows.
 
-## CI parity
+## Mutation results and resource limits
 
-`check.sh` and `check-assurance.sh` are plain bash over the Nix dev shell.
-CI runs each as its own job on every pull request (`check` and `assurance`),
-plus the `proofs` job — `scripts/kani.sh`, which cannot join `check.sh` because
-Kani is not in the dev shell — plus the advisory `mutants-diff` job, cargo-mutants
-over the lines the pull request touches (`scripts/mutants-container.sh --in-diff`, the
-same command the fix loop runs locally) — plus, on a runner with the board
-attached, the `tests/` scripts. The scheduled
-`deep-checks` workflow runs on two cadences. Daily: the Miri and fuzz commands
-from this page, both sharded across runners, a `repro` job that builds the
-hermetic firmware twice and requires bit-identical outputs
-([build.md](../../docs/build.md#nix-build-hermetic-no-dev-shell)), and an `llvm-cov` job
-that floors host-crate line coverage. Weekly, on Sunday: individual firmware
-feature-closure coverage reports, the full Kani roster with one runner per tier,
-the `cargo-mutants` sweep held against the accepted
-survivors in `scripts/mutants-accepted.txt`, the semantic
-co-refutation roster, TLC's formal safety tier and `check-assurance.sh` again
-over `main`. No hidden state.
-
-Run mutation sweeps through `nix develop -c ./scripts/mutants-container.sh`.
+Run mutation sweeps through `nix develop -c ./scripts/mutants/mutants-container.sh`.
 Docker supplies a Linux cgroup with a 4 GiB limit for the entire runner,
 zero swap, two CPUs and 256 processes. The fixed container name admits one
 runner per host; each runner executes one mutant and one test at a time.
@@ -1893,22 +1711,9 @@ timed it out or an allocation failed. Keep those resource terminations separate
 from assertion kills when reviewing the raw logs; they do not establish that
 an assertion noticed the intended defect.
 
-```mermaid
-flowchart TB
-    a["Merge gate — every commit / PR<br/>check.sh: fmt · clippy · host tests · firmware builds · size ratchet · audit · deny · vet · gitleaks<br/>check-assurance.sh (every PR; locally once before it): TLA+ plumbing · registries against prose<br/>proofs: Kani pr tier (+ state tier when the diff reaches it)<br/>mutants-diff (advisory): cargo-mutants over the PR's lines"]
-    b["Daily — deep-checks<br/>Miri (3 shards) · timed libFuzzer (4 shards) · repro (bit-identical build) · llvm-cov (coverage floor)"]
-    c["Weekly — deep-checks<br/>Kani all roster · cargo-mutants (against the accepted survivors)<br/>semantic co-refutation · TLC safety tier · check-assurance.sh"]
-    a ~~~ b ~~~ c
-```
+## CodeQL coverage
 
-One more workflow reports on a pull request and is deliberately absent from
-that diagram. `codeql.yml` runs GitHub's CodeQL over the Rust and Python
-sources — buildless (`build-mode: none`), since `firmware/` does not build on a
-host runner at all. It is advisory, not a gate: `check.sh` and
-`check-assurance.sh` are still the whole bar. It runs on pull requests and on demand only, so there is no default-branch
-baseline and findings surface on the PR itself.
-
-Not over *all* of them: `.github/codeql/codeql-config.yml` keeps the test
+`.github/codeql/codeql-config.yml` keeps the test
 suites, the Kani siblings, `fuzz/`, `tests/` and `third_party/` out. Those are
 where the KATs and fixtures live, and a hard-coded-key query cannot tell a test
 vector from a secret — measured, they were 229 of 289 first-run alerts. The
@@ -1917,7 +1722,7 @@ than found and filtered.
 
 ## Refactor metrics (advisory)
 
-`scripts/metrics.sh` is reconnaissance, **not** a gate. Run it to decide
+`scripts/metrics/metrics.sh` is reconnaissance, **not** a gate. Run it to decide
 *where* to refactor. It reports the heaviest functions by cognitive/cyclomatic
 complexity (rust-code-analysis), firmware size by crate and function
 (cargo-bloat), and generic monomorphization (cargo-llvm-lines). The tools are
@@ -1925,18 +1730,16 @@ pulled ad-hoc via `nix shell nixpkgs#…`, so they never join the pinned dev
 shell or a shipping build:
 
 ```sh
-nix develop -c ./scripts/metrics.sh            # applet handlers by default
-nix develop -c ./scripts/metrics.sh crates/rsk-piv/src
+nix develop -c ./scripts/metrics/metrics.sh            # applet handlers by default
+nix develop -c ./scripts/metrics/metrics.sh crates/rsk-piv/src
 ```
 
 Read the cognitive column, not cyclomatic: a high cyclomatic with a low
 cognitive is a flat serializer (a long `match` that just encodes), not a
 refactor target.
 
-The same signal has a ratcheted, automated sibling. `scripts/complexity_gate.sh`
-runs inside `check.sh`, on every pull request, and fails if any crate-library
-function crosses a
-cognitive-complexity ceiling (`COGNITIVE_CEILING`), catching a new hotspot the
+`scripts/metrics/complexity_gate.sh` rejects a crate-library function
+that crosses the cognitive-complexity ceiling (`COGNITIVE_CEILING`), catching a new hotspot the
 day it lands. Lower the ceiling as the peak falls; raise it only for a justified
 growth, in the same commit. `firmware/` is out of scope: it is embedded glue plus
 the trusted-display UI state machines, whose complexity is a separate concern.
@@ -2049,9 +1852,7 @@ Reports, executable/test-log/raw hashes, compiler/source bindings, semantic
 controls and gate logs are retained in `target/profile-coverage-20261010/`.
 Execution reuse requires a byte-identical freshly compiled binary and its actual
 current test roster; it is not eighteen independent executions of unchanged
-binaries. The full gate and assurance run passed, with final affected host suites,
-feature clippy, source registries and documentation checks completing the later
-test additions. This closes the host-profile coverage item; MC/DC implementation
+binaries. This closes the host-profile coverage item; MC/DC implementation
 remains deferred by the recorded decision, and device/C/backend scopes retain
 their own criteria.
 
@@ -2797,7 +2598,7 @@ both original timeout observations retain zero credit. Evidence is in
 
 The frozen roster's 24 pending OpenPGP occurrences are resolved against the
 current tree: twelve host tests pin eighteen, and six clamp or short-record
-comparisons are identities with a reason in `scripts/mutants-accepted.txt`.
+comparisons are identities with a reason in `scripts/mutants/mutants-accepted.txt`.
 
 `keys_limits_tests.rs` drives the public loaders over the maximum record the
 current writers emit. Wycheproof's RSA-4096 valid decryption case supplies
@@ -2836,7 +2637,7 @@ instead of falling through to the parsing loader. A present `[0x00]` verifier
 must stay absent for a status query rather than report retries. The
 40-occurrence run, its source binding and the per-mutant logs are in
 `target/mutants/openpgp-controls2/`; the accepted identities are in
-`scripts/mutants-accepted.txt`.
+`scripts/mutants/mutants-accepted.txt`.
 
 The OTP and terminate chunks added four host tests pinning six occurrences and
 six identities. The packed config layout is asserted at its spec offsets
@@ -3169,5 +2970,5 @@ assigned `0x0AA8` before integration with the newer TrustZone build.
 The [engineering history](trustzone-evidence.md#prototype-build-and-measurements) contains the
 image-backend commands and recorded keepalive, crypto and session-boundary
 checks from the initial prototype. The current combined image is exercised by
-`scripts/image-suites.sh`, separately from the native applet-backend sweep.
+`scripts/testing/image-suites.sh`, separately from the native applet-backend sweep.
 Manual image commands still require explicit emulator ports.

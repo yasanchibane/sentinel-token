@@ -19,9 +19,24 @@ fn every_navigation_tab_has_its_public_label() {
 }
 
 #[test]
+fn boot_shows_progress_but_only_live_operations_keep_the_panel_awake() {
+    for (status, busy, spinner) in [
+        (StatusKind::Boot, false, true),
+        (StatusKind::NoUsbData, false, false),
+        (StatusKind::Idle, false, false),
+        (StatusKind::Processing, true, true),
+        (StatusKind::Touch, true, true),
+    ] {
+        assert_eq!(status.is_busy(), busy, "{status:?}");
+        assert_eq!(status.shows_spinner(), spinner, "{status:?}");
+    }
+}
+
+#[test]
 fn every_status_and_audit_kind_has_its_public_label() {
     for (kind, label) in [
         (StatusKind::Boot, "Starting..."),
+        (StatusKind::NoUsbData, "No USB data"),
         (StatusKind::Idle, "Ready"),
         (StatusKind::Processing, "Working..."),
         (StatusKind::Touch, "Touch to confirm"),
@@ -291,6 +306,7 @@ fn display_rows_map_in_order() {
         DisplayEntry::Brightness,
         DisplayEntry::Sleep,
         DisplayEntry::Timeout,
+        DisplayEntry::Theme,
     ];
     assert_eq!(want.len() as u16, DISPLAY_ROWS);
     for (i, &e) in want.iter().enumerate() {

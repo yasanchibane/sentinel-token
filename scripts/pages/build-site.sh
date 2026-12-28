@@ -4,21 +4,21 @@
 #
 # Build the *versioned* documentation site into <out> (default: site/):
 #   main     -> <out>/            (root — the default version Pages serves)
-#   develop  -> <out>/develop/
+#   dev  -> <out>/dev/
 #   v*       -> <out>/<tag>/      (one dir per release tag)
 #
 # Each version is built from its own git ref in a throwaway worktree, with a
 # per-version mdBook site-url so absolute links and the 404 page resolve under
 # the right subpath. A versions.json manifest is written at the site root.
 #
-# Needs git + mdbook + mdbook-mermaid on PATH. CI runs it inside the nix shell;
+# Needs git, Python 3, mdbook and mdbook-mermaid on PATH. CI runs it inside the nix shell;
 # the repo must have every ref available (actions/checkout fetch-depth: 0).
 # Locally:  nix develop -c ./scripts/pages/build-site.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 OUT_ARG="${1:-site}"
-BASE="${PAGES_BASE:-/RS-Key/}"          # Pages base path; CI passes it from configure-pages
+BASE="${PAGES_BASE:-/}"                 # Pages base path; CI passes it from configure-pages
 case "$BASE" in */) ;; *) BASE="$BASE/" ;; esac
 
 rm -rf "$OUT_ARG"
@@ -63,8 +63,21 @@ build_version() {
     echo "build: $name ($ref) -> ${sub:-<root>}  site-url=$url"
     (
       cd "$wt"
-      mdbook-mermaid install . >/dev/null
-      MDBOOK_OUTPUT__HTML__SITE_URL="$url" mdbook build >/dev/null
+      export MDBOOK_OUTPUT__HTML__SITE_URL="$url"
+      if [ -f scripts/pages/assurance.py ]; then
+        # The assurance report checks emulator code at the revision of each
+        # book. Older versions carry that code in the firmware tree.
+        if [ -f scripts/checks/emu_source.py ]; then
+          unset RSK_EMU_SOURCE
+          RSK_EMU_PIN=$(nix eval --raw --impure --no-write-lock-file --expr \
+            '(builtins.getFlake (toString ./.)).inputs.rsk-emu.outPath')
+          export RSK_EMU_PIN
+        fi
+        ./scripts/docs.sh build >/dev/null
+      else
+        mdbook-mermaid install . >/dev/null
+        mdbook build >/dev/null
+      fi
     )
     mkdir -p "$dest"
     cp -R "$wt/book/." "$dest/"
@@ -77,7 +90,7 @@ build_version() {
 }
 
 build_version "$(resolve main)"    "main"    ""
-build_version "$(resolve develop)" "develop" "develop"
+build_version "$(resolve dev)" "dev" "dev"
 
 # Publish the newest PAGES_TAG_LIMIT tags (default 10; 0/empty/non-numeric =
 # every tag). Capped to bound CI wall-clock: rebuild-all rebuilds every version
@@ -107,7 +120,7 @@ fi
 cp "$SWITCHER" "$OUT/version-switcher.js"
 
 # versions.json — machine-readable index of what got published (main first,
-# then develop, then tags newest-first; consumed by humans / future tooling).
+# then dev, then tags newest-first; consumed by humans / future tooling).
 {
   printf '{\n  "base": "%s",\n  "versions": [\n' "$BASE"
   last=$(( ${#manifest[@]} - 1 ))
@@ -118,5 +131,27 @@ cp "$SWITCHER" "$OUT/version-switcher.js"
   done
   printf '  ]\n}\n'
 } >"$OUT/versions.json"
+
+python3 scripts/pages/social.py "$OUT"
+
+# Preserve links to the old book without building a second copy.
+if [ -d "$OUT/dev" ]; then
+  python3 - "$OUT" <<'PY'
+from html import escape
+from pathlib import Path
+import sys
+from urllib.parse import quote
+
+site = Path(sys.argv[1])
+for page in (site / "dev").rglob("*.html"):
+    path = page.relative_to(site / "dev")
+    alias = site / "develop" / path
+    alias.parent.mkdir(parents=True, exist_ok=True)
+    target = escape("../" * len(path.parts) + "dev/" + quote(path.as_posix()))
+    alias.write_text(f'<!doctype html><meta charset="utf-8"><title>RS-Key</title>'
+                     f'<meta http-equiv="refresh" content="0;url={target}">'
+                     f'<a href="{target}">Open the development manual</a>', encoding="utf-8")
+PY
+fi
 
 echo "done -> $OUT  (${#manifest[@]} versions)"

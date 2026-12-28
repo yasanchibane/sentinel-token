@@ -12,6 +12,9 @@ fn flash_rows_match_the_public_theme_colors() {
         crate::theme::SURFACE,
         crate::theme::KEY_BG,
         crate::theme::NAV_BG,
+        theme::Theme::Light.color(theme::PANEL_BG),
+        theme::Theme::Light.color(theme::SURFACE),
+        theme::Theme::Light.color(theme::KEY_BG),
     ] {
         let row = row(color.into_storage()).unwrap();
         let expected = color.into_storage().to_be_bytes();
@@ -35,7 +38,7 @@ fn dynamic_colors_do_not_alias_a_template() {
 
 #[test]
 fn runtime_template_building_matches_panel_quantization_and_wire_byte_order() {
-    let convert = std::hint::black_box(rgb565 as fn(u8, u8, u8) -> u16);
+    let convert = std::hint::black_box(rgb565 as fn([u8; 3]) -> u16);
     let build = std::hint::black_box(solid_row as fn(u16) -> [u8; ROW_BYTES]);
     for ((red, green, blue), expected) in [
         ((0, 0, 0), 0x0000_u16),
@@ -48,7 +51,7 @@ fn runtime_template_building_matches_panel_quantization_and_wire_byte_order() {
         ((128, 128, 128), 0x8410),
         ((255, 255, 255), 0xffff),
     ] {
-        let color = convert(red, green, blue);
+        let color = convert([red, green, blue]);
         assert_eq!(color, expected);
         assert!(
             build(color)

@@ -1,13 +1,12 @@
-# Git with the device
+# Sign Git commits and tags
 
-Two jobs you do with git and a hardware key: **sign** your commits and tags, and
-**authenticate** to push, pull, and clear the forge's 2FA / "confirm access"
-challenges. The same RS-Key handles both. They are just different credentials on
-it. Signing comes first. [Authentication and 2FA](#authenticating-push-pull-and-2fa)
-are at the end.
+<span id="git-with-the-device"></span>For commit and tag signing, choose SSH if you already use an
+[SSH security key](ssh.md) or OpenPGP if you use GnuPG. Both keep
+the signing key on the device.
 
-Signing keeps the key off the disk and takes a touch per signature. It has two
-flavours. RS-Key supports both:
+To push, pull or confirm access in a browser, follow
+[authentication and 2FA](#authenticating-push-pull-and-2fa).
+Your Git host handles those credentials separately from signing.
 
 | | SSH signing | OpenPGP signing |
 |---|---|---|
@@ -17,22 +16,26 @@ flavours. RS-Key supports both:
 | Touch / PIN | touch per signature | PIN once, then touch per signature (UIF) |
 | Best when | you only want commit signing, no GPG | you already use GPG, or want WoT |
 
-If you have no GPG setup and just want verified commits, use **SSH signing**. It
-is the smaller path. If you already keep a GPG identity, use **OpenPGP**.
+For a first test, use a scratch repository. [SSH signing](#ssh-signing)
+needs an [allowed signers file](#verify-locally) for local verification.
+[OpenPGP](#openpgp-signing) uses your GnuPG keyring. Run
+`git verify-commit HEAD` on the signed commit and compare the reported
+signer with the identity you expected.
 
 ## SSH signing
 
-Point git at your `-sk` public key and turn signing on:
+Run these commands inside the repository that should use the key.
+Use the public file from [SSH enrollment](ssh.md#enroll).
 
 ```sh
-git config --global gpg.format ssh
-git config --global user.signingkey ~/.ssh/id_ed25519_sk.pub
-git config --global commit.gpgsign true     # sign every commit
-git config --global tag.gpgsign true        # sign every tag
+git config --local gpg.format ssh
+git config --local user.signingkey ~/.ssh/id_ed25519_sk.pub
+git config --local commit.gpgsign true
+git config --local tag.gpgsign true
 ```
 
-Now `git commit` asks for one touch. Drop `--global` to scope it to a single
-repo (handy if only some repos should be signed by the device).
+Use `--global` in place of `--local` only if you want to apply the
+settings to all repositories. Stage a test change and sign it.
 
 ```sh
 git commit -m "…"          # touch the device when the LED blinks

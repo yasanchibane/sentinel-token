@@ -1,17 +1,18 @@
-# Fleet tooling
+# Manage a fleet of keys
 
-Inventory, identity verification, and offboarding for a fleet of RS-Keys.
-Three commands cover the lifecycle:
+<span id="fleet-tooling"></span>When a key comes back, check its identity before erasing any data.
+Start with [`rsk inventory list`](cli.md#running-it). Match the chip
+serial to your inventory, then [verify the enrolled public key](#identity-verification).
+A serial number by itself cannot authenticate the device.
+
+**Offboarding erases user data.** If the identity check fails, set the
+device aside and investigate the mismatch before [offboarding](#offboarding).
 
 | Command | Question it answers | Gates |
 |---|---|---|
 | `rsk inventory list` | *what is this key?* | none — touch-free, PIN-free |
 | `rsk inventory verify` | *is this the key we enrolled?* | touch; `--pin` if set |
 | `rsk offboard` | *wipe a returned key, keep proof* | typed confirmation, up to 3 touches |
-
-`list` reads only ungated state, so it is safe against a whole hub of keys.
-`verify` is the enrollment anchor. `offboard` is destructive and is the only
-one of the three that changes the device.
 
 ## Inventory
 
@@ -69,7 +70,7 @@ record carries all of them:
 | `aaguid` | the device AAGUID (hex) |
 | `backup` | `{sealed, has_seed}` — seed-export lifecycle |
 | `lock` | `{locked, unlocked}` — [soft-lock](soft-lock.md) state |
-| `org_attestation` | `{installed, chain_unusable, chain_sha256}` — `chain_unusable` is `true` for an installed key whose chain the device cannot read back whole, which `list` prints as `chain UNUSABLE` ([repair](attestation.md#provisioning)); `chain_sha256` comes only with a usable chain |
+| `org_attestation` | `{installed, chain_unusable, chain_sha256}` for P-256, with `pq_records: true` when the device reports any leftover PQ material. The field `chain_unusable` is `true` for an installed key whose chain the device cannot read back whole, which `list` prints as `chain UNUSABLE` ([repair](attestation.md#provisioning)); `chain_sha256` comes only with a usable chain |
 | `error` | populated if an applet threw mid-read |
 
 A foreign PC/SC reader that does not answer the rescue SELECT is skipped, not
@@ -98,21 +99,12 @@ rsk inventory verify --expect-key 66573f74ca06359a   # pin it (--pin if set)
 rsk inventory verify --expect-key 04ab…   # or the full 65-byte SEC1 pubkey
 ```
 
-Challenge-response against the device's attestation key: the host sends a
-fresh 16-byte challenge, the device signs it (vendor `AUDIT_CHECKPOINT`) with
-the ECDSA P-256 key derived from its OTP DEVK, and the host verifies the
-signature. The printed fingerprint (SHA-256 of the public key, first 16 hex
-digits) is the same one `rsk audit verify` prints. One identity anchor for
-both workflows.
+The host sends a fresh challenge with the vendor `AUDIT_CHECKPOINT`
+command. The device signs it with an ECDSA P-256 key derived from OTP DEVK.
+The fingerprint is the first 16 hex digits of the public key's SHA-256
+hash. It matches the value from `rsk audit verify`.
 
-```mermaid
-sequenceDiagram
-    participant H as Host
-    participant D as Device
-    H->>D: fresh 16-byte challenge
-    D-->>H: ECDSA-P256 signature (OTP-DEVK key) + public key
-    H->>H: verify signature, match fingerprint vs record
-```
+![The key signs a fresh challenge. The host checks the signature and compares the public key with the enrollment record.](../images/fleet-identity.svg)
 
 `--expect-key` accepts either form printed by a prior run: the 16-hex
 `fingerprint` or the full hex `att key` (65-byte uncompressed SEC1 point).
@@ -151,7 +143,7 @@ rsk inventory verify | sed -n 's/^\(serial\|fingerprint\) *: //p'
 ```sh
 rsk offboard                       # guided, typed confirmation, a replug, ~3 touches
 rsk offboard --report ret-42.json  # choose the receipt path
-rsk offboard --no-receipt          # wipe only — no preflight, no receipt file
+rsk offboard --no-receipt          # wipe only — no journal check or receipt
 rsk offboard --verify ret-42.json  # re-check a saved receipt, no device
 ```
 
@@ -163,13 +155,29 @@ as a JSON receipt. It needs **both interfaces** (CCID for the applet wipes,
 FIDO HID for the reset and the signature). If either is missing it refuses
 before touching anything.
 
+**Clear experimental PQ identities before offboarding.** From firmware
+`0x0C06`, even a classic build reports leftover PQ records. An active
+certificate, a pending key or an interrupted installation blocks `offboard`
+before the first wipe, including with `--no-receipt`. Run
+[`rsk fido attestation pq clear`](attestation.md#rotation-and-recovery)
+with the Client PIN and a PQ-capable build, then recheck the inventory.
+After a separate FIDO reset, set a new Client PIN before clearing the PQ
+records. A managed issuer must still revoke the previous certificate.
+Older firmware and older tools cannot make this check. Do not rely on an
+older receipt to establish the absence of PQ records.
+
+**PIV F9 survives offboarding from firmware `0x0BFD`.** The PIV reset
+restores the default management key and leaves the issuer able to attest
+new user keys. Revoke the enrollment or [rotate F9](piv.md#attestation)
+before reassignment. The receipt gives no evidence of an F9 rotation.
+
 **The receipt needs the audit journal, which is off by default.** The `RESET`
 event that makes the receipt mean anything is a journal entry, so on a device
 where [journalling](audit.md) was never enabled there is nothing to sign — and
 after the wipe there is no way back. `rsk offboard` therefore probes the journal
 state *before* the confirmation prompt and refuses, pointing at `rsk audit
 enable`. Enable it at provisioning time, or pass `--no-receipt` to wipe with no
-attestation at all — that flag skips the preflight, the checkpoint touch and the
+attestation at all — that flag skips the journal check, the checkpoint touch and the
 receipt file, so the run leaves no record of any kind.
 
 **The wipe is interrupted once, on purpose.** The FIDO reset is only accepted
@@ -291,7 +299,7 @@ device's own OTP DEVK. A wipe tool cannot forge it.
   `host_observations.steps.otp`
   records exactly which slots stayed (e.g. `slots [2] protected by access
   codes — NOT wiped`). A follow-up `rsk offboard` after recovering the code,
-  or a full [`rsk-wipe`](https://github.com/TheMaxMur/RS-Key/blob/main/rsk-wipe/README.md)
+  or a full [`rsk-wipe`](https://github.com/RS-Key/RS-Key/blob/main/rsk-wipe/README.md)
   flash nuke, covers that case.
 - **The CCID wipes are idempotent.** A failed FIDO reset is recorded in `steps`
   and the run still writes the receipt for what *was* destroyed, then exits
@@ -339,7 +347,7 @@ every later change behind a wipe. Changing a code needs the current one.
 key keeps only a salted hash of the code, and counts no wrong tries, as a
 YubiKey counts none: `--generate` gives a code nobody can guess, and a code a
 person made up can be. A factory reset from the [trusted display](display.md) or an
-[`rsk-wipe`](https://github.com/TheMaxMur/RS-Key/blob/main/rsk-wipe/README.md)
+[`rsk-wipe`](https://github.com/RS-Key/RS-Key/blob/main/rsk-wipe/README.md)
 erase clears a lost code; a YubiKey has no such way back. The lock also shuts
 RS-Key's own USB identity and LED records, which no code opens: `rsk hw` and
 `rsk led` are refused until it is cleared. The trusted display's own settings stay

@@ -15,8 +15,8 @@ power-cycle the board (hold BOOT, tap RESET — NOT re-flash) and run again: the
 INCREMENT is user-presence-gated — it is a flash write a host could otherwise
 cycle at will — so on a board with a button this waits for a touch, and `msg()`
 drains the KEEPALIVE(UPNEEDED) frames the transport streams meanwhile. The
-no-touch test image and `tools/emu` confirm on their own, and neither emits a
-keepalive; `tools/emu --auto-touch-ms 500` is what exercises the drain.
+no-touch test image and `rsk-emu` confirm on their own, and neither emits a
+keepalive; `rsk-emu raw --auto-touch-ms 500` is what exercises the drain.
 """
 import os
 import sys

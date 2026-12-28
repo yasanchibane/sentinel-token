@@ -3,49 +3,44 @@
 
 # Assurance case
 
-One argument, in four parts, for why RS-Key's security claims hold: what it
-promises, what it is defending against, where the trust boundaries run, and why
-the design and the implementation are expected to survive contact with each.
+**RS-Key is not formally verified.** Start with a claim below. Match it to a
+property in the [evidence vector](assurance-vector.md), then check
+the [bounds](assurance-bounds.md) for the method used.
 
-This page argues; it does not carry the evidence. Every claim below points at
-the page that does, and those pages are where a disagreement should be settled.
-It is deliberately short on adjectives and explicit about what it cannot
-justify — a residual named here is worth more than a claim nobody can check.
+The six claims below depend on the [threat model](#the-threat-model-in-brief)
+and the [trust boundaries](#trust-boundaries). For the evidence behind
+each defense, see the [implementation checks](#common-implementation-weaknesses-and-what-stops-them).
+Read the [residual risks](#residuals) before relying on a claim.
 
 ## What is claimed
 
-1. **Secrets do not leave.** The FIDO master seed, resident passkeys, OpenPGP
-   and PIV private keys, OATH and OTP secrets, and the PINs never cross the USB
-   boundary, and no protocol command exists that exports them — except the one
-   deliberate exception, [seed backup](guides/seed-backup.md), which is an
-   owner-initiated ceremony and is argued separately in
-   [threat-model.md](threat-model.md#seed-backup-the-deliberate-exception).
-2. **Use is gated on a human.** Operations that consume a key require the
-   authorizations their protocol defines — PIN or UV, physical touch, an
-   OpenPGP UIF, a PIV management key — and the gates are spent and enforced
-   before the key is touched, not after.
-3. **A hostile host cannot corrupt the device.** Every byte arriving over USB is
-   parsed by memory-safe code that either answers or refuses; no input sequence
-   produces memory corruption, a wedged transport, or a state the next boot
-   comes up softer for.
-4. **Interruption does not weaken it.** A power cut lands wherever the host
-   aims it, and what the device owes across one is that nothing comes back
-   weaker: an interrupted write leaves the old value or the new one, a committed
-   record still reads back, and no gate is softer on the next boot than it was
-   before.
-5. **At rest, flash alone is not enough.** On a device whose OTP master key is
-   burned, a full flash image does not yield the secrets it stores.
-6. **The build is the source.** A published release is reproducible from this
+1. **Secret export.** The FIDO master seed, resident passkeys, OpenPGP and
+   PIV private keys, OATH and OTP secrets, and stored PINs stay on the
+   device. The only USB command that exports any of these secrets is the
+   owner-initiated [seed backup](guides/seed-backup.md) for the FIDO
+   master seed. See the [threat model](threat-model.md#seed-backup-the-deliberate-exception).
+2. **Authorization.** Before using a key, the device enforces the protocol's
+   requirements for PIN or UV, touch, OpenPGP UIF or PIV management-key
+   authorization. The device consumes any single-use authorization before
+   touching the key.
+3. **Host input.** Memory-safe parsers process or reject USB input. The
+   security claim covers memory corruption, stalled transports and state
+   changes that would weaken protection on the next boot.
+4. **Interrupted writes.** Even if the host chooses when to cut power, an
+   interrupted write must leave the old or the new value. Committed records
+   must remain readable and access checks must survive reboot.
+5. **Flash dumps.** Once the OTP master key is burned, a flash image alone
+   cannot reveal the secrets it protects. Before the burn, an attacker with
+   the chip can reconstruct the seal root from on-chip state
+   ([production.md](production.md), [otp-fuses.md](otp-fuses.md)).
+6. **Release provenance.** A published release is reproducible from this
    repository and cryptographically tied to it.
-
-Claim 5 is conditional on purpose: before the OTP burn the seal root derives
-from on-chip state an attacker with the chip can reconstruct
-([production.md](production.md), [otp-fuses.md](otp-fuses.md)).
 
 ## The threat model, in brief
 
-The full statement is [threat-model.md](threat-model.md); it defines four
-attackers and the defences compose in tiers, each assuming the ones before it.
+The [full model](threat-model.md) covers four attacker scenarios and
+explains how network input reaches the device. Each layer of defense
+assumes the preceding layers hold.
 
 | Attacker | Position | Treatment |
 |---|---|---|
@@ -55,103 +50,98 @@ attackers and the defences compose in tiers, each assuming the ones before it.
 | Physical / lab attack | Decapping, glitching, probing | **Out of scope** — the RP2350 is not a secure element |
 | Network | — | No network interface exists |
 
-Two boundaries of the model are worth restating here because the rest of this
-page leans on them. A compromised, *unlocked* host can drive any operation the
-owner has already authorized — a security key attests presence and possession,
-not the intent of every byte — and touch requirements bound the rate rather
-than eliminate the class. And physical attacks are not merely unmitigated but
-architecturally out of reach: the claim is never "the key survives a lab", it
-is "the key survives the cable".
+A compromised host can use an unlocked key for operations the owner
+already authorized. A touch establishes presence and possession and limits
+the rate of operations. It cannot confirm every byte the host sends.
+Invasive physical attacks lie outside the device's design assumptions.
 
 ## Trust boundaries
 
-Six places where data or execution changes trust level. Each is a place where a
-mistake is a vulnerability rather than a bug.
+### B1. USB cable
 
-**B1 — the USB cable.** Everything inbound is attacker-controlled: CTAPHID
-frames, the CCID bulk stream, ISO-7816 APDUs, CTAP2 CBOR. Crossing inward means
-parsing; crossing outward means a status word or a signature, never key
-material. This is the boundary every fuzz target sits on.
+Treat CTAPHID frames, CCID bulk data, ISO-7816 APDUs and CTAP2 CBOR as
+attacker-controlled. Fuzz targets exercise these parsers. Responses such
+as status words and signatures keep key material on the device, subject
+to the seed-export exception above.
 
-**B2 — transport to worker.** USB and the transports run on a high-priority
-interrupt executor; applet dispatch runs in a single *worker* task on the
-thread executor that owns the flash and the TRNG outright
-([architecture.md](architecture.md#the-big-picture)). Ownership is the
-synchronization — there are no mutexes to get wrong — and the transports cannot
-reach persistent state except by handing the worker a request.
+### B2. Transport and worker
 
-**B3 — RAM to flash.** Secrets are sealed before they are stored, at one
-chokepoint rather than at each call site: `kbase = HKDF(serial_hash,
-otp_master_key)` keys the at-rest seals
-([architecture.md](architecture.md#flash-layout)). Crossing this boundary
-outward without a seal is the defect class the chokepoint exists to make
-visible.
+USB and the transports run on a high-priority interrupt executor. A single
+worker task on the thread executor dispatches applets and owns flash and
+the TRNG. This ownership provides synchronization without mutexes. The
+transports must submit a worker request to access persistent state
+([architecture.md](architecture.md#the-big-picture)).
 
-**B4 — the boot chain and the partition table.** The bootrom verifies the
-signed image before it runs; the shipped image then carries a partition table
-that denies the USB bootloader read and write over the KV range, while secure
-code keeps it ([build.md](build.md#the-partition-table)). The firmware's own
-provisioning and recovery complete *before* the USB pull-up, so a host never
-sees a half-initialized device ([architecture.md](architecture.md#boot-sequence)).
+### B3. RAM and flash
 
-**B5 — the owner.** Touch, the PIN, and on a display build the trusted screen,
-are the one channel a hostile host cannot drive. Everything that depends on
-"the human agreed" crosses here, which is also why the trusted display is where
-a display build's promises concentrate ([guides/display.md](guides/display.md)).
+All calls that persist secrets pass through a single sealing step. It
+uses `kbase = HKDF(serial_hash, otp_master_key)` for at-rest protection.
+A write that bypasses this step would expose unsealed material
+([architecture.md](architecture.md#flash-layout)).
 
-**B6 — source to artifact.** The gate, the release pipeline and the signing keys
-sit between a commit and a firmware image someone flashes. Provenance is
-published and verifiable ([supply-chain.md](supply-chain.md),
-[releases.md](releases.md)).
+### B4. Boot chain and partition table
+
+With Secure Boot enforced, the boot ROM verifies the signed image before
+execution. The image's partition table denies the USB bootloader reads and
+writes over the KV range while retaining Secure access
+([build.md](build.md#the-partition-table)). Provisioning and recovery finish
+before the USB pull-up, so the host sees a fully initialized device
+([architecture.md](architecture.md#boot-sequence)).
+
+### B5. Owner
+
+The owner supplies a PIN or touch when the protocol requires it. On
+display builds, the [trusted screen](guides/display.md) also lets the
+owner check the request independently of the host.
+
+### B6. Source and artifact
+
+Repository checks, the release workflow and signing keys connect a commit
+to the image you flash. Verify the published provenance using the
+[supply chain](supply-chain.md) and [release](releases.md) guides.
 
 ## Secure design principles, and where each one lands
 
-Saltzer and Schroeder's list, against what the tree actually does. The point of
-the exercise is the mismatches it would expose, so a principle that is only
-partly honoured says so.
+RS-Key applies Saltzer and Schroeder's principles as follows.
 
-**Economy of mechanism.** `no_std`, no mutexes; one worker owning flash and
-TRNG; the async executor supplying the concurrency an earlier design needed a
-second core and hand-rolled queues for. Less machinery is fewer states to get
-wrong. Partly honoured: there is one heap, which RSA's big integers and FIDO's
-boxed ML-DSA keys need and nothing else uses, and it wipes each block it frees.
+**Economy of mechanism.** The `no_std` firmware uses one worker for flash
+and the TRNG. An async executor replaces the second core and custom queues
+that the earlier design used for this concurrency. There are no mutexes.
+One exception adds complexity. RSA big integers and boxed FIDO ML-DSA
+keys share a heap that wipes each block on free. Nothing else uses it.
 
-**Fail-safe defaults.** `alwaysUv` ships on. The harder rule is the one learned
-from a defect: a flash read that *fails* must never be laundered into an
-absence, because absence is how this tree spells *no PIN set* and *not
-provisioned*. A probe whose absent arm would open a gate is answered fallibly
-or resolved to the restrictive arm ([threat-model.md](threat-model.md)).
+**Fail-safe defaults.** `alwaysUv` ships on. A missing record can mean
+that no PIN is set or provisioning has yet to run. Where absence would
+grant access, a failed read must propagate the error or select the
+restrictive result ([threat model](threat-model.md)).
 
-**Complete mediation.** Authorization is re-checked at use, not cached into a
-capability: a private-key operation re-reads its slot's algorithm attribute
-every time, and a PIN retry is *spent before* the comparison, so a power cut
-during verification cannot buy a free guess.
+**Complete mediation.** The device checks authorization at use. Each
+private-key operation reads its slot's algorithm attribute again.
+The retry counter charges attempts before PIN comparison so that cutting
+power cannot give the caller a free guess.
 
-**Open design.** AGPL-3.0-only, a published threat model, a published wire
-protocol ([protocol.md](protocol.md)), the formal models and their failures in
-the repository ([formal.md](formal.md)). The keys are the only secret; nothing
-rests on an unpublished mechanism.
+**Open design.** The AGPL-3.0-only source, threat model,
+[wire protocol](protocol.md) and [formal models](formal.md) are public,
+including the models' failures. Only the keys need to remain secret.
 
-**Separation of privilege.** Distinct authorities gate distinct things —
-OpenPGP PW1 and PW3, the PIV management key against the PIV PIN, touch against
-knowledge. The irreversible steps (secure-boot signing, OTP fuse burns) are a
-separate ceremony under separate keys, performed by a person, never by a build.
+**Separation of privilege.** OpenPGP separates PW1 from PW3. PIV separates
+the management key from the PIN. Touch and knowledge are independent.
+A person handles secure-boot signing and irreversible OTP provisioning
+with separate keys outside the build.
 
-**Least privilege.** The partition table denies the USB bootloader access to
-the KV store; applets own disjoint file-id ranges and a reset wipes exactly its
-own predicate; no applet crate may name another — the count is zero and
-`cargo deny` keeps it there ([architecture.md](architecture.md#crates)); CI
-workflows declare minimal permissions.
+**Least privilege.** The bootloader cannot access the KV store. Applets
+have disjoint file ID ranges and each reset clears only its own records.
+`cargo deny` enforces zero dependencies between applet crates
+([architecture.md](architecture.md#crates)). CI jobs request minimal
+permissions.
 
-**Least common mechanism.** The per-operation counters live in their own KV
-partition so their churn never forces compaction of long-lived records; the
-crate graph is tiered with every edge pointing strictly downward, generated and
-gated rather than asserted.
+**Least common mechanism.** Counters occupy a separate KV partition, so
+frequent updates avoid compacting long-lived records. The project generates
+and checks the crate graph. Every dependency points to a lower tier.
 
-**Psychological acceptability.** The LED and the touch button say what the
-device is waiting for; the trusted display says what is being signed. A gate
-whose reason is invisible gets clicked through, so the visible half is part of
-the mechanism, not decoration.
+**Psychological acceptability.** The LED and button indicate when the
+device needs input. The trusted display shows what the owner is signing
+so they can assess a request before approving it.
 
 ## Common implementation weaknesses, and what stops them
 
@@ -166,45 +156,35 @@ the mechanism, not decoration.
 | Secrets left in memory (CWE-226) | Zeroization on the paths that hold key material | [threat-model.md](threat-model.md#zeroization) |
 | Torn write / interrupted state (CWE-367 family) | Per-operation write ordering, stated where the code does it; refinement proofs over the store and reset | [store-refinement.md](store-refinement.md), [reset-refinement.md](reset-refinement.md) |
 | Downgrade and rollback (CWE-757) | Secure boot plus the OTP anti-rollback epoch; `bcdDevice` names the build precisely | [anti-rollback.md](anti-rollback.md) |
-| Hardcoded credentials (CWE-798) | Test keys exist only behind explicit build knobs; `gitleaks` runs in the pre-commit hook and in the one CI job no change can skip | [build.md](build.md) |
+| Hardcoded credentials (CWE-798) | Test keys exist only behind explicit build knobs; `betterleaks` runs in the pre-commit hook and in the one CI job no change can skip | [build.md](build.md) |
 | Vulnerable dependencies (CWE-1395) | `cargo audit`, `cargo deny` and `cargo vet` in the gate; pinned lockfiles; git dependencies restricted | [threat-model.md](threat-model.md#supply-chain--process) |
 
-The argument these rows share is structural rather than per-bug: each weakness
-is tied to a gate row that fails, so the countermeasure is checked on every
-change instead of being asserted once on this page. Where that is not true —
-and the next section is the list — it is said plainly.
+The checks above run on each change. The following limits still apply.
 
 ## Residuals
 
-What this case does **not** justify:
-
-- **Physical and lab attacks.** Out of scope by construction; the RP2350 is not
-  a secure element ([limitations.md](limitations.md)).
-- **A compromised unlocked host.** It can use what you have authorized. Touch
-  bounds the rate; nothing eliminates the class.
-- **Before the OTP burn**, at-rest sealing is not worth much: the root derives
-  from on-chip state a chip-level attacker can reconstruct.
-- **Hand-written cryptography.** `rsk-mldsa`'s constant-time posture is a
-  source-level claim — branch-free reductions, masked norm checks, no secret
-  division — not proven at machine code, and none of the post-quantum code has
-  had a third-party audit.
-- **Platform assumptions are assumptions.** What the silicon owes this design is
-  registered, and some entries are still pending a board measurement rather than
-  discharged ([platform-assumptions.md](platform-assumptions.md)).
-- **Per-site disciplines cannot be gated.** The fallible-probe rule above is
-  held by tests at each site and by review, not by a mechanical property; the
-  tree carries far more collapsing probes than fallible ones, and which class a
-  site belongs to is a judgment.
-- **One maintainer.** Review by a second pair of eyes is not a property this
-  project can currently claim
-  ([GOVERNANCE.md](https://github.com/TheMaxMur/RS-Key/blob/main/GOVERNANCE.md)).
+- **Physical and lab attacks.** The RP2350 lacks a secure element.
+  Invasive attacks fall outside the model ([limitations.md](limitations.md)).
+- **Compromised host.** While the key is unlocked, the host can use
+  authorized operations subject to the touch rate limit.
+- **Before OTP provisioning.** An attacker with the chip can reconstruct
+  the at-rest root.
+- **Hand-written cryptography.** The `rsk-mldsa` constant-time assessment
+  covers branch-free reductions, masked norm checks and the absence of
+  secret division in source. Machine-code behavior remains unproven.
+  None of the post-quantum code has had a third-party audit.
+- **Platform assumptions.** Some [silicon assumptions](platform-assumptions.md)
+  still await board measurements.
+- **Read failures.** Tests and review enforce error handling at individual
+  call sites. Most probes merge errors with absence. Reviewers must decide
+  where the distinction matters. No automated check makes that judgment.
+- **One maintainer.** Independent review is not guaranteed
+  ([GOVERNANCE.md](https://github.com/RS-Key/RS-Key/blob/main/GOVERNANCE.md)).
 
 ## Checking it yourself
 
-The gate is one command and CI runs exactly it, so the evidence behind this page
-is reproducible without special access: [testing.md](testing.md) for the layers,
-[reproducing.md](reproducing.md) for the evidence artifacts,
-[formal.md](formal.md) for the models and what they do and do not cover. A claim
-here that you cannot reproduce is a bug in this page; report it under
-[SECURITY.md](https://github.com/TheMaxMur/RS-Key/blob/main/SECURITY.md) if it
-is exploitable, and as an issue if it is not.
+Run the same checks as CI without special access. See the [test layers](testing.md),
+[reproduction instructions](reproducing.md) and [model scope](formal.md).
+If you cannot reproduce a claim, report the discrepancy. Follow
+[SECURITY.md](https://github.com/RS-Key/RS-Key/blob/main/SECURITY.md)
+for exploitable issues. Open a regular issue for other discrepancies.

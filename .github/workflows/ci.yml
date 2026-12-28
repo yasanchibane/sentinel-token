@@ -2,12 +2,12 @@
 # Copyright (C) 2026 RS-Key contributors
 
 # Jobs:
-#   changes — what this change can possibly affect (`scripts/ci-scope.sh`), so a
+#   changes — what this change can possibly affect (`scripts/ci/ci-scope.sh`), so a
 #             documentation edit does not build 24 firmware images. Gating is by
 #             `if:` on the jobs rather than `paths:` on the trigger: a skipped
 #             JOB still reports, a skipped WORKFLOW reports nothing, and the
 #             second kind is the one that quietly hides a missing check.
-#   docs    — the mdBook build + link check, gitleaks, and the workflow lint.
+#   docs    — the mdBook build + link check, Betterleaks, and the workflow lint.
 #             Always. It is the only job a documentation-only change runs, so the
 #             secret scan lives here too — `check.sh` runs it as well, and one
 #             that can be skipped is not a secret scan. Same argument for
@@ -18,7 +18,7 @@
 #             `nix develop -c ./scripts/check.sh` (docs/testing.md, "CI parity").
 #             Green locally means green here; no CI-only logic to drift.
 #   proofs  — the Kani harnesses this change can have broken: the fast tier of
-#             `scripts/kani.sh` on any crate edit, plus the security-state tier
+#             `scripts/testing/kani.sh` on any crate edit, plus the security-state tier
 #             (rsk-fido and rsk-fs — twelve minutes, one harness peaking at
 #             9.3 GiB) when the diff reaches the state those sequence proofs are
 #             about. Everything slower — the phy round-trip, the
@@ -26,12 +26,13 @@
 #             which runs the whole roster. Not part of `check.sh`: Kani is the one
 #             tool deliberately outside the nix shell (docs/testing.md).
 #   flavors — every feature combination of the firmware (no-touch ×
-#             advertise-pqc × fips-profile), the strong-pin / always-uv /
+#             advertise-pqc × fips-profile), both composite-pqc advertisement
+#             modes, the strong-pin / always-uv /
 #             strict-up behavior flavors (each with a pqc pair), and the
 #             trusted-display build, each packaged as a downloadable
 #             firmware-<flavor>.uf2 artifact.
 #   knob-builds — build smokes for the compile-time env knobs (docs/build.md),
-#             five parallel rows over `scripts/ci-knobs.sh`: all VIDPID presets,
+#             five parallel rows over `scripts/ci/ci-knobs.sh`: all VIDPID presets,
 #             FW_VERSION, XOSC_DELAY_MULT, FAKE_* test keys, and a check that the
 #             default build bakes this project's own RS-Key identity while the
 #             opt-in Yubico flavor bakes Yubico's (the vendor-mimicking ids are
@@ -39,10 +40,9 @@
 #   knobs   — the aggregate of those rows, and the name `main`'s ruleset requires.
 #             A required check has to be reported by a fixed name; a matrix
 #             reports one per row.
-#   assurance — the gate's second layer, `scripts/check-assurance.sh`: the TLA+
-#             plumbing and the registries held against the prose, run once
-#             before a pull request rather than per commit (AGENTS.md).
-#   miri-smoke — one APDU integration target under Miri on develop pushes.
+#   assurance — model and evidence checks, including toolchain and release
+#             inputs. Only PRs modifying existing guides rely on docs alone.
+#   miri-smoke — one APDU integration target under Miri on dev pushes.
 
 name: ci
 
@@ -51,7 +51,7 @@ name: ci
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, dev]
   pull_request:
 
 permissions:
@@ -68,6 +68,7 @@ jobs:
     outputs:
       firmware: ${{ steps.scope.outputs.firmware }}
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      guides_only: ${{ steps.scope.outputs.guides_only }}
       proofs: ${{ steps.scope.outputs.proofs }}
       proofs_state: ${{ steps.scope.outputs.proofs_state }}
     steps:
@@ -81,10 +82,11 @@ jobs:
       # shell injection.
       - name: what changed
         id: scope
+        shell: bash
         env:
           BASE: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
-        run: ./scripts/ci-scope.sh --github | tee -a "$GITHUB_OUTPUT"
+        run: ./scripts/ci/ci-scope.sh --github | tee -a "$GITHUB_OUTPUT"
 
   docs:
     runs-on: ubuntu-latest
@@ -100,8 +102,8 @@ jobs:
       - name: docs build + link check
         run: nix develop -c ./scripts/docs.sh check
 
-      - name: gitleaks
-        run: nix develop -c gitleaks detect --no-banner --redact
+      - name: Betterleaks
+        run: nix develop -c betterleaks git --config .betterleaks.toml --redact --no-banner
 
       # The same command check.sh's first row runs, for the one change shape that
       # skips check.sh: a `pages.yml`-only edit reads as docs_only.
@@ -112,7 +114,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    # A cold check can take almost 150 minutes. Leave time to save its caches.
+    # Build from source on every run. Only dependency downloads can cross runs.
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -125,13 +127,13 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: cargo-check-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
           restore-keys: cargo-check-${{ runner.os }}-
 
-      - name: check.sh — fmt, clippy, host tests, fips flavor, firmware builds, audit, deny, gitleaks
+      - name: check.sh — fmt, clippy, host tests, fips flavor, firmware builds, audit, deny, betterleaks
         timeout-minutes: 150
         run: nix develop -c ./scripts/check.sh
         env:
@@ -159,16 +161,9 @@ jobs:
             ~/.kani
             ~/.cargo/bin/cargo-kani
             ~/.cargo/bin/kani
-            ~/.cargo/registry
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
           key: kani-${{ runner.os }}-${{ env.KANI_VERSION }}
-
-      # Kani builds under its own pinned nightly into its own target dir, so this
-      # shares nothing with the `check` job's cache and needs a key of its own.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target
-          key: cargo-kani-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-kani-${{ runner.os }}-
 
       - name: install kani (rustup-based — not packaged in nixpkgs)
         run: |
@@ -176,15 +171,15 @@ jobs:
           cargo kani setup
 
       - name: prove the fast tier
-        run: ./scripts/kani.sh pr
+        run: ./scripts/testing/kani.sh pr
 
       # The expensive half, run only when the change reaches the state it is about
-      # (`scripts/ci-scope.sh`, PROOFS_STATE). A step, not a second job: the Kani
-      # install and the build cache above are most of the cost, and paying them
+      # (`scripts/ci/ci-scope.sh`, PROOFS_STATE). A step, not a second job: the Kani
+      # install and compilation are most of the cost, and paying them
       # twice to skip twelve minutes of solving is the wrong trade.
       - name: prove the security-state crates
         if: needs.changes.outputs.proofs_state == 'true'
-        run: ./scripts/kani.sh state
+        run: ./scripts/testing/kani.sh state
 
   flavors:
     needs: changes
@@ -197,6 +192,10 @@ jobs:
             args: ""
           - name: pqc
             args: "--features advertise-pqc"
+          - name: composite
+            args: "--features composite-pqc"
+          - name: composite-pqc
+            args: "--features advertise-pqc,composite-pqc"
           - name: fips
             args: "--features fips-profile"
           - name: fips-pqc
@@ -286,13 +285,9 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          # One key per flavour. Sharing it meant 24 jobs racing to write the
-          # same entry while each restored a `target/` another feature set had
-          # built — so a matrix whose whole point is that the rows differ was
-          # rebuilding from cold, and thrashing the cache doing it.
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: cargo-flavor-${{ matrix.name }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
           restore-keys: cargo-flavor-${{ matrix.name }}-${{ runner.os }}-
 
@@ -302,6 +297,10 @@ jobs:
       - name: build the Romu release package
         if: matrix.name == 'board-romu'
         run: nix build .#firmware-romu --no-link
+
+      - name: build the Token2 Pico release package with PIN+
+        if: matrix.name == 'board-token2-pico'
+        run: nix build .#firmware-token2-pico --no-link
 
       - name: package firmware-${{ matrix.name }}.uf2
         run: |
@@ -319,7 +318,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `scripts/ci-knobs.sh --groups` is the list; keep the two in step, since
+        # `scripts/ci/ci-knobs.sh --groups` is the list; keep the two in step, since
         # a group nobody names is a smoke nobody runs. Grouped rather than one row
         # per preset: a public repo gets 20 concurrent runners and `flavors`
         # already wants 24, so past that more rows buy queue time, not wall-clock.
@@ -336,14 +335,14 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: cargo-knobs-${{ matrix.group }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'flake.lock') }}
           restore-keys: cargo-knobs-${{ matrix.group }}-${{ runner.os }}-
 
       - name: knobs (${{ matrix.group }})
-        run: nix develop -c ./scripts/ci-knobs.sh ${{ matrix.group }}
+        run: nix develop -c ./scripts/ci/ci-knobs.sh ${{ matrix.group }}
 
   # The name `knobs` is a required status check on `main`, so it has to be
   # reported by *something* whatever the matrix above looks like. Splitting the
@@ -362,17 +361,21 @@ jobs:
     steps:
       - name: the knob builds all passed (or had nothing to build)
         env:
+          SCOPE: ${{ needs.changes.result }}
+          FIRMWARE: ${{ needs.changes.outputs.firmware }}
           RESULT: ${{ needs.knob-builds.result }}
         run: |
-          case "$RESULT" in
-            success | skipped) echo "knob builds: $RESULT" ;;
-            *) echo "knob builds: $RESULT"; exit 1 ;;
+          echo "scope: $SCOPE, firmware: $FIRMWARE, knob builds: $RESULT"
+          case "$SCOPE/$FIRMWARE/$RESULT" in
+            success/true/success | success/false/skipped) exit 0 ;;
+            *) exit 1 ;;
           esac
 
-  # No `needs` and no `if`: its rows read docs/, and a documentation-only change
-  # is exactly what skips `check`. Full history, because the evidence rows read
-  # `git log` and go red on a shallow clone.
+  # The book checks claims and platform assumptions even for guide edits.
+  # Preserve full history for evidence and run the full suite on scope failure.
   assurance:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.guides_only != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -383,11 +386,11 @@ jobs:
 
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
-      - name: check-assurance.sh — TLA+ plumbing, registries against prose
+      - name: check-assurance.sh — models, evidence and supply chain
         run: nix develop -c ./scripts/check-assurance.sh
 
   miri-smoke:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -400,11 +403,11 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            fuzz/target
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
           key: miri-smoke-${{ runner.os }}-${{ hashFiles('fuzz/Cargo.lock', 'flake.lock') }}
           restore-keys: miri-${{ runner.os }}-default-
 
       - name: run the APDU framing tests under Miri
-        run: nix develop .#fuzz -c ./scripts/miri-all.sh --smoke
+        run: nix develop .#fuzz -c ./scripts/testing/miri-all.sh --smoke

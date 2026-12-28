@@ -35,12 +35,12 @@ pub fn note_local_pin_changed() {
 }
 
 #[cfg(feature = "display")]
-static LOCAL_PIV_CHANGED: core::sync::atomic::AtomicBool =
+static LOCAL_CARD_CHANGED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
 #[cfg(feature = "display")]
-pub fn note_local_piv_changed() {
-    LOCAL_PIV_CHANGED.store(true, core::sync::atomic::Ordering::Release);
+pub fn note_local_card_changed() {
+    LOCAL_CARD_CHANGED.store(true, core::sync::atomic::Ordering::Release);
 }
 
 /// The applet-dispatch context (the flash file system).
@@ -193,8 +193,8 @@ impl rsk_device::Hooks<FlashStorage> for DeviceHooks {
     }
 
     #[cfg(feature = "display")]
-    fn local_piv_changed(&mut self) -> bool {
-        LOCAL_PIV_CHANGED.swap(false, core::sync::atomic::Ordering::AcqRel)
+    fn local_card_changed(&mut self) -> bool {
+        LOCAL_CARD_CHANGED.swap(false, core::sync::atomic::Ordering::AcqRel)
     }
 
     /// Both cores race the prime search while the transports keep the host alive.

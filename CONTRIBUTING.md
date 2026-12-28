@@ -13,11 +13,9 @@ One thing before anything else: **exploitable bugs go through
 Using an AI agent (Claude Code, Cursor, Codex, …) to write a patch is fine —
 several already have. Two expectations. **You own the diff:** you understand it
 and can defend it in review; the agent is a tool (a `Co-Authored-By:` trailer is
-welcome), you are the contributor. And **the bar doesn't move:**
-`./scripts/check.sh` green, and `./scripts/check-assurance.sh` before the PR,
-`bcdDevice` bumped if firmware behaviour changed, tests where the change is
-visible, docs in sync. A PR that compiles but skips the gate is more work to
-review than no PR.
+welcome), you are the contributor. Run [the checks for your change](#the-gate),
+bump `bcdDevice` if firmware behaviour changed, test where the change is
+visible and keep the docs in sync.
 
 Point your agent at [AGENTS.md](AGENTS.md) — the condensed rules plus the gotchas
 agents reliably trip on (the `no_std` host-test split, the bcdDevice bump, keeping
@@ -31,40 +29,56 @@ nix develop
 ```
 
 That is the whole setup: Rust stable with the `thumbv8m.main-none-eabihf`
-target, picotool, gitleaks, cargo-audit/deny, the Python stack for `rsk` and
+target, picotool, Betterleaks, cargo-audit/deny, the Python stack for `rsk` and
 the device tests. Entering the shell also symlinks the repo's pre-commit hook
-(gitleaks + fmt + clippy on the staged diff) into `.git/hooks` — commits from
-outside the shell will fail on the hook, which is mildly annoying and entirely
-intentional. The hook closes by printing `scripts/impact.py`: for a constant
-whose *value* changed, the users the commit leaves unread. It never fails the
-commit — it cannot decide whether a site is still correct, only that nobody
-looked.
+into `.git/hooks`. Commit inside the shell. The hook runs Betterleaks on every
+staged diff. For [docs-only commits](#the-gate) it stops there. Otherwise it
+also checks formatting, builds the firmware, runs Clippy and tests the USB,
+secret and LED libraries on the host. Both `check.sh`
+and the CI docs job scan Git history with the same [.betterleaks.toml](.betterleaks.toml).
+[.betterleaksignore](.betterleaksignore) lists individual false positives
+from past commits. New changes to those files still get scanned.
+
+After Clippy, `scripts/checks/impact.py` lists callers left unchanged when
+a constant's value changes. This report is advisory and never blocks a commit.
 
 No Nix? `rust-toolchain.toml` pins the toolchain, target and components for
-rustup, and you're on your own for picotool, gitleaks and the Python
+rustup, and you're on your own for picotool, Betterleaks and the Python
 dependencies. It works; it's just more moving parts to keep in sync.
 
 ## The gate
 
+Inside `nix develop`, stage the whole change and check its scope with the
+same script [CI](.github/workflows/ci.yml) uses.
+
 ```sh
-./scripts/check.sh            # every commit
-./scripts/check-assurance.sh  # once, before opening the pull request
+git diff --cached --name-only --no-renames | ./scripts/ci/ci-scope.sh
 ```
 
-Everything that has to be green before a merge. The first: rustfmt, clippy
-twice (embedded and host-test profiles), the host test suite, the fips-profile
-test flavor, both firmware images, the rsk-wipe image, cargo-audit, cargo-deny,
-gitleaks. The second: the TLA+ plumbing and the registries held against the
-prose, with their tables. CI runs `check.sh` and `check-assurance.sh` as
-separate jobs on every pull request (`.github/workflows/ci.yml`). The PR
-mutation checks are described in [Testing](docs/testing.md#mutation-and-negative-controls).
-The second gate goes red only when a model, a
-registry, a generated page, or code they cite or count moves: run it once
-before opening the PR, not on every commit.
+**If `docs_only=true`**, skip `./scripts/check.sh` and run the three checks
+from the CI `docs` job. [ci-scope.sh](scripts/ci/ci-scope.sh) covers `docs/`,
+`assets/`, root-level `*.md` files, `book.toml` and `.github/workflows/pages.yml`.
+Run the history scan after committing so it includes the new commit.
 
-The default host target is `aarch64-apple-darwin` because that's where
-development happens; on Linux run `HOST_TARGET=x86_64-unknown-linux-gnu
-./scripts/check.sh`.
+```sh
+./scripts/docs.sh check
+betterleaks git --config .betterleaks.toml --redact --no-banner
+actionlint -no-color -oneline
+```
+
+**For every other commit**, including mixed changes or an unknown scope,
+run `./scripts/check.sh`. It checks formatting, Clippy, host tests, the
+FIPS profile, firmware and wipe images, dependencies and Git history.
+The runner reads the host triple from `rustc -vV`. Set `HOST_TARGET` to
+override it. For a serial Python run, set `RSK_TEST_JOBS=0`.
+
+**Before opening any PR**, run `./scripts/check-assurance.sh` once. This
+checks the models, evidence, toolchain and release recipe. CI uses the
+whole PR diff from the merge base. For edits to existing `docs/guides/*.md`
+files alone, the docs job checks claims, reports and platform assumptions
+when it builds the book. Additions, deletions, renames and all other PRs
+also run the full assurance job. An unknown path selects every component. See
+[Testing](docs/testing.md#mutation-and-negative-controls) for the PR mutation checks.
 
 The standard firmware build is `bash scripts/build.sh` inside the
 dev shell, or `nix build .#firmware`. Both produce a combined Secure/Non-secure
@@ -74,9 +88,7 @@ combined no-touch test image. Rebuild with no test features before flashing;
 the builder outputs are
 `target/trustzone/combined.elf` and `combined.uf2`.
 
-The TUI has a separate shell: `nix develop .#tui`. The full gate enters it for
-TUI checks. CI runs the main gate and image suites on pushes to `develop` and
-`main`, as well as on pull requests.
+The full gate enters `nix develop .#tui` for TUI checks.
 
 ## Code
 
@@ -159,9 +171,21 @@ New dependencies are a conversation, not a default. cargo-deny enforces
 licenses and advisories mechanically, but the real bar is: does this belong
 in an authenticator's trust base? Say in the PR what the crate buys us.
 
-For the Python side (`tools/rsk`): match the neighbouring modules — argparse
-subcommand groups via `register(sub)`, `die()` for errors, 4-space indents,
-dependencies provided by the flake (don't reach for pip).
+## Host clients
+
+The [CLI](https://github.com/RS-Key/rsk-cli), [TUI](https://github.com/RS-Key/rsk-tui),
+[Python SDK](https://github.com/RS-Key/python-rs-key-sdk) and
+[TypeScript SDK](https://github.com/RS-Key/typescript-rs-key-sdk) have independent
+repositories. Follow each project's contributing guide and bump its own version for
+user-facing changes. RS-Key owns the wire
+specification and [shared client fixtures](tests/compat/contracts/).
+The [emulator](https://github.com/RS-Key/rsk-emu) owns the Control API,
+its desktop application and the platform packages.
+
+To try a local client, use a [flake input override](docs/build.md).
+Once a compatible client commit is public, update only that input, for
+example with `nix flake update rsk-cli`. Review the lock diff and run
+`nix flake check` and the normal gate before merging.
 
 ## Firmware changes bump bcdDevice
 
@@ -169,14 +193,7 @@ Any change to device behavior bumps `config.device_release` in
 `firmware/src/main.rs` by one (hex). It's the build counter: `rsk inventory
 list` reports it, fleet records key on it, and "which build is this key
 actually running" stops being archaeology. Host-only changes (CLI, docs, CI)
-don't bump it — but a user-facing change to `tools/rsk` (the Python CLI) or
-`tools/tui` (the Rust TUI) **does** bump that package's own version
-(`tools/rsk/__init__.py`'s `__version__` / `tools/tui/Cargo.toml`'s `version`):
-`pipx` / `pip` / a published `uvx` install key off it, so an unbumped tool change
-leaves those users on a stale build — e.g. an old `rsk led` silently mis-parsing
-a new device's config block. (For local dev, run current source with `uv run
---project tools rsk …` or `nix develop` → `rsk`; `uvx --from tools/` caches the
-built env regardless of version — `uv cache clean` busts it.)
+don't bump it.
 
 Don't confuse it with the **anti-rollback epoch** — a separate, much coarser
 number that is *not* in `main.rs`. The epoch is a `picotool seal --rollback N`
@@ -191,17 +208,18 @@ stage 3.
 
 - **Host**: `cargo test` across the workspace crates — part of the gate, runs
   everywhere, no hardware.
-- **On-device**: `tests/*.py`. Most of them need no board — the emulator
-  (`tools/emu`) runs the same applet crates on a socket, and one command sweeps
-  every suite that does not need real USB:
+- **On-device**: `tests/*.py`. Most run without a board.
+  [rsk-emu](https://github.com/RS-Key/rsk-emu) serves the same applet crates
+  over TCP. Run the socket suites from the firmware repository.
 
   ```sh
-  nix develop -c ./scripts/emu-suites.sh
+  nix develop -c ./scripts/testing/emu-suites.sh
   ```
 
-  CI runs exactly that, on every PR. Against a board, flash the **no-touch test
-  build** first (otherwise every makeCredential waits for a finger that never
-  comes). See [docs/testing.md](docs/testing.md) and `tools/emu/README.md`.
+  CI runs this suite for PRs that affect the emulator. Against a board, flash
+  the **no-touch test build** first (otherwise every makeCredential waits for
+  a finger that never comes). See [docs/testing.md](docs/testing.md) and
+  [the emulator guide](docs/emulator/overview.md).
 - **Fuzzing**: every external-facing parser has a target —
   `nix develop .#fuzz -c cargo fuzz run <target>`. New parser, new target;
   a fuzz target that found nothing is still evidence.
@@ -220,6 +238,12 @@ are Mermaid code blocks. Preview and check them from the dev shell:
 ./scripts/docs.sh serve     # live preview at localhost:3000
 ./scripts/docs.sh check     # build + offline broken-link check (run before a docs PR)
 ```
+
+Keep all RS-Key product documentation in this repository. Edit the
+[emulator manual](docs/emulator/overview.md) in `docs/emulator/` and its
+illustrations in `docs/images/emulator/`. Use relative links between
+chapters. Other repositories link to the published pages on
+[docs.rskey.dev](https://docs.rskey.dev/).
 
 Keep the README short — it's the entry point; put detail in `docs/` and link to
 it. The site deploys on push to `main` via `.github/workflows/pages.yml`.

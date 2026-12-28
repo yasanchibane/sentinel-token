@@ -14,7 +14,7 @@ bulk -> rsk_usb::ccid -> APDU dispatch -> vendor applet. Powers the card on
 increments/reads the persisted counter — the same applet tests/01 drives over CTAPHID_MSG.
 
 INCREMENT is user-presence-gated, so on a board with a button this waits for a
-touch; the no-touch test image and `tools/emu` confirm on their own.
+touch; the no-touch test image and `rsk-emu` confirm on their own.
 
 Needs pyscard and a running PC/SC daemon (built in on macOS).
 """
@@ -143,7 +143,7 @@ def main():
     if (sw1, sw2) != (0x90, 0x00):
         fail(f"SELECT after the refused block not 9000 (got {sw1:02X}{sw2:02X})")
 
-    # A board assertion, not an emulator one: `tools/emu`'s `EmuVendorPlatform`
+    # A board assertion, not an emulator one: `rsk-emu`'s `EmuVendorPlatform`
     # never implemented `core1_stats`, so the shim answers 6D00 either way. What
     # this catches is a firmware built with the debug feature reaching a key.
     data, sw1, sw2 = conn.transmit(CORE1_STATS)

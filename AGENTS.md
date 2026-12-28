@@ -21,13 +21,16 @@ project — see [README.md](README.md) and
 
 ## Golden rules
 
-- **The gate is the source of truth, in two layers.** Every commit:
-  `nix develop -c ./scripts/check.sh`, fully green before you call a change
-  done. Once before opening a pull request, not per commit:
-  `nix develop -c ./scripts/check-assurance.sh` (the TLA+ plumbing and the
-  registries held against the prose), and commit what its `--write`/`--relock`
-  asks for in the same PR. CI runs each as its own job on every pull request,
-  with the separate `mutants-pr` check on PRs to `develop` and `main`.
+- **Match the local checks to CI.** When [ci-scope.sh](scripts/ci/ci-scope.sh)
+  reports `docs_only=true` for the whole change, skip `check.sh` and run the
+  [CI docs checks](CONTRIBUTING.md#the-gate) (book and links, Betterleaks
+  history scan, actionlint). For every other commit, including mixed or
+  uncertain changes, run `nix develop -c ./scripts/check.sh` to completion.
+  Run `nix develop -c ./scripts/check-assurance.sh` once before opening any
+  PR, including docs-only PRs. CI omits the separate assurance job only
+  for PRs that modify existing `docs/guides/*.md` files alone. The docs
+  build still checks claims, reports and assumptions. Commit any required `--write`
+  updates in the same PR. CI also runs `mutants-pr` on PRs to `dev` and `main`.
   Don't infer success from a partial build.
 - **Bump `bcdDevice` on a firmware-behaviour change.** `device_release`
   in [firmware/src/main.rs](firmware/src/main.rs), +1 hex. Host-only changes
@@ -71,9 +74,9 @@ project — see [README.md](README.md) and
   any neighbouring source file).
 - **Don't commit, push, flash, sign, or write OTP fuses unless asked.** The
   maintainer owns git history and everything that touches hardware (see
-  "Maintainer-only"). When you do commit on request, do it from inside
-  `nix develop` — a pre-commit hook (gitleaks + fmt + clippy) rejects commits
-  made outside the shell.
+  "Maintainer-only"). Commit from inside `nix develop`. The pre-commit hook
+  always runs Betterleaks on the staged diff and stops there for docs-only
+  commits. The [CI docs checks](CONTRIBUTING.md#the-gate) still apply.
 - **Commits follow the repo's prefix style** — see `git log` and CONTRIBUTING.md
   → "Commits and PRs". History reads as a changelog; one topic per change, with
   refactors kept separate from behaviour changes.
@@ -92,9 +95,9 @@ project — see [README.md](README.md) and
   with the existing tests and an unchanged wire surface. For multi-step work,
   each step names its verification.
 - **Ask which test would notice the fix gone.** For a change under `crates/`,
-  `nix develop -c ./scripts/mutants-container.sh --in-diff HEAD` (`HEAD~1` once it is
+  `nix develop -c ./scripts/mutants/mutants-container.sh --in-diff HEAD` (`HEAD~1` once it is
   committed) mutates only the lines you touched; each survivor is a test to write
-  or a reason to state. On PRs to `develop` and `main`, CI rejects unaccepted
+  or a reason to state. On PRs to `dev` and `main`, CI rejects unaccepted
   survivors on changed lines and checks accepted entries against the roster.
 - **Never report unverified success.** Don't claim a fix works, a command
   succeeded, or the gate is green unless you observed it. If something couldn't
@@ -155,23 +158,23 @@ not stamped with a different house style. Then:
   host-testable — not appended to an already-long file. Split an oversized file
   along existing applet/command/screen boundaries only when a task touches it,
   as its own refactor commit; never split just to hit a line count.
-- **UI text is presentation only** (`rsk-ui`, `tools/tui`, `tools/rsk`): map
+- **UI text is presentation only** (`rsk-ui`, `rsk-emu`): map
   typed state to text at the edge, never branch on a display string, and keep
   each domain's status→label/colour mapping in one place.
 
 The rest — `no_std`/no-alloc, `-D warnings`, `unsafe`, new dependencies, the
-Python conventions for `tools/rsk` — is in the Golden rules above and
+Python conventions — is in the Golden rules above and
 CONTRIBUTING.md → "Code".
 
 ## Build & test
 
 - **Everything runs inside `nix develop`** (it pins Rust stable + the
-  `thumbv8m.main-none-eabihf` target, picotool, gitleaks, the Python stack).
+  `thumbv8m.main-none-eabihf` target, picotool, Betterleaks, the Python stack).
   Prefix one-off commands with `nix develop -c …`.
 - **The default cargo target is the firmware's `thumbv8m` (embedded).** Host
   clippy and tests need an explicit `--target <host triple>` — `check.sh` has
-  the exact invocations. On Linux, run
-  `HOST_TARGET=x86_64-unknown-linux-gnu ./scripts/check.sh`.
+  the exact invocations. It reads the host from `rustc -vV` unless you
+  supply `HOST_TARGET`.
 - **`firmware/` is a `no_std` binary with embassy-rp (RP2350) deps — it does NOT
   build or test on the host.** So host-testable logic belongs in a `crates/`
   lib, not in `firmware/`. When you add logic worth unit-testing (a parser, a
@@ -217,13 +220,14 @@ CONTRIBUTING.md → "Code".
 |---|---|
 | `firmware/` | The binary: boot, USB, the worker's sequencing, LED, presence, and the board halves of `rsk-device`'s `Hooks` / `rsk-vendor`'s `Platform`. `no_std`, embedded-only. |
 | `firmware/trustzone/nonsecure/` | `firmware-ns`, the TrustZone USB classes/framing and TIMER1 binary; it shares the root workspace and is built with the Secure half by `scripts/build.sh`. |
-| `crates/rsk-*` | The libraries, and the one thing that separates them from `firmware/`: they are **host-tested**, so host-testable logic belongs here. Which crates exist is [`docs/architecture.md`](docs/architecture.md#crates) — `scripts/crate_graph.py` holds that table to the workspace members, so it is the list that cannot go stale. Naming them here instead is what drifted across four refactors. |
-| `tools/rsk/` | The Python host CLI (`rsk …`). Match the neighbouring modules: `register(sub)`, `die()`, flake-provided deps (no pip). |
-| `tools/tui/` | The Rust TUI cockpit — **its own workspace** (build/clippy/test via its own manifest). |
-| `tools/emu/` | The software emulator — **its own workspace**. Runs the applet crates on the host over TCP, so `tests/*.py` need no board; `--image` serves the firmware ELF itself on an emulated RP2350 (picoem) behind the same ports. |
+| `crates/rsk-*` | The libraries, and the one thing that separates them from `firmware/`: they are **host-tested**, so host-testable logic belongs here. Which crates exist is [`docs/architecture.md`](docs/architecture.md#crates) — `scripts/checks/crate_graph.py` holds that table to the workspace members, so it is the list that cannot go stale. Naming them here instead is what drifted across four refactors. |
+| `scripts/emu-cargo.py` | Builds the separate rsk-emu workspace against this checkout. Runs the applet crates on the host over TCP, so `tests/*.py` need no board; `--image` serves the firmware ELF itself on an emulated RP2350 (picoem) behind the same ports. |
+| `tests/compat/contracts/` | Control API fixtures shared with the Python and TypeScript SDKs. [Host clients](CONTRIBUTING.md#host-clients) are separate repositories pinned by `flake.lock`. |
+| `tests/compat/` | RS-Key compatibility suites using the public Lab interface. |
+| `scripts/` | [Commands and directory map](scripts/README.md). The Python guards and their tests live in `checks/` and `tests/`. |
 | `docs/` | mdBook (`SUMMARY.md` = nav). [`docs/protocol.md`](docs/protocol.md) is the **third-party / PicoForge wire spec** — keep it in sync when a wire format changes. |
 | `fuzz/` | Fuzz targets (nightly, own workspace): `nix develop .#fuzz -c cargo fuzz run <target>`. |
-| `tests/*.py` | On-device tests, run by hand against a no-touch board — or against `tools/emu` with no board (`python tests/emu.py tests/NN_*.py`). |
+| `tests/*.py` | On-device tests, run by hand against a no-touch board — or against `rsk-emu` with no board (`python tests/emu.py tests/NN_*.py`). |
 
 Read [docs/architecture.md](docs/architecture.md) for the boot flow, crate graph,
 flash layout, and device identity.
@@ -233,20 +237,19 @@ flash layout, and device identity.
 - **A wire format / the protocol surface** (`EF_LED_CONF`, the phy record
   `EF_PHY`, an applet APDU, a CTAP map) → update
   [docs/protocol.md](docs/protocol.md), the host tool that speaks it
-  (`tools/rsk/…`), and add a `CHANGELOG.md` `[Unreleased]` entry. A
+  ([rsk-cli](https://github.com/RS-Key/rsk-cli)), and add a `CHANGELOG.md` `[Unreleased]` entry. A
   persistent-flash change must keep an already-provisioned device working across
   the upgrade — say how, and load older record layouts forward-compatibly.
+- **One manual.** All product documentation lives here in `docs/`, including
+  [emulator guides](docs/emulator/overview.md) and screenshots. Link to the
+  published pages from other repositories. Keep the book self-contained.
 - **User-visible behaviour** → the matching `docs/guides/*.md` and a CHANGELOG
   `[Unreleased]` entry.
-- **A `tools/rsk` (Python CLI) or `tools/tui` (Rust TUI) change** → bump that
-  package's version (`tools/rsk/__init__.py` `__version__` /
-  `tools/tui/Cargo.toml` `version`). It's the host-tool analog of the bcdDevice
-  bump: `pipx` / `pip` / a published `uvx` install key off the version, so an
-  unbumped change leaves those users on a **stale build** (e.g. an old `rsk led`
-  silently mis-parsing a new device's config). For local dev, run current source
-  with `uv run --project tools rsk …` (or `nix develop` → `rsk`) — NOT
-  `uvx --from tools/`, which caches the built env regardless of the version
-  (`uv cache clean` busts it if you must).
+- **A host client change** belongs in its [own repository](CONTRIBUTING.md#host-clients).
+  Follow that project's versioning policy. Update the matching input in
+  `flake.lock` once the client commit is available. Use a local input
+  override for cross-project testing. Keep firmware and emulator contracts
+  here and test the updated client against them.
 - **A new `unsafe` site** → [docs/unsafe.md](docs/unsafe.md).
 - **The meaning of something shared** — a constant's value, an invariant, an
   ownership rule, a signature → **read every other user of it before calling the
@@ -254,7 +257,7 @@ flash layout, and device identity.
   own here: the value still type-checks, and a test written against the old
   meaning still passes, so a green gate proves nothing about the sites you did
   not open. For a persisted record, also ask what an *older build* could have
-  written there. `scripts/impact.py` lists the unreviewed users for the
+  written there. `scripts/checks/impact.py` lists the unreviewed users for the
   compiler-blind cases (a Rust `const`/`static` value, a Python constant or
   `def` signature) and the pre-commit hook prints it; the rest is on you — a
   narrowed `EF_DEV_CONF_MAX` sized two readers as well as the writer it was

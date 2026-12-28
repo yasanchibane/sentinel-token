@@ -1,43 +1,49 @@
-# OTP slots — Yubico OTP, challenge-response, static passwords
+# OTP slots
 
-The YubiKey "OTP" feature: four slots, each holding one credential, output by a
-button press or read over USB. Program slots 1–2 with stock `ykman otp`. Slots
-3–4 are two extra slots reached over the same protocol with a slot offset.
+<span id="otp-slots--yubico-otp-challenge-response-static-passwords"></span>An OTP slot can type into a password field as a USB keyboard. A
+challenge-response slot waits for an application to send a challenge.
+RS-Key has four slots. For a QR code and a rotating six-digit code,
+use the [OATH app](oath.md) instead.
 
-> **`ykman otp` needs the opt-in Yubico flavor.** `ykman` gates on the "Yubico
-> YubiKey" reader name. Only the opt-in `VIDPID=Yubikey5` build presents it. The
-> default `RSKey` build (VID:PID `0x1209:0xF1D2`, reader "RS-Key") is invisible
-> to it. The HID-keyboard *typing* of a slot's output is identity-independent and
-> works on either build. Only programming and reading slots over `ykman` needs
-> the Yubico flavor.
+**Check which window has focus before you press the button.** A typing
+slot sends its value to the active window. Keep chat, terminals and
+shared screens out of the way.
 
-> Not the RP2350 fuses. This page is the Yubico one-time-password feature. The
-> chip's One-Time-Programmable fuses (secure-boot key, master sealing key) are a
-> different thing with the same three letters. See
-> [otp-fuses.md](../otp-fuses.md).
+## Check your slots
 
-The device is also a **USB keyboard**: pressing the button *types* the selected
-slot's output wherever the cursor is. That keyboard is a third USB interface
-(standard boot keyboard). It sits after the FIDO HID and CCID interfaces. If
-your OS asks about a new keyboard at first plug, that's this one.
+On the [`VIDPID=Yubikey5` build](../build.md), run `ykman otp info` before programming
+anything. It lists slots 1 and 2. If either is in use, leave it alone
+until you know which account depends on it. An empty slot produces no
+keystrokes. [Choose a slot type](#what-each-slot-type-does), then
+[program one unused slot](#program-a-slot).
 
-```mermaid
-flowchart LR
-    press["button press"] --> kbd["USB HID keyboard"] --> types["types the slot output"]
-    ykman["ykman otp"] --> c1["CCID / HID frame"] --> s12["slots 1-2"]
-    raw["slot-offset APDU"] --> c2["CCID"] --> s34["slots 3-4"]
-```
+To test a typing slot with a disposable value, focus a blank local text
+field. Click once for slot 1 or twice for slot 2. Wait one second.
+For a challenge-response slot, [send a challenge](#challenge-response-from-software)
+instead.
+
+| Task | Connection | Build |
+|---|---|---|
+| Type a slot's output | USB boot keyboard | Either USB identity |
+| Program or read slots 1–2 with `ykman otp` | CCID or HID reports | [`VIDPID=Yubikey5`](../build.md) |
+| Address slots 3–4 | CCID with a slot-offset APDU | Same four-slot firmware |
+
+The keyboard appears after FIDO HID and CCID. Your OS may ask you to
+identify it the first time you plug in the key. The default `RSKey` build
+(`0x1209:0xF1D2`, reader `RS-Key`) can type codes. `ykman` looks for a
+`Yubico YubiKey` reader.
+
+For time-based codes, see [OATH](oath.md). For one-time-programmable
+chip memory, see [OTP fuses](../otp-fuses.md).
 
 ## Slot selection by clicks
 
-The firmware runs a click counter: clicks landing within **1 second** of each
-other count toward one gesture. The gesture types that slot when the window
-closes.
+While the key is idle, presses within **1 second** of each other form
+one gesture. The key types the chosen slot when the window closes.
 
-A press the key **asked** for — a touch confirming a signature, a PIN change, a
-reset — is not a click, even if you keep holding it after the operation finishes:
-its release belongs to that ceremony. Only a press made while the key is idle
-counts toward a gesture.
+A press that confirms a signature, PIN change or reset belongs to that
+request. Holding the button until the request finishes and then releasing
+it cannot trigger a slot.
 
 | Clicks | Slot | `ykman otp` |
 |---|---|---|
@@ -71,15 +77,20 @@ challenge-response secret, not several at once.
 
 ## Program a slot
 
-```sh
-ykman otp info                                                   # what's in each slot
-ykman otp yubiotp 1 --serial-public-id -g -G                     # classic Yubico OTP (random ids + key)
-ykman otp chalresp 2 --generate --touch                          # HMAC-SHA1 challenge-response
-ykman otp static 1 --generate --length 38                        # typed static password
-ykman otp hotp 2 --digits 6 'base32secret'                       # OATH-HOTP
-ykman otp swap                                                   # swap slots 1 and 2
-ykman otp delete 2                                               # clear a slot
-```
+**Each row is a separate example.** Programming a slot replaces its
+secret. Check `ykman otp info` and substitute your unused slot number.
+Use test credentials first.
+
+| Goal | Command |
+| --- | --- |
+| Generate a Yubico OTP credential | `ykman otp yubiotp 1 --serial-public-id -g -G` |
+| Require touch for HMAC-SHA1 | `ykman otp chalresp 2 --generate --touch` |
+| Generate a static password | `ykman otp static 1 --generate --length 38` |
+| Store an HOTP setup secret | `ykman otp hotp 2 --digits 6 'base32secret'` |
+
+Check the slots again with `ykman otp info`. Use `ykman otp swap` to
+exchange slots 1 and 2. **`ykman otp delete 2` erases slot 2.** Keep
+real secrets out of command history.
 
 Notes on the options:
 
@@ -263,6 +274,14 @@ stops the presses.
   the OTP interface as interface 0 unconditionally. Update the firmware. If the
   key isn't listed at all, check the VID and udev requirements
   [above](#challenge-response-from-software).
+- **KeePassXC asks for a touch while looking for the key, then again at
+  unlock.** With CCID enabled, KeePassXC 2.8.0 can probe the same slot over
+  both USB HID and PC/SC if the reader name lacks `YubiKey`. If you selected
+  the NEO or 5 USB identity in PicoForge and kept the stock RS-Key name,
+  update to bcdDevice `0x0C0E` or later and reconnect. The firmware now
+  supplies the matching reader name. You can keep CCID and `--touch`
+  enabled. If you chose a custom name, check the name your PC/SC driver
+  reports. See [USB strings](../protocol.md#usb-reader-name).
 - **A `--touch` slot works from `ykman` but not from KeePassXC, and afterwards
   even `ykinfo` fails for half a minute** → firmware older than bcdDevice
   `0x085B` stayed in the touch wait once a host had probed the slot and moved on,

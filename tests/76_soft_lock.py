@@ -29,7 +29,6 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from _device import find_reader  # noqa: E402
 from ctaphid import Protocol2, client_pin, ctaphid_init, decode, enc, find, send_cbor  # noqa: E402
 from rsk import lock as lk  # noqa: E402

@@ -1,48 +1,60 @@
-# Soft-lock — at-rest seed lock
+# Lock the FIDO seed
 
-Optional hardening: with the lock engaged, the FIDO master seed exists in
-flash **only** encrypted to a 32-byte key that you hold (as BIP-39/SLIP-39
-words or hex). A stolen board refuses every FIDO operation until that key is
-presented, even powered up, even running genuine firmware. Your identity
-becomes *device + words*, two factors.
+<span id="soft-lock--at-rest-seed-lock"></span>With soft-lock on, anyone who plugs in the key needs a separate unlock
+secret before they can use FIDO. This includes SSH logins with `-sk` keys.
+You'll enter the secret again after **every power cycle**. Other applets,
+including OpenPGP and PIV, keep their own access rules.
 
-This is the same idea as a wallet passphrase. It composes with (does not
-replace) the silicon protections: once provisioned, the OTP root and secure
-boot ([production.md](../production.md), [otp-fuses.md](../otp-fuses.md))
-stop flash-dump and foreign-firmware attacks. The soft-lock additionally
-stops *your own device in the wrong hands*.
+**Keep the unlock secret separate from the board.** Losing it can force a
+[FIDO reset](#lost-the-lock-key). A [seed backup](seed-backup.md) serves
+a different purpose. Check that you can still access important accounts
+with a second key before enabling the lock.
 
-Needs firmware with soft-lock support (`bcdDevice >= 0x0742`). Older builds
-answer `rsk lock status` with "firmware too old". Check with `rsk status`.
+## Check the lock
 
-![Soft-lock state machine: from power-on the device is Sealed (device-root-sealed seed); rsk lock enable (PIN + touch) moves it to Locked, where FIDO operations are refused and the seed carries an extra ChaCha20-Poly1305 wrap; rsk lock unlock with the 256-bit key moves it to Unlocked with the key held in RAM; a power cycle returns it to Locked and zeroizes the RAM key, and rsk lock disable (PIN + touch) returns it to Sealed](../images/soft-lock-states.svg)
+Connect one key to a trusted computer and run
+[`rsk lock status`](cli.md#running-it).
+
+- `locked: False` means the lock is off. [Set a PIN](#prerequisite-a-fido2-pin)
+  before enabling it.
+- `locked: True` with `unlocked: False` means FIDO is waiting for the
+  [unlock secret](#daily-use--unlock-at-power-up).
+- `unlocked: True` means the key can use FIDO until power is removed.
+
+[OTP protection](../otp-fuses.md) and [Secure Boot](../production.md)
+address different risks.
+
+![Enabling the lock wraps the seed. Unlocking keeps the key in RAM until power loss. Disabling the lock restores the original device seal.](../images/soft-lock-states.svg)
+
+If `rsk lock status` reports "firmware too old", check `rsk status`.
+Soft-lock requires `bcdDevice >= 0x0742`.
 
 ## Prerequisite: a FIDO2 PIN
 
-`enable` and `disable` ride `authenticatorConfig`, which the firmware always
-gates on a pinUvAuthToken with the `acfg` permission. So a FIDO2 **PIN must
-already be set**, and you pass it with `--pin`. With no PIN configured the
-command stops with "authenticatorConfig needs the acfg pinUvAuthToken". Set
-one first:
-
-```sh
-rsk fido set-pin           # see fido2.md
-```
-
-`unlock` is the exception: it needs neither PIN nor touch (below).
+If the key has no FIDO PIN, run `rsk fido set-pin` now. Both `enable`
+and `disable` use `authenticatorConfig` with an `acfg` pinUvAuthToken.
+The CLI prompts for the PIN when you omit `--pin`. Unlocking uses the
+separate secret and requires neither the PIN nor a touch.
 
 ## Enable
 
+Use a private terminal on a trusted computer. Decide where to keep
+the words before you start. Run this command once for a 24-word key.
+
 ```sh
-rsk lock enable --pin 1234             # PIN + touch gated; typed confirmation
+rsk lock enable
 ```
 
-Generates a random 32-byte lock key, prints it **once** (default 24-word
-BIP-39), wraps the seed value with ChaCha20-Poly1305 under it into flash, and
-deletes the plaintext-sealed copy. Touch the device (BOOTSEL button) when
-prompted. Treat the key like the backup words: paper, not a file.
+1. Enter your FIDO PIN. The CLI generates a random 32-byte unlock key
+   and shows it **once**. Write down all the words in order.
+2. Check your copy before typing `LOCK-SEED`. Confirm on the device.
+   The firmware wraps the seed with ChaCha20-Poly1305 and replaces the
+   active seed record. [Older records can persist](#honest-caveats).
+3. Run `rsk lock status`. Check that `locked` is true and `has_seed` is
+   false. [Unlock it](#daily-use--unlock-at-power-up) to test your copy.
 
-Choose how the key is rendered:
+For a different format, choose the scheme **instead of** the command
+above. `--scheme` controls the output.
 
 | `--scheme` | What it prints | Reconstruct with |
 |---|---|---|
@@ -51,7 +63,7 @@ Choose how the key is rendered:
 | `hex` | 64 hex characters | the same hex |
 
 ```sh
-rsk lock enable --pin 1234 --scheme slip39 --threshold 2 --shares 3
+rsk lock enable --scheme slip39 --threshold 2 --shares 3
 ```
 
 `--key-out FILE` also writes the raw key hex to a `0600` file. A test/CI
@@ -85,13 +97,11 @@ registration (`makeCredential`) and assertion (`getAssertion`/U2F) alike.
 Browsers show a generic failure and `ssh` says the key refused, until you
 unlock.
 
-Unlock takes the key the same three ways and can run headless in a script:
-
-```sh
-rsk lock unlock --scheme bip39 --mnemonic "word1 word2 … word24"
-rsk lock unlock --key-hex 0011…  # 64 hex chars
-rsk lock unlock --scheme slip39  # prompts for shares, one per line, blank to finish
-```
+For SLIP-39, run `rsk lock unlock --scheme slip39`. Enter one share
+per line and finish with an empty line. For scripts, `--mnemonic`
+accepts the BIP-39 words and `--key-hex` accepts 64 hex characters.
+Use the prompt on a trusted computer. Shell history and process
+lists can expose values passed as arguments.
 
 Unlock needs **no PIN and no touch**. Knowledge of the 256-bit key *is* the
 authorization (it is verified by the AEAD decrypt succeeding). A wrong key
@@ -101,22 +111,14 @@ locked. Unlocking a device that isn't locked reports `device is not locked`.
 ## Disable
 
 ```sh
-rsk lock disable --pin 1234            # needs an unlocked session + PIN + touch
+rsk lock disable            # needs an unlocked session + PIN + touch
 ```
 
-Disable proves you hold the key by requiring the seed already unlocked this
-power cycle, then writes it back plaintext-sealed (device-root-sealed) and
-deletes the wrapped blob. If you haven't unlocked yet, pass the key and
-`disable` unlocks first:
-
-```sh
-rsk lock disable --pin 1234 --mnemonic "word1 … word24"
-rsk lock disable --pin 1234 --key-hex 0011…
-```
-
-Calling `disable` without an unlock prompts for the lock key (or pass
-`--mnemonic`/`--key-hex`). Supply nothing valid and it fails with the lock
-still engaged.
+The command prompts for the unlock key if the current session is
+locked. It also accepts `--mnemonic` and `--key-hex`. If the unlock fails,
+the lock remains in place. After confirmation the firmware seals the seed
+under the device root and removes the wrapped copy. Check
+`rsk lock status` for `locked: False` before unplugging.
 
 ## How it composes with seed backup
 
@@ -153,10 +155,10 @@ restores the old identity afterwards. Without it the old credentials
   ENABLE rather than instantly. (That lingering record is still sealed to the
   device root, so this only matters against an attacker who has also defeated
   the OTP tier; see [threat-model.md](../threat-model.md).)
-- A compromised host at unlock time cannot read the key from the wire (the
-  channel is an ephemeral ChaCha20-Poly1305 tunnel) or the seed (never leaves
-  the device). But while the device sits unlocked and plugged in, it can
-  drive normal FIDO operations, like any session. Unplug when done.
+- The ephemeral ChaCha20-Poly1305 channel protects the unlock key in
+  transit. The computer where you type it can still capture it. A compromised
+  host can also request FIDO operations while the key is unlocked. Unplug
+  the key when you finish.
 - The lock protects the FIDO seed only. OpenPGP, PIV, and OATH keys are sealed
   to the chip independently and are *not* gated by it. To gate those, rely on
   their own PINs and on the OTP/secure-boot tier.

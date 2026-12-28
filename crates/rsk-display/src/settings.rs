@@ -6,14 +6,11 @@
 use super::gates::PinScope;
 use super::status::{adjust_sleep, adjust_timeout};
 use super::*;
+use rsk_ui::theme::Theme;
 
-/// Persisted display-settings record: the backlight level and display-sleep timeout
-/// edited in Settings → Display, read at boot ([`Ui::new`]) and rewritten on
-/// Settings exit ([`Local::persist_settings`]) so they survive a reboot. In the system
-/// config FID range next to `EF_PHY` (`0xE020`) / `EF_META`, outside every applet's
-/// reset scope; not reachable by any host APDU. The touch timeout is *not* here — it
-/// rides `EF_PHY`'s `PresenceTimeout` tag, the same record `rsk hw --touch-timeout`
-/// writes (see [`rsk_ui::DisplayConfig`]).
+/// Local brightness, sleep, theme and PIN preferences, loaded at boot.
+/// The host cannot address this record. Touch timeout lives separately
+/// in the same `EF_PHY` field that `rsk hw --touch-timeout` writes.
 pub(super) const EF_DISPLAY: u16 = 0xE030;
 
 /// What a Settings page did with a tap. The menu used to carry this as three
@@ -54,7 +51,6 @@ fn adjust_exit(p: rsk_ui::Point) -> Nav {
     }
 }
 
-/// Display: the back chevron, or a drill-down into one of the three knobs.
 fn settings_display(p: rsk_ui::Point) -> Nav {
     if rsk_ui::hit_title_back(p) {
         return Nav::Goto(SettingsPage::Root);
@@ -63,8 +59,34 @@ fn settings_display(p: rsk_ui::Point) -> Nav {
         Some(DisplayEntry::Brightness) => Nav::Goto(SettingsPage::Brightness),
         Some(DisplayEntry::Sleep) => Nav::Goto(SettingsPage::Sleep),
         Some(DisplayEntry::Timeout) => Nav::Goto(SettingsPage::Timeout),
+        Some(DisplayEntry::Theme) => Nav::Goto(SettingsPage::Themes(Theme::current().page())),
         None => Nav::Idle,
     }
+}
+
+fn settings_themes(p: rsk_ui::Point, page: u16, dirty: &mut bool) -> Nav {
+    if rsk_ui::hit_title_back(p) {
+        return Nav::Goto(SettingsPage::Display);
+    }
+    if let Some(key) = rsk_ui::hit_pager(p) {
+        let next = super::status::paged(page, Theme::choices().count() as u16, key);
+        return if next == page {
+            Nav::Idle
+        } else {
+            Nav::Goto(SettingsPage::Themes(next))
+        };
+    }
+    let Some(choice) = rsk_ui::hit_list(p, rsk_ui::PK_LIST_TOP, rsk_ui::PK_ROWS_MAX as u16)
+        .and_then(|row| Theme::on_page(page).nth(usize::from(row)))
+    else {
+        return Nav::Idle;
+    };
+    if choice == Theme::current() {
+        return Nav::Idle;
+    }
+    choice.apply();
+    *dirty = true;
+    Nav::Stay
 }
 
 /// Display sleep: the blanking deadline, a plain atomic — no `self` in reach of it.
@@ -88,6 +110,11 @@ where
     /// the view. Clears `shown` so the ambient loop repaints once the menu releases
     /// the panel.
     fn render_settings(&mut self, page: SettingsPage) {
+        if page == SettingsPage::Root {
+            let version = self.info.version;
+            self.paint_tab(rsk_ui::TabView::Settings { version });
+            return;
+        }
         // Read every store-backed flag under ONE borrow: multiple `self.cells.fs.borrow_mut()`
         // temporaries in a single expression all live to the end of the statement, so a
         // second one would panic the RefCell (`already borrowed`).
@@ -121,6 +148,7 @@ where
     /// applet command is serviced — bounded by [`MENU_INACTIVITY_MS`]). Navigates
     /// Root → sub-pages, applies brightness/timeout live, and hands the panel back to
     /// the ambient status loop on Close / Back or after the inactivity timeout.
+    #[inline(never)]
     pub(super) fn run_settings(&mut self) -> Option<NavTab> {
         // Render first (so the switch feels instant), then let the opening finger lift
         // before polling so it isn't read as the first menu tap. The Root page now carries
@@ -149,6 +177,8 @@ where
                 let repaint = match match page {
                     SettingsPage::Root => self.settings_root(p, &mut last),
                     SettingsPage::Display => settings_display(p),
+                    SettingsPage::Themes(page) => settings_themes(p, page, &mut display_dirty),
+                    SettingsPage::DevicePin => self.settings_device_pin(p, &mut last),
                     SettingsPage::Security => {
                         self.settings_security(p, &mut last, &mut display_dirty)
                     }
@@ -247,7 +277,12 @@ where
             return Nav::Goto(SettingsPage::Root);
         }
         match rsk_ui::hit_security(p) {
-            Some(SecurityEntry::DevicePin) => self.run_set_pin(PinScope::Device),
+            Some(SecurityEntry::DevicePin) => {
+                if rsk_fido::passkeys::device_pin_is_set(&mut self.cells.fs.borrow_mut()) {
+                    return Nav::Goto(SettingsPage::DevicePin);
+                }
+                self.run_set_pin(PinScope::Device);
+            }
             Some(SecurityEntry::FidoPin) => self.run_set_pin(PinScope::Fido),
             Some(SecurityEntry::PivPin) => self.run_piv_pins(),
             // A toggle, so it stays on this page: flip, mark the record dirty, repaint.
@@ -272,6 +307,55 @@ where
         }
         *last = Instant::now();
         Nav::Stay
+    }
+
+    fn settings_device_pin(&mut self, p: rsk_ui::Point, last: &mut Instant) -> Nav {
+        if rsk_ui::hit_title_back(p) {
+            return Nav::Goto(SettingsPage::Security);
+        }
+        if rsk_ui::PIN_CHANGE_RECT.contains(p) {
+            self.run_set_pin(PinScope::Device);
+        } else if rsk_ui::PIN_REMOVE_RECT.contains(p) {
+            self.run_remove_device_pin();
+        } else {
+            return Nav::Idle;
+        }
+        *last = Instant::now();
+        Nav::Goto(SettingsPage::Security)
+    }
+
+    fn run_remove_device_pin(&mut self) {
+        use rsk_ui::PinRemoval;
+        let idle = Duration::from_millis(MENU_INACTIVITY_MS);
+        self.touch.wait_release(Instant::now(), idle);
+        if !self.verify_local_pin(PinScope::Device) {
+            return;
+        }
+        let _ = rsk_ui::render_remove_pin(&mut self.frame(), PinRemoval::Confirm);
+        let opened = Instant::now();
+        self.touch.wait_release(opened, idle);
+        if opened.elapsed() >= idle
+            || !self.hold_to_confirm(rsk_ui::PIN_REMOVE_HOLD, rsk_ui::theme::DANGER_FILL)
+        {
+            return;
+        }
+        // Remember the choice first. If power fails here the existing PIN still
+        // gates boot. Deleting its owner also retires its own retry counter.
+        self.pin_declined = true;
+        let removed = self.save_display_config().is_ok() && {
+            let mut fs = self.cells.fs.borrow_mut();
+            let fid = rsk_fido::consts::EF_DEVICE_PIN;
+            let removal = fs.delete(fid);
+            fs.try_medium_exists(fid) == Ok(false) && removal.is_ok()
+        };
+        let result = if removed {
+            self.home_pin_set = false;
+            PinRemoval::Removed
+        } else {
+            PinRemoval::Failed
+        };
+        let _ = rsk_ui::render_remove_pin(&mut self.frame(), result);
+        self.hold_notice();
     }
 
     /// Brightness: −/+ applies live, and only a value that actually moved marks the
@@ -309,7 +393,7 @@ where
     /// parked while this runs.
     fn persist_settings(&mut self, save_display: bool, save_presence: bool) {
         if save_display {
-            self.save_display_config();
+            let _ = self.save_display_config();
         }
         if save_presence {
             let secs = (self.hooks.presence_timeout_ms() / 1000) as u8;
@@ -318,18 +402,17 @@ where
         }
     }
 
-    /// Write the live display settings (brightness + sleep) plus the persisted
-    /// `pin_declined` and `scramble_pin` flags to `EF_DISPLAY` in one record. Every `EF_DISPLAY` write goes
-    /// through here so the onboarding flag is never dropped by a brightness/sleep save (and
-    /// vice-versa) — the record carries all four fields. Synchronous; the worker is parked.
-    pub(super) fn save_display_config(&mut self) {
+    /// Persist the whole block so an edit never drops another setting or
+    /// the first-run PIN choice. The worker is parked during this write.
+    pub(super) fn save_display_config(&mut self) -> Result<(), rsk_sdk::error::Error> {
         let cfg = rsk_ui::DisplayConfig {
             brightness: self.brightness,
             sleep_secs: (SLEEP_TIMEOUT_MS.load(Ordering::Relaxed) / 1000) as u16,
             pin_declined: self.pin_declined,
             scramble_pin: self.scramble_pin,
+            theme: rsk_ui::theme::Theme::current(),
         };
-        let _ = self.cells.fs.borrow_mut().put(EF_DISPLAY, &cfg.encode());
+        self.cells.fs.borrow_mut().put(EF_DISPLAY, &cfg.encode())
     }
 }
 

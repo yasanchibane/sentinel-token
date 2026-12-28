@@ -3,7 +3,7 @@
 #
 # A throwaway Linux guest whose only job is to own a USB host controller.
 #
-# `tools/emu --usbip` speaks the USB/IP protocol, and the thing that turns that
+# `rsk-emu raw --usbip` speaks the USB/IP protocol, and the thing that turns that
 # into `/dev/hidraw*` and a PC/SC reader is the kernel's `vhci_hcd`. A
 # GitHub-hosted runner cannot supply it: the module is not in the image and
 # hosted runners cannot load one (actions/runner-images#7541), and there is no
@@ -137,7 +137,7 @@
           };
           script = ''
             rc=0
-            bash /repo/scripts/usbip-guest.sh || rc=$?
+            bash /repo/scripts/testing/usbip-guest.sh || rc=$?
             echo "$rc" > /out/status
             sync
           '';

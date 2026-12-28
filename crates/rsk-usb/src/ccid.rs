@@ -34,7 +34,7 @@ use rsk_secret::WipeGuard;
 
 // CCID bulk-OUT message types (Bulk-OUT, PC → reader). The message vocabulary
 // and the framing helpers below are public for the same reason CTAPHID's are:
-// `tools/emu` is a second transport over the same protocol, and a protocol
+// `rsk-emu` is a second transport over the same protocol, and a protocol
 // spelled out twice is a protocol that drifts.
 const CCID_SET_PARAMS: u8 = 0x61;
 pub const CCID_POWER_ON: u8 = 0x62;

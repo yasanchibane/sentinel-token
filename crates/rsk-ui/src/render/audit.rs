@@ -25,7 +25,7 @@ pub fn render_audit_log<D>(
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     status_bar(t)?;
     title_bar(t, "Audit log", theme::ACCENT, true)?;
     audit_body_list(t, rows, page, total, logging)

@@ -1,18 +1,15 @@
 # RS-Key host protocol reference
 
-This document specifies the **host-facing protocol** of the RS-Key firmware: how a
-configuration/management tool talks to the device, what commands exist, the exact
-byte layout of each request and response, and what authenticates each one.
+Use this reference to implement a host client such as PicoForge.
+Start with [device discovery](#3-device-identity--discovery), choose
+a [transport](#1-transports) and look up the [status codes](#2-status-words--error-codes)
+for that interface. Each command specifies the request and response
+bytes and the authorization it requires.
 
-It exists so that third-party tooling (e.g. **PicoForge**) can configure and
-manage RS-Key devices. The `rsk` Python CLI is a runnable reference for the
-management operations it exposes. Firmware source paths accompany the wire
-formats.
-
-> **Audience & scope.** This is a wire spec, not a tutorial. It documents the
-> commands a host sends and the bytes it gets back. It does **not** cover the
-> on-device storage format, the crypto internals, or the build system. Those live
-> in [architecture.md](architecture.md) and the crate sources.
+The [Python CLI](https://github.com/RS-Key/rsk-cli) provides runnable
+examples for the management operations it exposes. See
+[architecture](architecture.md) and the cited firmware sources for
+storage, cryptography and build internals.
 
 > **Licensing.** RS-Key firmware is AGPL-3.0-only. This protocol description is
 > published as part of the same repository; you are free to implement a client
@@ -106,7 +103,7 @@ selected applet then receives `CLA INS P1 P2 [Lc <data>] [Le]`. There is no ISO
 master file, so the master-file SELECT (`00 A4 00 0C …`, GnuPG's `3F00` probe)
 answers `6D00` like a YubiKey. The power-on ATR is T=1, its historical bytes labelled
 `YubiKey` when the effective USB VID is `1050` and `RS-Key` otherwise (identical
-card capabilities). The reference transport is `tools/rsk/ccid.py`:
+card capabilities). The reference transport is [`rsk/ccid.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/ccid.py):
 
 ```python
 def select(conn, aid):
@@ -269,7 +266,7 @@ continuation frames: `CID(4) | SEQ(1) | data[:59]`. `CTAPHID_INIT = 0x86`,
 `CTAPHID_CBOR = 0x90`, `CTAPHID_KEEPALIVE = 0xBB`. A CTAP2 message is
 `command_byte | CBOR_payload`. A CTAP2 response starts with a one-byte status.
 Native HID DeviceInfo commands use their own HID command byte (§6.1).
-Reference implementation in `tools/rsk/ctaphid.py`.
+Reference implementation in [`rsk/ctaphid.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/ctaphid.py).
 
 While a CBOR command runs, the device sends `CTAPHID_KEEPALIVE` every 100 ms
 with status `01` (processing) or `02` (waiting for user presence). A
@@ -422,20 +419,26 @@ token, the firmware appends ` OTP+FIDO+CCID` before enumerating — a token-less
 Windows (`_pid_from_name` → `PID.of` → `KeyError('YK4_')`, which aborts the whole
 PC/SC scan). Source: `normalize_usb_product` in `crates/rsk-phy/src/lib.rs`.
 
-Each string is resolved in precedence order: an **explicit phy tag** (`0x0F` /
-`0x09`) wins; otherwise the **effective VID** picks a default — a Yubico VID
-(`0x1050`) yields `Yubico` / `YubiKey RSK OTP+FIDO+CCID` plus the Yubico OpenPGP AID
-vendor, so setting only the Yubico VID/PID makes the whole identity "just work" for
-`ykman` / Yubico Authenticator; otherwise the **build const**. The OpenPGP AID
-vendor id stays keyed on the effective VID (a registered number, not a free
-string). ⚠️ so a phy-repointed default key can present a full Yubico identity at
-runtime; the USB/smartcard identity is cosmetic and host-configurable, never a
-security or anti-counterfeiting control (see docs/threat-model.md).
+#### USB reader name
+
+The effective VID selects the default manufacturer and product. For `0x1050`
+they are `Yubico` and `YubiKey RSK OTP+FIDO+CCID`. Other VIDs use the build
+defaults. Tags `0x0F` and `0x09` override each string independently.
+
+One pair of overrides can also come from switching presets in PicoForge 0.9.0.
+Since bcdDevice `0x0C0E`, for `1050:0116` and `1050:0407` only, a stored product
+of `RS-Key Security Key` with manufacturer `RS-Key` or absent selects both
+Yubico defaults at enumeration. This avoids a second probe by KeePassXC on
+hosts that use the USB strings for PC/SC. The stored record stays intact.
+
+The effective VID also selects the OpenPGP AID vendor ID. A host can
+configure the USB and smartcard identity, so neither proves a key's origin.
+See the [threat model](threat-model.md).
 
 For PC/SC discovery, `rsk` looks for `RS-Key`, `RSK` or the appended USB
 serial `(rs-key-0001)` in reader names. Linux pcscd may use the driver's
 friendly name in place of the USB product string. Probe the applet you
-need on a candidate reader. See `RSK_READER_TOKENS` in `tools/rsk/ccid.py`.
+need on a candidate reader. See `RSK_READER_TOKENS` in [`rsk/ccid.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/ccid.py).
 
 ### 3.2 Firmware version & `bcdDevice`
 
@@ -588,6 +591,12 @@ RS-Key implements:
   starts with a new tag, as unpredictable as its seed — provisioning and
   `authenticatorReset` derive it from the new seed, a `BACKUP_LOAD` draws one — so a
   reset changes it even over a store nothing had changed (CTAP 2.3 §6.6).
+  **Packed attestation** normally carries `{alg, sig}`. The credential key
+  signs `authData ‖ clientDataHash` with its exact COSE algorithm. Standalone
+  Ed25519 (`-8`, `-19`) and ML-DSA-87 (`-50`, `-57`) use `{alg: -7, sig, x5c}`
+  with the device certificate by default. ML-DSA-44 + Ed25519 (`-58`) self-attests.
+  See [ordinary registration](guides/attestation.md#ordinary-registration)
+  for all identifiers. Enterprise requests retain certificate-based signing.
   **makeCredential accepts `attestationFormatsPreference` (request
   `0x0B`)**: a list of exactly `["none"]` is answered with `fmt:"none"` and an
   **empty — but present —** `attStmt`, and nothing is signed. Any other list, an
@@ -600,8 +609,8 @@ RS-Key implements:
   `ep`, and the preference holds.
   **Vendor-facilitated (type 1) enterprise attestation reads a stored RP list.**
   `enterpriseAttestation: 1` returns `ep` and the org certificate only for an RP on
-  that list; any other RP gets the ordinary `packed` statement with the device's own
-  certificate and no `ep`. The list holds up to **8** `sha256(rpId)` entries and is
+  that list. Other RPs receive the ordinary statement for the active build
+  without `ep`. The list holds up to **8** `sha256(rpId)` entries and is
   **empty until written**, so a device upgraded from firmware without it behaves
   exactly as before; `authenticatorReset` clears it. Write it with
   `authenticatorConfig` (`0x0D`) subCommand `vendorPrototype` (`0xFF`) and
@@ -612,10 +621,22 @@ RS-Key implements:
   truncated. Type 2 (platform-managed) is unaffected — it applies to any RP once
   enterprise attestation is enabled.
   Supported COSE algorithms:
-  ES256 `-7`, ES384 `-35`, ES512 `-36`, ES256K `-47`, EdDSA `-8`,
+  ES256 `-7`, ES384 `-35`, ES512 `-36`, ES256K `-47`, EdDSA `-8`.
+  Only builds with `composite-pqc` implement the draft composites, even for
+  explicit requests. With the feature off, getAssertion and credentialManagement
+  enumeration for an RP skip composite credentials, including in the response
+  counts. Their slots and RP records still count toward storage limits.
+  The composites follow [draft-ietf-jose-pq-composite-sigs-07](https://datatracker.ietf.org/doc/html/draft-ietf-jose-pq-composite-sigs-07).
+  Provisional IDs are ML-DSA-44-ES256 (`-54`), ML-DSA-65-ES256 (`-55`),
+  ML-DSA-65-ES384 (`-56`), ML-DSA-87-ES384 (`-57`) and ML-DSA-44-Ed25519 (`-58`).
+  The AKP public key (`-1`) and signature concatenate ML-DSA first, then
+  the uncompressed EC point and DER signature or raw Ed25519 values respectively.
+  Verify both components over the RFC 10073 representative of
+  `authenticatorData || clientDataHash` with empty application context and
+  the draft Table 6 label as the ML-DSA context. Standalone algorithms include
   ML-DSA-44 `-48`, ML-DSA-65 `-49`, ML-DSA-87 `-50` (all three negotiable via
   `pubKeyCredParams`; advertised in getInfo only under the `advertise-pqc` build,
-  in descending security order). ML-DSA-87's 2592-byte public key and 4627-byte
+  in descending security order). ML-DSA-87-ES384's 2689-byte public key and 4731-byte maximum
   signature are the widest the device mints, and the org attestation chain cap
   (`ATT_CHAIN_MAX`) is derived so the worst-case makeCredential still fits the
   7609-byte `maxMsgSize`. The
@@ -624,6 +645,28 @@ RS-Key implements:
   carries the id the request selected rather than the classic spelling of the
   same curve.
   (`crates/rsk-fido/src/consts.rs`.)
+- **Optional PQ statements.** `pqc-self-attestation` extends `packed`
+  `{alg, sig}` to ordinary ML-DSA-87 (`-50`) and its P-384 composite (`-57`).
+  The credential signs `authData || clientDataHash`. Use the selected
+  credential algorithm including its composite context. There is no `x5c`.
+  Any enterprise request excludes self-attestation. An unlisted RP at
+  level 1 gets the device's basic statement without `ep`, or `none` if
+  that is its only format preference.
+  `pqc-attestation` selects `{alg: -48, sig, x5c: [leaf DER]}` for an eligible
+  EA request with an installed ML-DSA record. This combination rejects
+  previewSign. A corrupt installed record fails the operation. Without
+  a record the normal EA behavior applies. For either PQ statement the
+  maximum encoded length including the status byte is checked before
+  storing a new credential. Oversize replies fail with `0x15`.
+- **Private extended replies.** `pqc-long-attestation` raises the ceiling
+  only for the issued statement to 10,240 bytes. One outgoing CTAPHID_CBOR
+  message uses the normal 16-bit length and continues after sequence 127
+  at 0 on the same CID. This is outside the standard 128-continuation
+  limit. A test receiver must explicitly opt in, bound allocation, check
+  every sequence and CID, and discard partial messages on loss, timeout
+  or disconnect. No negotiation or retry is implied. Requests, `maxMsgSize`,
+  self-attestation, U2F and CCID retain their usual limits. Losing a reply
+  after registration has committed can leave a resident credential.
 - **CTAP1 / U2F 1.1/1.2.** AUTHENTICATE accepts U2F handles and ES256/P-256
   CTAP2 boxes. Other algorithms and curves return `6A80`, including check-only.
 - **PIV**: NIST SP 800-73 (Yubico PIV extensions for metadata). `GET DATA`
@@ -632,20 +675,12 @@ RS-Key implements:
   Key replacement and MOVE retire the prior per-slot public-point cache before
   committing a key; failed cache retirement answers `6581`. Missing or refused
   cache refreshes fall back to the current metadata point or that key's scalar.
-  SELECT compares F9's stored certificate point and public cache with its sealed
-  P-384 key. It repairs absent, empty, truncated or preceding-key certificates
-  under that key and retires stale caches from older builds. Recreating an absent
-  F9 key removes its preceding certificate before committing the replacement;
-  a failed read, retirement or repair answers `6581`.
-  An existing F9 key that the current root cannot open, or that names another
-  curve, also makes SELECT answer `6581`, preserving the key. A later boot
-  retries unfinished root migration. Selection remains current after refusal,
-  so subsequent raw APDUs still reach PIV's command handlers and their gates.
+  [F9 provisioning](#piv-attestation) is independent of ordinary slots.
   `PUT DATA` answers `6982` without the management key, then `6A80` to a P1-P2
   other than `3FFF` and to a body that is not `5C 03 <id>` followed directly by
   `53` with its length in the shortest form; bytes after the object are ignored.
-  It stores any `5Fxxxx` but `5FFF01` (the attestation certificate, which no host
-  may write), as a YubiKey does: `5FC100`–`5FC1EF` and `5FFF00` each in its own
+  It stores `5Fxxxx` objects. `5FC100`–`5FC1EF`, `5FFF00` and the issuer
+  certificate `5FFF01` each have their own
   file, every other id in a pool of 256 objects and 32 KiB of bodies, whose next
   write answers `6A84` once either is spent, as a full YubiKey does; an empty `53`
   deletes the object, answering `9000` for one not held. An object is up to 3063
@@ -718,7 +753,7 @@ implementation has to plan for:
 
 Practically: prompt the user to replug, then send the reset. `rsk offboard` does
 exactly that — it sends the reset, and only on `0x30` prints the unplug/replug
-prompt and retries in the new window (`tools/rsk/offboard.py`), so it stays
+prompt and retries in the new window ([`rsk/offboard.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/offboard.py)), so it stays
 correct against a display build and against pre-`0x0854` firmware, which both
 accept the first attempt.
 
@@ -870,6 +905,56 @@ Some CCID drivers bind only to recognized VID/PID pairs. If such a driver
 omits the default `1209:F1D2`, use the repository's `ccid-rs-key` overlay or a
 `VIDPID=Yubikey5` build.
 
+
+### PIV attestation
+
+All commands below use the selected PIV applet. The first three require
+management-key authentication (`6982` without it). The last three are public.
+Successful commands return `9000`, subject to normal response chaining.
+
+| CLA INS P1 P2 | Body | Result |
+|---|---|---|
+| `00 FE alg F9` | EC `06` scalar or RSA `01` p, `02` q, optionally `03` dP, `04` dQ, `05` qInv | Replace only the private key. RS-Key derives the CRT values from the factors |
+| `00 47 00 F9` | `AC { 80 01 alg [AA 01 pin] [AB 01 touch] }` | Generate a replacement and return `7F49` public key |
+| `00 DB 3F FF` | `5C 03 5F FF 01 53 { 70 { DER } [71 01 00] [FE 00] }` | Replace only the issuer certificate. Empty `53` deletes it |
+| `00 CB 3F FF` | `5C 03 5F FF 01` | Stored `53` object or `6A82` after deletion |
+| `00 F7 00 F9` | Empty | `01` algorithm, `02` PIN and touch, `03` origin (1 generated, 2 imported), `04` public key derived from F9 (EC `86` or RSA `81` and `82`) |
+| `00 F9 slot 00` | Empty | DER v3 statement for a generated user key. Imported target `6A80`, missing target or F9 as target `6A88`, absent or unreadable issuer encoding `6985` |
+
+F9 algorithms are `11` P-256, `14` P-384, `07` RSA-2048, `05` RSA-3072 and
+`16` RSA-4096. Use fixed-width big-endian scalars or half-modulus-width
+factors with exponent 65537. IMPORT also takes the optional policy tags
+of GENERATE. Defaults are PIN once and touch never. These are metadata,
+not access gates on ATTEST. GENERAL AUTHENTICATE cannot sign with F9.
+The key cannot be moved or deleted through MOVE KEY.
+
+Use shortest definite lengths. An invalid template, unsupported algorithm
+or malformed issuer returns `6A80`. Supply a single uncompressed X.509 v2
+or v3 certificate, at most 3051 DER bytes with an encoded subject of at most
+1028 bytes and validity of at most 65 bytes. The entire object is limited to
+3063 bytes. Use command chaining above the single-frame limit. An oversized
+object or a statement exceeding the 3072-byte response buffer returns `6700`.
+
+The issuer DN and validity are copied from the stored subject and validity.
+The AKI uses its SKI or SHA-1 of the subjectPublicKey bits if absent.
+The actual F9 key selects ECDSA or RSA PKCS#1 v1.5 with SHA-256. A statement
+has a fresh positive 16-byte serial, RS-Key subject, the target SPKI, SKI,
+basicConstraints CA false and no keyUsage. Under `1.3.6.1.4.1.41482.3`,
+extension values carry firmware (`.3`, three bytes), device serial (`.7`,
+DER INTEGER), target PIN/touch (`.8`, two bytes) and form factor (`.9`,
+one byte). See [Yubico's OID profile](https://docs.yubico.com/hardware/oid/oid-piv-arc.html).
+Independent writes can leave a mismatch. Verify the statement and chain
+before relying on the result.
+
+The initial P-384 seal and plain certificate object remain readable.
+A provisioned key stores `F9 alg pin touch origin` and its scalar or five CRT
+fields in one existing PIV AES-GCM envelope. A provisioned public record
+prefixes the object with `F9` on flash only. A lone prefix records deletion.
+SELECT repairs the self-signed certificate only before either replacement.
+A failed read or unopenable key returns `6581`. Replug to retry a pending
+root migration. The dispatcher retains selection after a failed SELECT.
+Both PIV and RS-Key factory reset retain these records. See
+[provisioning and recovery](guides/piv.md#attestation).
 
 ## 6. Management applet (Yubico-compatible) — applet enable/disable
 
@@ -1214,7 +1299,7 @@ A zero-length string TLV is ignored.
 
 Notes for a host implementation:
 - **Read-modify-write.** READ the record, change only your tags, WRITE it back.
-  This is exactly what `rsk hw` does (`tools/rsk/hw.py`).
+  This is exactly what `rsk hw` does ([`rsk/hw.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/hw.py)).
   Preserving tags you don't recognize costs you nothing, but note the **device** does
   not: `merge_save` overlays your blob onto the parsed record and re-serializes only the
   tags this firmware knows, so a tag it does not recognize is dropped at the first write
@@ -1235,6 +1320,40 @@ Notes for a host implementation:
   unless storage recovery restricts the device to CCID.
 - A never-written record reads back as the single zero-OPTS TLV `06 02 00 00`.
 
+### 7.2 Local display settings (`EF_DISPLAY`)
+
+The trusted display keeps its settings in `EF_DISPLAY` (`0xE030`).
+No host command reads or writes this record. The four bytes hold
+brightness, a big-endian two-byte sleep timeout in seconds and a flags
+byte. Bit 0 records dismissal of the first-run PIN offer and bit 1 enables
+PIN pad scrambling. Bits 2–5 encode the active palette. In order, IDs
+0–9 select Dark, Light, Mocha, Nord, Gruvbox, Tokyo Night, Rose Pine,
+Solarized, Tomorrow and Custom. Unknown IDs fall back to Dark.
+
+The original three-byte layout has no flags. Four-byte records with only
+bit 2 assigned to the theme retain Dark or Light. Older firmware reads
+only that bit and can drop newer theme IDs when saving settings.
+Touch timeout remains in `EF_PHY`.
+
+#### Custom display palette
+
+Since `bcdDevice 0x0C10`, FIDO vendor configuration target `3` addresses
+`EF_THEME` (`0xE031`) on a trusted display. The record is exactly 16 bytes.
+Byte 0 is version `01`. Five RGB triples follow in red, green, blue order.
+
+| Offset | Role | Limits on the 8-bit channels |
+|---|---|---|
+| 1 | Background | Each channel ≤ 63 |
+| 4 | Surface | Each channel ≤ 63 |
+| 7 | Key | Each channel ≤ 63 |
+| 10 | Text | Each channel ≥ 176 |
+| 13 | Accent | `R ≤ max(G, B)` and `3R + 6G + B ≥ 1660` |
+
+The display loads the slot at boot. An absent, invalid or unreadable
+slot hides Custom and falls back to Dark if Custom was selected.
+The host cannot change the active palette, prompts or button geometry.
+The current palette stays in use during confirmation.
+
 ---
 
 ## 8. Vendor / LED applet — per-status LED color & effects
@@ -1243,7 +1362,7 @@ Notes for a host implementation:
 per device status), persisted in flash and applied immediately. Source:
 `crates/rsk-vendor/src/lib.rs`,
 `firmware/src/led.rs`. Reference client:
-`tools/rsk/led.py`.
+[`rsk/led.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/led.py).
 
 | INS | P1 | P2 | Request | Response | Purpose |
 |---|---|---|---|---|---|
@@ -1382,15 +1501,44 @@ token authentication when the gate requires it (§9.2).
 | `08` | AUDIT_CHECKPOINT | `{1: nonce(bstr, 0–32 bytes)}` | Signed checkpoint (§9.3) | PIN gate + presence. Requires a provisioned DEVK |
 | `09` | ATT_IMPORT | `{1: blob(60), 2: chain(bstr)}` | — | MSE + presence + PIN gate. The DER certificates are concatenated, leaf first. Without a host PIN, also asks “Replace this identity?” |
 | `0A` | ATT_CLEAR | — | — | MSE + presence + PIN gate. Without a host PIN, also asks “Erase this identity?” |
-| `0B` | ATT_STATE | — | `{1: present, 2: sha256(packed_chain)?}` | **Ungated.** Key `2` hashes the device's packed record. It can be absent even when `1` is true if the chain is missing, unreadable or oversized |
-| `0C` | CONFIG_WRITE | `{1: target(uint), 2: blob(bstr)}` — target `0`=DEV_CONF, `1`=PHY, `2`=LED | — | The configuration lock applies to all targets (§6.2). `strict-config` also requires presence and the PIN gate. No MSE |
-| `0D` | CONFIG_READ | `{1: target(uint)}` — target `1`=PHY, `2`=LED | PHY `{1: blob(bstr), 2: {phy_tag: uint}}`, LED `{1: blob(bstr)}` | **Ungated.** An absent record gives an empty blob. A read failure returns `7F` |
+| `0B` | ATT_STATE | — | `{1: present, 2: sha256(packed_chain)?, 3: true?}` | **Ungated.** Keys `1` and `2` describe the P-256 identity. From `0x0C06` key `3` appears only if any PQ slot, certificate or staged fragment remains, even on a classic build. This does not imply a usable signer. Key `2` hashes the device's packed record. It can be absent even when `1` is true if the chain is missing, unreadable or oversized |
+| `0C` | CONFIG_WRITE | `{1: target(uint), 2: blob(bstr)}` — target `0`=DEV_CONF, `1`=PHY, `2`=LED, `3`=THEME | — | The configuration lock applies to all targets (§6.2). THEME always requires presence and the PIN gate. Other targets require both under `strict-config`. No MSE |
+| `0D` | CONFIG_READ | `{1: target(uint)}` — target `1`=PHY, `2`=LED, `3`=THEME | PHY `{1: blob(bstr), 2: {phy_tag: uint}}`, LED and THEME `{1: blob(bstr)}` | **Ungated.** An absent record gives an empty blob. A read failure returns `7F` |
 | `0E` | AUDIT_CONFIG | `{1: op(uint)}` — `0`=disable, `1`=enable, `2`=status | `{1: enabled(bool)}` | Setting requires PIN gate + presence. Status (`2`) is ungated |
 | `0F` | CONFIG_COMMANDS | — | `{1: [vendorCommandId(uint), …]}` | **Ungated.** Lists the `authenticatorConfig` `vendorPrototype` (`0xFF`) IDs this build serves (§11). Older builds before `bcdDevice 0x0A80` answer `0x02` |
+| `10` | PQ_GENERATE | `{1: challenge(32)}` | `{1: public key(1312), 2: proof(2420)}` | New pending key |
+| `11` | PQ_STAGE | `{1: SHA-256(DER), 2: first 2048 bytes}` | — | Begin leaf upload |
+| `12` | PQ_INSTALL | `{1: same hash, 2: remaining 1..1996 bytes}` | — | Activate pending key |
+| `13` | PQ_CLEAR | — | — | Delete active and pending PQ identities |
+| `14` | PQ_STATUS | — | `{1: bool}` | Ungated record presence only |
 
 After MSE, an invalid BACKUP_LOAD blob length returns `14`, and an invalid
 authentication tag returns `3D`. UNLOCK and ATT_IMPORT return `02` for an
 invalid encrypted key blob.
+
+### ML-DSA enterprise enrollment
+
+Vendor `0x41` subcommands `0x10–0x14` require `pqc-attestation`.
+Each write requires a configured Client PIN, fresh MSE, the existing
+`acfg` authorization over the exact request and a separate confirmation.
+The public request file adds key `3` containing the original challenge.
+Verify the proof as a pure ML-DSA-44 signature with empty context over
+ASCII `RS-Key ML-DSA-44 enrollment v1`, a zero byte, the 32 challenge
+bytes and SHA-256 of the raw public key, concatenated in that order.
+
+Send the complete DER leaf digest in both parts on the same HID channel.
+The second command consumes the staged transfer, valid for 120 seconds.
+A new upload supersedes it. The device checks the digest, DER envelope,
+[RFC 9881](https://www.rfc-editor.org/rfc/rfc9881.html) algorithm identifiers
+with absent parameters and subject key equality. The RP checks the
+certificate and trust path. There is no intermediate or root in `x5c`.
+
+Sealed slots `CE17` and `CE18` hold the two possible 32-byte seeds.
+`CE19` is SHA-256 of the following payload followed by the payload itself,
+`version(01) || slot(00 or 01) || leaf DER`. One record write switches
+the active slot. The digest detects inconsistent reads. Trust still depends
+on certificate and signature verification. `CE1A` holds the public prefix
+only. A reboot loses the in-memory authorization to complete the transfer.
 
 ATT_IMPORT accepts up to four concatenated DER certificates. To compare the
 ATT_STATE digest with a known chain, hash the packed form
@@ -1441,6 +1589,12 @@ ATT_STATE digest with a known chain, hash the packed form
 > without presence or PIN authentication. `strict-config` adds both the
 > presence gate and the PIN gate (§9.2). The CCID and CTAP management paths use
 > the same DeviceInfo record, so a later CCID READ CONFIG reports the change.
+>
+> Target `0x03` writes the [custom display palette](#custom-display-palette).
+> It always checks the configuration lock, configured PINs and user presence.
+> A key without a trusted display rejects this target with `INVALID_PARAMETER`.
+> Wrong lengths return `INVALID_LENGTH`. Unknown versions and invalid colors
+> return `INVALID_PARAMETER`. There is no CCID management equivalent.
 >
 > **Replays and the audit journal.** A write whose result equals what is already
 > stored returns `0x00` and writes nothing — no flash write, no journal entry, and
@@ -1556,7 +1710,7 @@ subcommands retain the MAC message above.
 
 Use the first 16 MAC bytes with protocol 1 and all 32 with protocol 2.
 `rawSubCommandParams` is the verbatim CBOR encoding of the key-2 map, or
-zero bytes if key 2 is absent. The reference client is `tools/rsk/backup.py`.
+zero bytes if key 2 is absent. The reference client is [`rsk/backup.py`](https://github.com/RS-Key/rsk-cli/blob/main/rsk/backup.py).
 
 An unsupported protocol (including `0`) returns `02`. Missing key 4 returns
 `36`. If key 4 is present and key 3 is missing, the device returns `14`.
@@ -1687,7 +1841,7 @@ device attached until the host or operator reboots it.
 
 Use DeviceInfo for applet enable/disable (§6), and require explicit confirmation
 before fuse burns (§7), rebooting to BOOTSEL (§7/§8) or exporting a seed (§9).
-Reference client paths under `tools/rsk` include `ccid.py`, `ctaphid.py`,
+Reference client paths under [the CLI](https://github.com/RS-Key/rsk-cli/tree/main/rsk) include `ccid.py`, `ctaphid.py`,
 `hw.py`, `led.py`, `backup.py`, `status.py` and `inventory.py`.
 
 The keyboard-HID SWAP frame (`0x06`) carries its six-byte access code in the

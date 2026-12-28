@@ -3,10 +3,12 @@
 
 # OTP fuses (RP2350)
 
-RS-Key uses the RP2350's one-time-programmable (OTP) memory for its
-device keys, Secure Boot policy and rollback floor. These are chip
-fuses. One-time passwords are covered in the [OTP slot guide](guides/otp.md).
-For provisioning commands and their order, see [Production](production.md).
+**An OTP fuse stays programmed after a reset or a reflash.** The
+RP2350 stores device keys, the Secure Boot policy and the rollback
+floor in one-time-programmable memory. For the order of operations,
+follow [production setup](production.md).
+
+For one-time passwords, see [OTP slots](guides/otp.md).
 
 ## What OTP is
 

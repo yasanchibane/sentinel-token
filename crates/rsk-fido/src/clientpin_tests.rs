@@ -195,7 +195,14 @@ fn run<S: rsk_fs::Storage>(
 /// min-length gate the real pad enforces. An explicit `outcome` overrides the
 /// entry to exercise the decline / timeout / cancel branches. Every `Confirm`
 /// title it is shown is recorded, so a test can assert what the card *named*.
+struct Grant {
+    rp: std::vec::Vec<u8>,
+    lines: std::vec::Vec<&'static str>,
+    tap: bool,
+}
+
 struct UvPad {
+    grants: std::vec::Vec<Grant>,
     digits: std::vec::Vec<u8>,
     outcome: Option<PinEntry>,
     titles: std::vec::Vec<&'static str>,
@@ -206,6 +213,7 @@ impl UvPad {
             digits: pin.to_vec(),
             outcome: None,
             titles: std::vec::Vec::new(),
+            grants: std::vec::Vec::new(),
         }
     }
     fn ending(outcome: PinEntry) -> Self {
@@ -213,12 +221,20 @@ impl UvPad {
             digits: std::vec::Vec::new(),
             outcome: Some(outcome),
             titles: std::vec::Vec::new(),
+            grants: std::vec::Vec::new(),
         }
     }
 }
 impl crate::UserPresence for UvPad {
     fn request(&mut self, c: crate::Confirm<'_>) -> crate::Presence {
         self.titles.push(c.title);
+        if let crate::ConfirmKind::Permission { lines, tap } = c.kind {
+            self.grants.push(Grant {
+                rp: c.primary.to_vec(),
+                lines: lines.iter().copied().filter(|s| !s.is_empty()).collect(),
+                tap,
+            });
+        }
         crate::Presence::Confirmed
     }
     // A PIN pad implies a screen, so this backend also answers the §6.5.5.7 consent.
@@ -1576,7 +1592,7 @@ fn wrong_pin_decrements_then_locks_out() {
 fn the_legacy_get_pin_token_refuses_an_rp_id() {
     // CTAP 2.1 §6.5.5.7: subCommand 5 takes neither permissions nor an rpId —
     // it grants the fixed mc|ga set and no rp binding. The refusal was held by
-    // nothing: `clientpin.rs:426` hands `req.rp_id` to `issue_token` whatever the
+    // nothing: `clientpin.rs::get_pin_token[let res]` hands `req.rp_id` to `issue_token` whatever the
     // subcommand, so relaxing the guard mints a legacy token BOUND to an rp the
     // caller named. Found by the reverse mutation pass (D2).
     let (mut fs, mut rng) = setup();
@@ -2492,6 +2508,142 @@ fn every_ef_pin_verifier_write_revokes_the_persistent_token() {
     assert!(crate::seed::load_ppuat(&dev(), &mut fs).is_none());
 }
 
+#[test]
+fn combining_overlapping_grants_keeps_the_shared_bits() {
+    assert_eq!(grant_mask(&[]), 0);
+    for grant in 0..=u8::MAX {
+        assert_eq!(grant_mask(&[grant, PERM_MC, grant]), grant | PERM_MC);
+    }
+}
+
+#[test]
+fn combined_permission_cards_show_every_grant_and_unknown_bit() {
+    let (mut fs, mut rng) = setup();
+    let mut state = FidoState::default();
+    for mask in 0..=u8::MAX {
+        let mut pad = UvPad::typing(PIN);
+        let mut ctx = Ctx {
+            presence: &mut pad,
+            dev: dev(),
+            fs: &mut fs,
+            rng: &mut rng,
+            state: &mut state,
+            now_ms: 0,
+        };
+        consent_for_permissions(&mut ctx, mask, Some("rp.test")).unwrap();
+        let [grant] = pad.grants.as_slice() else {
+            panic!("expected exactly one prompt for {mask:#04x}");
+        };
+        assert_eq!(grant.tap, mask == PERM_GA);
+        let signs = mask & PERM_GA != 0;
+        let creates = mask & PERM_MC != 0;
+        let rp = if signs || creates || mask & PERM_CM != 0 {
+            "rp.test"
+        } else {
+            ""
+        };
+        assert_eq!(grant.rp, rp.as_bytes(), "mask {mask:#04x}");
+        // Single grants and the legacy pair have dedicated cards checked below.
+        if matches!(
+            mask,
+            PERM_MC | PERM_GA | PERM_CM | PERM_LBW | PERM_ACFG | PERM_PCMR
+        ) || mask == PERM_MC | PERM_GA
+        {
+            assert_ne!(pad.titles, ["Allow FIDO access?"]);
+            continue;
+        }
+        assert_eq!(pad.titles, ["Allow FIDO access?"]);
+        let mut expected = std::vec::Vec::new();
+        match (creates, signs) {
+            (true, false) => expected.push("Create passkeys"),
+            (false, true) => expected.push("Sign in with passkeys"),
+            (true, true) => expected.push("Create and use passkeys"),
+            (false, false) => {}
+        }
+        for (bit, text) in [
+            (PERM_CM, "Manage saved passkeys"),
+            (PERM_ACFG, "Change security settings"),
+            (PERM_LBW, "Write associated data"),
+        ] {
+            if mask & bit != 0 {
+                expected.push(text);
+            }
+        }
+        if mask == 0 || mask & (PERM_BE | PERM_PCMR | 0x80) != 0 {
+            expected.push("Unknown permission");
+        }
+        assert_eq!(grant.lines, expected, "mask {mask:#04x}");
+    }
+}
+
+#[test]
+fn the_permission_card_names_the_grant_before_either_pin_path() {
+    let (mut fs, mut rng, mut state, plat) = setup_with_pin(PIN);
+    let mut pad = UvPad::typing(PIN);
+    let mut out = [0; 256];
+    for (perm, title) in [
+        (PERM_GA, "Allow sign-in?"),
+        (PERM_MC, "Allow registration?"),
+        (PERM_MC | PERM_GA, "Allow passkey access?"),
+        (PERM_CM, "Manage passkeys?"),
+        (PERM_ACFG, "Change settings?"),
+        (PERM_LBW, "Allow data writes?"),
+        (PERM_PCMR, "Always list passkeys?"),
+        (
+            PERM_GA | PERM_MC | PERM_LBW | PERM_ACFG | PERM_CM,
+            "Allow FIDO access?",
+        ),
+    ] {
+        let data = plat.get_token_perms_req(PIN, u64::from(perm));
+        run_with(&mut pad, &mut fs, &mut rng, &mut state, &data, &mut out).unwrap();
+        assert_eq!(pad.titles.last(), Some(&title));
+        let grant = pad.grants.last().unwrap();
+        assert_eq!(grant.tap, perm == PERM_GA);
+        assert!(grant.rp.is_empty());
+        assert!(!grant.lines.is_empty());
+    }
+    assert_eq!(
+        pad.grants.last().unwrap().lines,
+        [
+            "Create and use passkeys",
+            "Manage saved passkeys",
+            "Change security settings",
+            "Write associated data"
+        ]
+    );
+    run_with(
+        &mut pad,
+        &mut fs,
+        &mut rng,
+        &mut state,
+        &plat.get_token_req(PIN),
+        &mut out,
+    )
+    .unwrap();
+    assert_eq!(pad.titles.last(), Some(&"Allow passkey access?"));
+    assert!(!pad.grants.last().unwrap().tap);
+
+    for perm in [PERM_GA, PERM_PCMR] {
+        let data = build(&[
+            (1, V::U(plat.wire)),
+            (2, V::U(6)),
+            (3, V::Cose(&plat.x, &plat.y)),
+            (9, V::U(u64::from(perm))),
+            (10, V::Raw(b"\x6brp.test.com")),
+        ]);
+        run_with(&mut pad, &mut fs, &mut rng, &mut state, &data, &mut out).unwrap();
+        let grant = pad.grants.last().unwrap();
+        if perm == PERM_GA {
+            assert_eq!(grant.rp, b"rp.test.com");
+            assert!(grant.tap);
+        } else {
+            assert!(grant.rp.is_empty());
+            assert!(!grant.tap);
+            assert!(grant.lines.contains(&"even after reconnecting."));
+        }
+    }
+}
+
 /// The `pcmr` consent card must name what it grants: a flash record that outlives
 /// every power cycle until a PIN change or a reset. On the built-in-UV path the host
 /// sends no PIN at all, so this screen is the entire disclosure — and it used to be
@@ -2522,6 +2674,7 @@ fn pcmr_consent_card_names_the_permission() {
     .unwrap();
 
     assert_eq!(pad.titles.len(), 2);
+    assert_eq!(pad.titles[0], "Allow sign-in?");
     assert_ne!(
         pad.titles[0], pad.titles[1],
         "a permanent directory grant must not be approved behind the session card"
@@ -2645,7 +2798,7 @@ fn cose_with_alg(x: &[u8; 32], y: &[u8; 32], alg: Option<i64>) -> std::vec::Vec<
     buf[..n].to_vec()
 }
 
-/// `pinHashEnc` arrives unbounded (`clientpin.rs:100`); its gate (`clientpin.rs:256-258`)
+/// `pinHashEnc` arrives unbounded (`clientpin.rs::parse[pin_hash_enc]`); its gate (`clientpin.rs::change_pin[if !PIN_HASH_ENC_LENGTHS.contains(&pin_hash_enc.len())…}]`)
 /// refuses what neither protocol sends before the MAC. Protocol two's empty hash is its
 /// IV alone, protocol one's length, so it passes and is refused after the MAC, unspent.
 #[test]

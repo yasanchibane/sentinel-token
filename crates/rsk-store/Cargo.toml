@@ -35,7 +35,7 @@ embedded-storage-async = "0.4"
 embassy-futures = { workspace = true }
 
 # No dev-dependencies, and the reason is measured rather than assumed. The obvious
-# one is `sequential-storage`'s own `mock_flash`, the way `fuzz/` and `tools/emu`
+# one is `sequential-storage`'s own `mock_flash`, the way `fuzz/` and `rsk-emu`
 # get it — but those are DETACHED workspaces with their own lockfiles, and this
 # crate is a root member. Here the `_test` feature unifies onto the very same
 # `sequential-storage` build the firmware links, so its tree is not a dev-only one:

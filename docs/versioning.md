@@ -3,10 +3,10 @@
 
 # Versions
 
-What the firmware advertises itself as, per protocol: the place to look when a
-host tool gates a feature on a version number. The build knobs that change any of
-this are documented in [Build options](build.md); what has actually been checked
-against real host software is in the [interop report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md).
+When a host tool reports an unexpected version, check which protocol
+it queried. RS-Key exposes several identifiers. See [Build options](build.md)
+for the settings and the [interop report](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md)
+for results with real clients.
 
 ## Firmware version
 
@@ -25,7 +25,7 @@ variable. It is **not** the OpenPGP card version and **not** the USB
 | PIV | `5.8.0` | NIST SP 800-73-4 (command subset) |
 | OATH | SELECT version `5.8.0` | YKOATH (Yubico OATH over CCID), AID `A0 00 00 05 27 21 01 01` |
 | Management | `DeviceInfo` version `5.8.0` | YubiKey Management over the FIDO / CCID transports |
-| USB `bcdDevice` | a four-digit hex counter (current value: the top of [the changelog](https://github.com/TheMaxMur/RS-Key/blob/main/CHANGELOG.md)) | internal build counter — bumped on every behaviour change, **not** a protocol version |
+| USB `bcdDevice` | a four-digit hex counter (current value: the top of [the changelog](https://github.com/RS-Key/RS-Key/blob/main/CHANGELOG.md)) | internal build counter — bumped on every behaviour change, **not** a protocol version |
 
 `U2F_V2` drops out of `versions` on a build with `alwaysUv` enabled (CTAP 2.1
 §7.2.4 disables U2F there). `FIDO_2_2` is deliberately absent: CTAP 2.3 §6.4 says
@@ -45,7 +45,7 @@ lsusb -v -d 1209:F1D2 | grep bcdDevice          # Linux
 ioreg -p IOUSB -l | grep -i bcdDevice           # macOS
 ```
 
-Map that value to a release through the [changelog](https://github.com/TheMaxMur/RS-Key/blob/main/CHANGELOG.md);
+Map that value to a release through the [changelog](https://github.com/RS-Key/RS-Key/blob/main/CHANGELOG.md);
 each entry names the counter it shipped at. A host tool that shows `bcdDevice`
 and calls it "the version" is reading the right field — it is the only number
 that changes between builds.
@@ -70,12 +70,14 @@ mechanics in [Build options](build.md)):
 | Vendor seed export | allowed | allowed | refused |
 | PIV | 3DES management keys + RSA-1024 import allowed | same | new 3DES management keys + RSA-1024 refused |
 
-- **PQC capability is on in every build.** `advertise-pqc` only controls whether
+- **Standalone ML-DSA is on in every build.** `advertise-pqc` only controls whether
   the three ML-DSA sets appear in the getInfo `algorithms` list, in descending
   security order. It is off by default because released Firefox aborts the entire
   getInfo parse on an unknown COSE id. makeCredential negotiates −50 / −49 / −48
   from the request's `pubKeyCredParams` regardless — the RP lists the one it wants
   first, since the first supported entry is selected (CTAP 2.1 §6.1.2).
+- `composite-pqc` enables and advertises five draft ML-DSA/EC combinations
+  independently of `advertise-pqc`. All release variants leave it off.
 - `fips-profile` is a locked policy, **not** a FIPS validation. See the
   [FIPS-style profile](guides/fips.md) guide.
 

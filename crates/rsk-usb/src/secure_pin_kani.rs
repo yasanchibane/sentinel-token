@@ -9,7 +9,7 @@ use super::*;
 ///
 /// * the write stays wholly inside `out` and `out[4]` (Lc) is the body length;
 /// * `out[0] == 0x00` whatever the host put in the template's CLA — the
-///   anti-chaining defence documented at `secure_pin.rs:96`;
+///   anti-chaining defence documented at `secure_pin.rs::assemble_verify[// canonical VERIFY]`;
 /// * `INS P1 P2` are the template's, and the INS is always VERIFY;
 /// * the body starts with the digits the user actually typed;
 /// * PIV (`P2 == PIV_PIN_P2`) is the fixed 8-byte block, `0xFF` past the typed
@@ -67,7 +67,7 @@ fn assemble_verify_never_writes_out_of_bounds() {
 
         // Every assertion above sits inside this branch, so it asserts nothing
         // unless the branch is reachable with the shape it is aimed at. Kani
-        // exits 0 on that; `scripts/kani.sh`'s cover row is what fails the tier.
+        // exits 0 on that; `scripts/testing/kani.sh`'s cover row is what fails the tier.
         kani::cover!(tbuf[0] & 0x10 != 0, "host CLA carries the chaining bit");
         kani::cover!(
             tbuf[3] == PIV_PIN_P2 && plen < PIV_PIN_LEN,

@@ -159,7 +159,7 @@ pub fn rect_row<D: DrawTarget<Color = Rgb565>>(
         icon,
         Point::new(gx, (cy - 7) as u16),
         14,
-        theme::GREY,
+        theme::ACCENT,
         theme::ROW_BG,
     )?;
     let mut right_x = rect.x as i32 + rect.w as i32 - 8;

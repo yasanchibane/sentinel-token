@@ -3,110 +3,419 @@
 
 # Trusted display
 
-**Experimental.** An RS-Key variant for a screen-and-touch RP2350 board (the
-reference target is the **Waveshare RP2350-Touch-LCD-2.8**). The screen turns the
-key into a *trusted display*: the operations that matter (approving a sign-in,
-typing a PIN) happen on the device's own glass, not on the host. A compromised or
-phishing host cannot fake what you see or capture what you type. Concretely:
+On the Waveshare RP2350-Touch-LCD-2.8, you can check a sign-in request,
+enter a PIN and manage passkeys on the key itself. The display build is
+experimental. [Check your board revision](#building-and-flashing)
+before installing it.
 
-- An **Approve / Deny** prompt paints the *real* relying party for every
-  signature. A signature cannot be obtained without a physical tap on a screen
-  showing the true `rpId`.
-- **PINs are entered on-screen** (a FIDO `clientPIN`/UV, a device PIN, and the
-  OpenPGP / PIV PINs over CCID) and never cross USB.
-- An on-device browser lets you **inspect and prune** credentials (delete a
-  passkey, read the applet state) without a host.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/boards/touch-lcd-approve.webp">
+    <img src="../images/boards/touch-lcd-approve-light.webp" width="260" alt="The touchscreen asks you to approve a sign-in to github.com">
+  </picture>
+</p>
 
-The whole feature is `dep:`-gated. A standard key without a screen compiles
-**none** of the UI or driver code (the gate asserts the `rsk-ui` crate is absent
-from the default firmware image), so an ordinary build is byte-for-byte
-unaffected.
+To try the same controls without a board, select the touchscreen in the
+[WebAuthn Playground](https://demo.rskey.dev/). Use a test account.
+Have a display UF2? [Boot it in a browser](../emulator/web.md).
+For your own application, [connect a desktop key](../emulator/overview.md).
 
-![The trusted display's Home screen: a bright "Ready" status beside a check, a status card reading USB connected / Device PIN set / Passkeys 0, and a bottom navigation bar with Home, Passkeys, Apps and Settings tabs](../images/display-home.png)
+<span id="whats-on-screen"></span>
 
-The full GUI uses always-on antialiasing. Text uses four-bit IBM Plex Sans and
-Mono coverage data. Icons, circles, status rings, rounded cards, and controls
-blend their edges into the surface below them. The device does this with integer
-geometry even for controls narrower than their rounded corners.
-It uses retained panel writes without a framebuffer or a heap. A full
-page is recorded once as compact drawing commands. The firmware compares keyed
-128-bit tags for 32×32 visual-state tiles and merges the changed tiles. Typed UI
-components can provide smaller exact damage before composition. Each changed
-rectangle uses two 8-row RGB565 buffers while PIO DMA sends the other buffer.
-Common background rows are copied from raster templates in flash instead of
-being generated for every band.
-The buffers use the active stack and do not reduce permanent RAM. RLE checkpoints
-and a vertical command index let each band start at its own data. One panel
-address window stays open for each rectangle. Small animations still use direct
-partial redraws, and there is no antialiasing setting to manage. A scene or SPI
-failure stops UI input before an incomplete prompt can stay active.
+## First use
 
-The display build runs the RP2350 at 160 MHz. A TX-only PIO program emits one
-serial bit every two cycles, for an 80 MHz panel clock. A complete 240×320
-RGB565 transfer has a 15.36 ms wire-time floor. Both of those numbers are past
-what the parts are rated for — the RP2350 is specified to 150 MHz and this
-project had recorded 62.5 MHz as the ST7789's write ceiling — so what that costs,
-and which of this repo's measurements stop covering this flavor, is written down
-in [limitations.md](../limitations.md). A key without a screen sets no clock and
-is unaffected.
+When **Protect device menus?** appears, choose **Set device PIN** to lock
+the menus. **Continue without PIN** skips this step. The key remembers
+your choice until a factory reset. You can set a device
+PIN later under **Settings → Security**.
 
-## Try it without a board
+The **FIDO PIN** is separate. To set it before your first sign-in,
+open **Settings → Security → Set FIDO PIN**. Each PIN has its own retry
+counter.
 
-The screens on this page are not photographs — they are what `rsk_ui::render`
-draws, at the panel's own 240×320. The same renderer runs in a window:
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-onboard.png">
+    <img src="../images/light/display-onboard.png" width="240" height="320" loading="lazy" alt="First boot offers Set device PIN or Continue without PIN.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-home.png">
+    <img src="../images/light/display-home.png" width="240" height="320" loading="lazy" alt="Home shows Ready, USB connected, Device PIN set and no passkeys.">
+  </picture>
+</p>
+
+Use the tabs along the bottom to switch between **Home**, **Passkeys**,
+**Apps** and **Settings**. A blue line marks the active tab. The back
+button in the upper left returns to the previous screen or cancels
+a prompt. When you hold a button, wait for the bar to fill.
+
+**Home** shows how many resident passkeys the key holds and whether a
+device PIN is set. Both values refresh when the host finishes a change.
+You can leave the Home tab open while registering a passkey.
+
+<span id="approve--deny--the-anti-phishing-core"></span>
+
+## Save a passkey and sign in
+
+1. Start a registration in your browser. On **Add passkey**, check the
+   site and account. Tap **Save** to register or **Cancel** to stop.
+2. Start a sign-in. If the key asks **Allow sign-in?**, tap **Allow**
+   to let the app request a signature. You still approve the sign-in
+   separately.
+3. On **Sign in?**, check the domain again. Hold the blue button to
+   approve. If you didn't start the request, tap **Deny**.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-register.png">
+    <img src="../images/light/display-register.png" width="240" height="320" loading="lazy" alt="Add passkey shows the site and account above Cancel and Save.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-approve.png">
+    <img src="../images/light/display-approve.png" width="240" height="320" loading="lazy" alt="Sign in to github.com as maxmur, with Deny and Hold to approve.">
+  </picture>
+</p>
+
+Each prompt waits for you to lift your finger from the previous screen.
+If the timer expires during a hold, the key cancels the request. The
+release wait has a minimum duration even if you shorten the touch timeout.
+OpenPGP and PIV use the same approval controls when they require a touch.
+
+### Check the end of the domain
+
+The key displays the relying party ID (`rpId`) supplied in the request.
+It cannot see the browser's address bar. Compare the two before you approve.
+
+A long name loses characters at the **left**. For example,
+`accounts.google.com.attacker.com` ends in `attacker.com`. The leading
+ellipsis tells you that part of the name is hidden.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-approve-lookalike.png">
+    <img src="../images/light/display-approve-lookalike.png" width="240" height="320" loading="lazy" alt="The clipped site name ends in attacker.com.">
+  </picture>
+</p>
+
+This applies to permissions, registrations, approvals and deletion prompts,
+as well as the Passkeys list and service details. A nickname you choose
+on the device keeps its beginning instead.
+
+The default firmware can answer [silent requests](fido2.md#touch-and-silent-assertions)
+without an approval screen. See [security limits](#security-model) before
+using the key with a host you don't trust.
+
+## Entering a PIN on the trusted screen
+
+Read the title before entering digits. It identifies the device PIN,
+FIDO PIN, PIV PIN, PIV PUK or OpenPGP PIN. The caption tells you whether
+to enter your current PIN, choose a new one or confirm it. Empty dots
+indicate the minimum length. Tap the eye to check the digits briefly.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-pin.png">
+    <img src="../images/light/display-pin.png" width="240" height="320" loading="lazy" alt="Device PIN keypad with masked digits, a reveal control and the remaining attempts.">
+  </picture>
+</p>
+
+A PIN entered on the panel stays on the key. A browser or smart-card
+client can also ask for a PIN on the computer. That input is visible
+to the host. See [PIN protocols](#pin-protocols) for the conditions
+that select each path.
+
+### App permissions
+
+Before checking a PIN for a `pinUvAuthToken`, the key explains what the
+app can do and names the site for site-specific requests. Tap **Deny**
+to refuse without spending a PIN retry. The key returns `OPERATION_DENIED`
+whether the PIN would have been entered on the host or on the display
+(CTAP 2.3 §6.5.5.7).
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-sign-in-access.png">
+    <img src="../images/light/display-sign-in-access.png" width="240" height="320" loading="lazy" alt="Allow sign-in grants permission to request a sign-in for github.com.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-list-access.png">
+    <img src="../images/light/display-list-access.png" width="240" height="320" loading="lazy" alt="Always list passkeys allows an app to read sites and accounts after reconnecting.">
+  </picture>
+</p>
+
+- **Allow sign-in?** A tap grants sign-in permission alone (`ga`).
+- **Always list passkeys?** A hold allows read-only access to sites and
+  accounts (`pcmr`), even after reconnecting. It expires on a FIDO PIN
+  change or reset. It cannot authorize a sign-in.
+- Other permissions require a hold. These include registration, managing
+  credentials, changing settings, writing associated data and the legacy
+  combined permission to create and use passkeys.
+
+## Passkeys
+
+Select a site to see its resident credentials. Tap the pencil to give
+the site a local nickname with the character wheel. To delete a passkey,
+select the account, enter the device PIN if set and hold to confirm.
+Check that you have another way to sign in before deleting it.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-passkeys.png">
+    <img src="../images/light/display-passkeys.png" width="240" height="320" loading="lazy" alt="An empty Passkeys tab.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-service.png">
+    <img src="../images/light/display-service.png" width="240" height="320" loading="lazy" alt="Two accounts for github.com and the pencil control for renaming the site.">
+  </picture>
+</p>
+
+The device decrypts the records locally. Nicknames live in a separate
+sealed region (`EF_RPNICK`). Renaming a site leaves the credential
+unchanged and doesn't rename it in a host credential manager.
+A reset clears the nicknames.
+
+## Apps
+
+USB power is enough to open **Apps** and inspect slot details. To make
+changes, enter the device PIN if set, then the applet's credentials.
+A local card change ends the host's PIV and OpenPGP sessions before
+its next command.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-apps.png">
+    <img src="../images/light/display-apps.png" width="240" height="320" loading="lazy" alt="Apps lists OpenPGP, PIV and OATH.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-openpgp.png">
+    <img src="../images/light/display-openpgp.png" width="240" height="320" loading="lazy" alt="OpenPGP shows the three key roles, cardholder and PIN attempts.">
+  </picture>
+</p>
+
+- **[OpenPGP](openpgp.md#set-up-openpgp-on-the-display)**. Open **Card setup**
+  for PINs, recovery, cardholder fields, three-key setup and the public
+  certificate. Tap Signature, Encryption or Authentication to inspect a
+  fingerprint or manage that role.
+- **[PIV](piv.md#manage-a-slot-on-the-display)**. Choose 9A, 9C, 9D or 9E.
+  For 82–95 open **Retired & F9 → Choose slot**. Each slot shows its
+  algorithm, PIN and touch policies, key origin and certificate status.
+  You can generate a key, issue a self-signed certificate and export the
+  certificate. F9 is read-only.
+- **[OATH](oath.md)**. Inspect labels, touch requirements, OTP type, HMAC
+  algorithm, digit count and TOTP step. The panel doesn't compute codes.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-piv.png">
+    <img src="../images/light/display-piv.png" width="240" height="320" loading="lazy" alt="PIV slots, retired keys and remaining PIN and PUK attempts.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-oath.png">
+    <img src="../images/light/display-oath.png" width="240" height="320" loading="lazy" alt="OATH lists two TOTP accounts and one HOTP account.">
+  </picture>
+</p>
+
+**Export** shows a QR code. Scan each page as text in order and join the
+pages with a newline between them. The first and last pages of a locally
+issued certificate include its armor markers. An individual OpenPGP role
+exports the Base64 public key packet body. Use the complete certificate
+to import the identity into GnuPG. Private keys stay on the device.
+
+## Settings
+
+### Display
+
+Open **Settings → Display → Theme** to choose a palette. **RS-Key Dark**
+and **RS-Key Light** come first. A fresh key uses **RS-Key Dark**.
+The dots beside each name show its colors. Use the arrows below the list
+to browse without changing the display.
+
+Tap a row to apply the theme. A checkmark moves to your selection.
+The key saves it automatically and opens the same page next time.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-settings.png">
+    <img src="../images/light/display-settings.png" width="240" height="320" loading="lazy" alt="Settings opens Display, Security and Firmware.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-theme.png">
+    <img src="../images/light/display-theme.png" width="240" height="320" loading="lazy" alt="Display settings show brightness, sleep, touch timeout and theme.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-theme-picker.png">
+    <img src="../images/light/display-theme-picker.png" width="240" height="320" loading="lazy" alt="The first page of themes shows five color samples and a checkmark beside the current theme.">
+  </picture>
+</p>
+
+The key saves brightness, sleep, theme and the first-boot choice in
+`EF_DISPLAY`. Touch timeout
+uses `PresenceTimeout` in `EF_PHY`, the same field as `rsk hw --touch-timeout`.
+A configuration lock blocks host changes. You can still change it on the panel.
+
+#### Upload a custom theme
+
+Use `rsk` 0.3.64 or later with display firmware from 0.5.1. Save the output
+of `rsk theme example` as `theme.json` and edit the five colors. The first
+command checks the file offline. For the other two, connect one display key.
 
 ```sh
-cargo run --manifest-path tools/emu/Cargo.toml --target "$HOST" -- --display
+rsk theme upload theme.json --check
+rsk theme upload theme.json
+rsk theme show
 ```
 
-That is the whole flow, not a viewer. The ambient loop, the Approve/Deny hold,
-the on-screen PIN pad and the Settings menu are the code the board runs
-(`crates/rsk-display`); a mouse held on a button enters it through the same
-`TouchPad` a finger does, and the power button is the space bar. So the ceremony
-this page is about — *a signature cannot be had without a tap on a screen naming
-the true relying party* — can be tried before deciding whether to buy the
-hardware.
+Enter the FIDO PIN in the terminal if prompted. Enter the device PIN on
+the screen if set, then confirm **Save custom theme?** on the key.
+The CLI checks the stored colors against the file. Reconnect the key,
+open **Settings → Display → Theme** and tap **Custom** on the second page.
+If **Custom** was already active, the new colors appear at the next boot.
+The built-in palettes remain available.
 
-`--taps <file>` replaces the mouse with a script — one contact per line,
-`x,y[,hold_ms[,gap_ms]]` in panel pixels, `#` for a comment — so a sequence that
-takes six taps to reach can be replayed instead of performed:
+Each upload replaces the one custom slot. To keep a copy first, save
+the JSON from `rsk theme show`. An empty slot returns `null`.
+Use dark backgrounds, bright text and a bright accent. The
+[color limits](../protocol.md#custom-display-palette) keep the labels
+readable. Warning and destructive actions keep their firmware colors.
 
-```text
-# Settings → Security → FIDO PIN
-209,301
-119,123
-119,123
-```
+### Security
 
-The images themselves are regenerated with `rsk-emu --screenshots docs/images`
-when a screen changes.
+Open **Device PIN** to [change or remove the menu lock](#security-model).
+Changing the FIDO PIN requires the current FIDO PIN. A wrong entry spends
+a retry and invalidates the connected host's `pinUvAuthToken`.
 
-To run the compiled firmware itself, build the ordinary display image below,
-then launch it with `rsk-emu --image target/trustzone/combined.elf --display`.
-The window shows pixels captured from the firmware's PIO serial output. Mouse
-contacts become CST328 or CST3530 I2C reports; Space drives the board's wake GPIO. Add
-`--headless` for scripted runs. In image mode, tap-script hold and gap durations
-follow the emulated clock, so a slow host cannot turn a short contact into a
-long approval hold. See [display image testing](../testing.md#display-image-testing)
-for the runner and its limits.
+Under **PIV PIN** you can change the PIN or PUK and unblock a PIN with
+the PUK. **Protect mgmt key** generates and seals a random AES-256
+management key. The panel asks for the device PIN if set, the PIV PIN
+and a hold. Afterward the PIV PIN alone grants management access from
+the host. This matches `ykman --protect` and preserves `PivmanData` flags
+and the PIN-change timestamp while dropping the derived-key salt.
 
-This exercises firmware instructions, rendering and USB framing against models
-of the panel and touch controller. Physical display timing, electrical I2C
-behaviour and touch calibration still require the board.
+**Scramble PIN pad** randomizes the digits for each entry, including
+between choosing and confirming a PIN. This makes tap positions and
+fingerprints harder to interpret. Anyone watching the screen can still
+read the digits. The setting defaults to off. Take care when entering
+a FIDO PIN on a shuffled keypad. Three mistakes block further attempts
+until you disconnect power.
+
+### Firmware and audit log
+
+**Firmware** shows the installed build (`bcdDevice`), chip serial and
+Secure Boot fuse state. Hold **Verify & install** to reboot into BOOTSEL
+for a USB update. The worker scrubs live secrets first. If Secure Boot
+is off, the boot ROM does not enforce signature verification.
+
+**Audit log** lists the newest events first, including sign-ins, new
+passkeys, denials, PIN changes, lockouts, resets and power cycles.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-firmware.png">
+    <img src="../images/light/display-firmware.png" width="240" height="320" loading="lazy" alt="Firmware shows the build, serial number and a warning that Secure Boot is off.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-audit.png">
+    <img src="../images/light/display-audit.png" width="240" height="320" loading="lazy" alt="Recent events in the audit log, newest first.">
+  </picture>
+</p>
+
+### Backup and reset
+
+**Backup** shows whether a seed exists and whether export is open. To
+view recovery words, set a device PIN first. Choose **Show recovery phrase**,
+enter the PIN and follow the hold prompt in private. The key displays
+24 BIP-39 words or a threshold set of SLIP-39 shares locally. The words
+never cross USB in this flow. The firmware clears the temporary secret
+buffers after rendering.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-backup.png">
+    <img src="../images/light/display-backup.png" width="240" height="320" loading="lazy" alt="Backup shows a seed with an open export window.">
+  </picture>
+</p>
+
+**Seal backup** closes the export window. You cannot reopen it through
+the normal interface. A factory reset creates a different seed. Read
+[seed backup](seed-backup.md) before sealing.
+
+**Factory reset** on the panel clears user data across applets, scrubs
+flash and reboots after the device PIN check and a hold. Organization
+attestation, the [PIV F9 identity](piv.md#attestation) and fused OTP
+and Secure Boot settings survive.
+
+## Security model
+
+With a device PIN set, menus lock at boot, after inactivity and when the
+screen sleeps. Home still shows USB status and hides the passkey count.
+You can sign in while the menus are locked. Tap **Unlock menus** and enter
+the device PIN to browse the key.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-locked.png">
+    <img src="../images/light/display-locked.png" width="240" height="320" loading="lazy" alt="Home allows sign-in while the menus are locked.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-remove-pin.png">
+    <img src="../images/light/display-remove-pin.png" width="240" height="320" loading="lazy" alt="Removing the device PIN unlocks the menus and leaves the FIDO PIN in place.">
+  </picture>
+</p>
+
+To remove the lock, open **Settings → Security → Device PIN → Remove device PIN**.
+Enter the current device PIN and **Hold to remove**. This removes the
+extra check on backup exports and administrative commands that use it.
+Credentials, the FIDO PIN and its retry count stay intact. The next boot
+skips the setup offer.
+
+If you forget the device PIN, a host [FIDO reset](fido2.md#factory-reset)
+(`authenticatorReset`) clears it and erases your FIDO credentials.
+A display key names the reset on screen and requires confirmation.
+You can confirm it at any time. A screenless key accepts this request
+only within ten seconds of connecting.
+
+The display shows the operation the firmware received. It cannot establish
+that the request came from the browser tab you intended. See the
+[threat model](../threat-model.md) and [limitations](../limitations.md).
+
+## No USB data
+
+Home changes from **Starting...** to **No USB data** if the host hasn't
+configured USB within three seconds. Connect to a computer or phone with
+a USB data cable. **Ready** appears once the host configures the key.
+Menus and the usual sleep and PIN lock timers work on USB power alone.
+When unlocked and connected, Home refreshes the passkey count after
+a menu or prompt closes.
+
+<p class="panels">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-splash.png">
+    <img src="../images/light/display-splash.png" width="240" height="320" loading="lazy" alt="RS-Key startup logo.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../images/display-no-usb.png">
+    <img src="../images/light/display-no-usb.png" width="240" height="320" loading="lazy" alt="Home asks for a data cable when the key has power but no USB connection.">
+  </picture>
+</p>
+
+The **BAT_PWR** button (GPIO25 by default) wakes or sleeps the panel.
+Sleep cancels any active host prompt. See [build options](../build.md)
+for `WAKE_PIN` and `WAKE_ACTIVE_HIGH`.
 
 ## Building and flashing
 
-Use the package for your board revision. Both use the same ST7789 display,
-but their touch controllers have different I²C addresses and register maps.
-With the wrong image the screen draws normally and touches do not register.
+Use this section for the **Waveshare RP2350-Touch-LCD-2.8**. A button
+board needs [different firmware](../hardware.md). To test a display
+file before loading it onto hardware, [run it in a tab](../emulator/web.md).
 
-| Board revision | Touch controller | I²C address | Nix package |
-|---|---|---|---|
-| V1 | CST328 | `0x1A` | `firmware-display` |
-| V2 | CST3530 | `0x58` | `firmware-display-v2` |
+Check the revision printed on your board. The `display` release is
+for V1. For V2, build `firmware-display-v2`. Both boards
+have an ST7789 display. The controllers use different I²C addresses and
+register maps. If the screen lights up but ignores taps, check the image.
 
-Check the board silkscreen or the controller address to identify the revision.
-[Waveshare board specifications](https://www.waveshare.com/wiki/RP2350-Touch-LCD-2.8)
+If the marking is unclear, check the I²C address. The V1 controller
+(CST328) uses `0x1A`. The V2 controller (CST3530) uses `0x58`.
+See [Waveshare specifications](https://www.waveshare.com/wiki/RP2350-Touch-LCD-2.8).
 
 ```sh
 nix build .#firmware-display     # V1 → result/firmware-display.uf2
@@ -121,240 +430,139 @@ The source build writes `target/trustzone/combined.uf2`. Omit
 `DISPLAY_TP_CHIP=cst3530` for V1. The board preset selects 16 MiB of flash
 and disables the addressable LED, freeing GPIO16 for the backlight.
 
-The board's BAT_PWR button (GPIO25 by default) wakes and sleeps the panel.
-Sleeping blanks the screen, locks the on-device UI when a device PIN is set,
-and aborts any interrupted host prompt. See [Build options](../build.md) for
-`WAKE_PIN` and `WAKE_ACTIVE_HIGH`.
+Local builds are unsigned. On a key with Secure Boot enabled,
+[sign the combined image](../signing-keys.md) before loading it and
+check the [anti-rollback policy](../anti-rollback.md).
 
-Flash it like any other image (BOOTSEL → `picotool load`, [hardware.md](../hardware.md)).
-Two notes:
+Use the [manual installation steps](../quickstart.md#install-manually).
+After the board restarts, check that it responds to a tap, then
+[set up the screen](#first-use) and [try a sign-in](#save-a-passkey-and-sign-in).
 
-- The build output is **unsigned**. On a secure-boot device you still
-  `picotool seal --sign` it before loading ([signing-keys.md](../signing-keys.md),
-  [anti-rollback.md](../anti-rollback.md)). The RP2350 boot ROM verifies the
-  signature on boot.
-- You can reach BOOTSEL from the panel itself: **Settings → Firmware → reboot to
-  BOOTSEL** (a deliberate hold). The reboot routes through the worker so live RAM
-  secrets are scrubbed first.
+## Try it without a board
 
-## What's on screen
+Open the [Playground](https://demo.rskey.dev/) for a ready-to-use
+virtual touchscreen. To test your own build, [load a display UF2](../emulator/web.md)
+or [use Picoem](../emulator/backends.md) with a local USB client.
 
-A bottom **navigation bar** carries four peer tabs, each captioned:
+To try local changes to the display code, open a terminal in
+[RS-Key](https://github.com/RS-Key/RS-Key). The [build script](../testing.md#test-a-local-firmware-checkout)
+compiles the emulator with SDL support and your firmware crates.
 
-| Tab | What it shows |
-|---|---|
-| **Home** | A calm "Ready" and a status card: USB, whether a device PIN is set, and the resident-passkey count (cached, refreshed only at modal boundaries). |
-| **Passkeys** | The resident credentials, one row per relying party. |
-| **Apps** | A read-only browser for the OpenPGP / PIV / OATH applets. |
-| **Settings** | Display, Security, Firmware, Audit log, Backup, Factory reset. |
+```sh
+nix develop
+host=$(rustc --print host-tuple)
+python3 scripts/emu-cargo.py build --locked --target "$host" --features raw-sdl
+emu="target/emu/$host/debug/rsk-emu"
+"$emu" raw --display
+```
 
-## Approve / Deny — the anti-phishing core
+Click or hold the mouse to touch the panel. Space acts as the power button.
+The window uses the same `crates/rsk-display` flows and `TouchPad` input
+as the board. The screenshots in this guide come from the firmware renderer
+at the panel's native 240 × 320 resolution.
 
-Any operation that needs user presence paints a **trusted prompt** naming the
-operation and the **real relying party**, and waits for a deliberate action:
+<details>
+<summary>Replay taps or run the compiled firmware</summary>
 
-- A WebAuthn **registration** shows a *Save new passkey?* card (relying party +
-  account, **Cancel / Save**).
-- A **sign-in** and the generic OpenPGP / PIV touch prompts share an **approve**
-  screen (shield + relying party + a hold-to-approve button). **Deny** refuses
-  with `OPERATION_DENIED`.
+Pass `--taps <file>` to replace the mouse with a script. Each line is
+`x,y[,hold_ms[,gap_ms]]` in panel pixels. Lines starting with `#` are
+comments. This sequence opens the FIDO PIN setting.
 
-![The trusted display's sign-in prompt: the trusted title "Sign in?", a globe glyph beside the relying party "github.com" with the account "maxmur" under it, an amber "Approve only if you started this" caution, and a red Deny button beside a blue Hold to approve button](../images/display-approve.png)
-![The trusted display's registration prompt: the same card under the trusted title "Save new passkey?", showing relying party github.com and account maxmur above Deny and Hold to approve](../images/display-register.png)
+```text
+# Settings → Security → FIDO PIN
+209,301
+119,123
+119,123
+```
 
-Every prompt waits for the previous finger to lift before it will accept a tap,
-and a prompt that runs out of time is denied rather than approved — a finger
-resting on *Save* when the window expires cancels the registration, it does not
-confirm it. The release wait has a floor of its own, so shortening the presence
-timeout in the device config cannot shrink it away.
+To test the compiled image, build the display ELF above and run
+`"$emu" raw --image target/trustzone/combined.elf --display` in the same shell.
+The window shows pixels from the firmware's PIO serial output. Mouse
+contacts become CST328 or CST3530 I²C reports. Space drives the wake GPIO.
+Add `--headless` for scripted runs. The emulated clock measures holds
+and gaps, so a slow host won't turn a tap into a long approval hold.
 
-Because the device only knows the relying-party *string* (and its hash), it
-shows that string verbatim, never a host-supplied brand logo. A relying-party id
-too long for the box is **clipped with a truncation marker**, and the clip keeps
-the **registrable-domain suffix** (a leading `…` ellipsis) rather than the head.
-So a padded look-alike such as `accounts.google.com.attacker.com` can never hide
-its real domain (`…attacker.com`) behind the cut.
+[Image testing](../testing.md#display-image-testing) exercises firmware
+instructions, rendering and USB framing. Display timing, electrical I²C
+behavior and touch calibration still require hardware.
 
-![The same sign-in prompt against a padded look-alike relying party: the name is clipped from the front with a leading ellipsis so it reads "…m.attacker.com", leaving the real registrable domain in view rather than the "accounts.google.com" head the attacker padded it with](../images/display-approve-lookalike.png)
- This holds on every screen that
-shows an attacker-chosen `rpId`: the approve and enrollment prompts and the
-Passkeys manager's list, service-detail title and Confirm-Delete card. A
-device-local nickname (which you set, not the host) keeps its head instead.
+</details>
 
-## Entering a PIN on the trusted screen
+## PIN protocols
 
-![The trusted display's Device PIN screen: a row of masked entry dots and an eye reveal toggle above a 3×4 numeric keypad (1–9, a backspace key, 0, and a blue confirm key), with "8 tries remaining" beneath](../images/display-pin.png)
+<details>
+<summary>FIDO verification, U2F and CCID pinpad support</summary>
 
-The panel has an on-screen numeric **PIN pad**: digits are masked, an **eye
-toggle** reveals them briefly so you can check before committing, and the minimum
-length shows as placeholder dots. Every PIN screen **names which credential it is
-collecting** in the header (**Device PIN**, **FIDO PIN**, **PIV PIN** / **PIV
-PUK**, or the OpenPGP PINs), so the independent PINs are never confused. The
-New / Confirm / current step rides in the caption beneath. The PIN never leaves
-the device.
+**Built-in verification.** The key advertises `options.uv` in `getInfo`.
+With `getPinUvAuthTokenUsingUvWithPermissions`, entering a PIN on the
+panel issues a `pinUvAuthToken`. The key checks the same `EF_PIN` as
+the host `clientPIN` path.
 
-Whichever way the PIN arrives — typed on the pad or sent by the host — the panel asks
-before a `pinUvAuthToken` is issued (CTAP 2.1 §6.5.5.7 requires the consent on any
-authenticator with a display). Declining ends the operation with `OPERATION_DENIED`
-and costs no PIN retry, since the question comes before the PIN is checked. So
-`ykman fido` and anything else needing a token waits on a tap here.
+A platform can skip the token and request `options: {uv: true}` in
+`makeCredential` or `getAssertion`. Entering the PIN on the pad counts
+as presence (`up`, CTAP 2.1 §6.1.2 step 11.2). The key still shows an
+approval prompt because the PIN pad has a firmware-supplied title and
+no site name.
 
-This backs four things:
+With `alwaysUv`, a request without `pinUvAuthParam` follows the same path.
+Declining returns `OPERATION_DENIED`. Returning `PUAT_REQUIRED` would ask
+the host to prompt for the same PIN again. A wrong PIN still falls back
+to the host path.
 
-- **Built-in user verification.** getInfo advertises `options.uv`. A PIN typed on
-  the pad mints a `pinUvAuthToken` via `clientPIN` (`getPinUvAuthTokenUsingUvWithPermissions`),
-  checked against the same `EF_PIN` the host `clientPIN` path uses. A platform can
-  also skip the token: `makeCredential` / `getAssertion` carrying `options: {uv:
-  true}` collect the PIN on the pad directly (CTAP 2.1 §6.1.2 step 11.2), and that
-  entry counts as the ceremony's user presence, so the response sets `up` without
-  the spec requiring a second gesture. The panel still asks: pad first, then the
-  Approve / Deny card, because that card is the only screen naming the relying
-  party — the pad carries a trusted, firmware-supplied title and never
-  relying-party text.
-  With `alwaysUv` on, a request that brings no `pinUvAuthParam` takes the same
-  route instead of being refused with `PUAT_REQUIRED`. Declining on the pad ends
-  the operation with `OPERATION_DENIED` — deliberately, since the code CTAP would
-  have the device send instead (`PUAT_REQUIRED`) asks the host to prompt for the
-  same PIN, which would make the refusal meaningless. A wrong PIN still falls back
-  to the host path.
-- **CCID secure PIN entry (pinpad).** A display build advertises `bPINSupport`
-  and handles `PC_to_RDR_Secure`, so GnuPG (OpenPGP PW1/PW3) and OpenSC (PIV PIN)
-  collect the PIN on the trusted screen. The PIN never crosses USB in pinpad
-  mode. Details and host-driver caveats: [protocol.md §1.3](../protocol.md).
-- **U2F under alwaysUv.** A screenless key has to switch CTAP1/U2F off once
-  `alwaysUv` is on, since a touch proves no verification. A pad with a PIN set is the
-  exception CTAP 2.1 §7.2.4 allows, so U2F keeps working here — each register and
-  authenticate names itself on screen (*Register key?* / *Sign in?*) and then collects
-  the PIN on the panel. Turning `alwaysUv` on before setting a PIN still disables it;
-  there would be nothing to verify against.
-- **First-run onboarding.** A fresh, PIN-less device offers a *Set a PIN?* screen
-  at first run. Declining is remembered (a flag in `EF_DISPLAY`) so the offer
-  isn't repeated until a factory reset.
+**U2F with `alwaysUv`.** CTAP 2.1 §7.2.4 allows a key with a display
+and a configured FIDO PIN to keep U2F enabled. The key shows **Register key?**
+or **Sign in?**, then collects the PIN. A key without a screen or without
+a configured PIN disables U2F when `alwaysUv` is enabled.
 
-## Passkeys
+**CCID pinpad.** The display build advertises `bPINSupport` and handles
+`PC_to_RDR_Secure`. GnuPG can collect OpenPGP PW1/PW3 and OpenSC can
+collect the PIV PIN on the screen. In pinpad mode the PIN never crosses
+USB. See [host protocol §1.3](../protocol.md) for driver requirements.
 
-![The trusted display's Passkeys tab on a device with no resident credentials, showing a key glyph and the empty-state message "No passkeys yet"](../images/display-passkeys.png)
+</details>
 
-The Passkeys tab lists resident credentials by relying party (real `rpId` +
-account count) and drills into a per-account detail where a passkey can be
-**deleted** on-device (gated by the device PIN, then a hold), decrypted on the
-device, never on the host. The detail's pencil opens a character-wheel **rename**
-that sets a short **device-local nickname** for the relying party, shown in place
-of its `rpId`. The nickname is sealed at rest (a dedicated `EF_RPNICK` region),
-wiped by a reset, and (unlike a host `updateUserInformation`) never re-seals the
-credential, so the passkey keeps working. The trade-off: the nickname is
-device-local and not seen by host credential managers.
+## Display implementation
 
-![The trusted display's per-service passkey detail for github.com: a back chevron and a pencil rename affordance beside the title, two account rows (maxmur, and maxmur-work marked UV), and a "2 accounts" footer](../images/display-service.png)
+<details>
+<summary>Rendering, memory use and panel timing</summary>
 
-## Apps — a read-only credential browser
+Screenless builds omit the UI and drivers. The build checks that
+`rsk-ui` is absent from the default image. At startup the backlight stays
+off until the panel has refreshed with the full logo, which stays visible
+for about 600 ms.
 
-![The trusted display's Apps tab listing three applets as read-only rows: OpenPGP (0 keys), PIV (0 slots) and OATH (0 codes), each with a chevron to drill in](../images/display-apps.png)
+The renderer uses IBM Plex Sans and Mono. Text and icons use four bits
+of coverage per pixel. Icons have masks at 14, 16, 18, 20, 36 and 44 pixels.
+Other sizes scale from the nearest mask. Integer arithmetic blends edges
+into the surface even on controls narrower than their rounded corners.
 
-The Apps tab reads applet state **without a PIN**. No key material, PIN or public
-point is ever shown, and no OATH code is computed (the device has no clock).
+The renderer records a page once as compact drawing commands. It uses
+retained panel writes without a framebuffer or heap. The firmware compares keyed
+128-bit tags for 32×32 visual-state tiles and merges the changed tiles. Typed UI
+components can provide smaller exact damage before composition. Idle Home polls
+for touch every 16 ms, matching the tabs. Switching tabs keeps the status bar
+in place and repaints the area covered by either page and the two navigation
+items that changed. Opening a dialog or blanking the panel discards the saved
+page bounds. The next tab then takes the full rendering path. Each changed
+rectangle uses two 8-row RGB565 buffers while PIO DMA sends the other buffer.
+The renderer clips each raster to the band once and writes runs of equal
+pixels directly into the buffer. It copies common background rows from
+templates in flash.
+The buffers use the active stack and do not reduce permanent RAM. RLE checkpoints
+and a vertical command index let each band start at its own data. One panel
+address window stays open for each rectangle. Small animations still use direct
+partial redraws, and there is no antialiasing setting to manage. A scene or SPI
+failure stops UI input before an incomplete prompt can stay active.
 
-- **OpenPGP**: the Signature / Encryption / Authentication slots with each one's
-  algorithm, the signature counter and PW1/PW3 attempts; a per-slot detail with
-  the SHA-1 fingerprint and touch policy; and a **Card holder** row (name / login
-  / URL / language).
-- **PIV**: the 9A/9C/9D/9E slots with algorithm and PIN/PUK attempts, a per-slot
-  detail (PIN/touch policy, key origin, cert presence), and a **Retired & F9** row
-  listing the *populated* retired key-management slots (82–95) and F9. From it,
-  **Generate key** creates a key (EC P-256/P-384, Ed25519, X25519, or RSA
-  2048/3072/4096) into the next *free* retired slot, gated by the device PIN and
-  a hold, restricted to empty slots (add-only, never overwrite). It writes the key
-  alone, as a host generate does; make its certificate from the host. A slot whose key
-  was moved or deleted still holds its certificate, so it is not free until that
-  certificate is deleted (`ykman piv certificates delete 82`). There is no
-  management-key auth: physical presence at the panel *is* the authorisation.
-- **OATH**: the stored credentials (label, TOTP/HOTP, a padlock when
-  touch-gated), each with a detail (type, HMAC algorithm, digits, TOTP step).
+The display build runs the RP2350 at 160 MHz. A TX-only PIO program emits
+one serial bit every two cycles for an 80 MHz panel clock. A 240 × 320
+RGB565 transfer takes at least 15.36 ms on the wire. The RP2350 is rated
+for 150 MHz and the project recorded a 62.5 MHz ST7789 write ceiling.
+Both clocks exceed those limits. See [limitations](../limitations.md)
+for measurement coverage. Screenless builds leave the clock unchanged.
 
-![The trusted display's OpenPGP overview: Signature (Ed25519), Encryption (X25519), an empty Authentication slot and a Card holder row, with the signature counter and PIN attempts along the bottom](../images/display-openpgp.png)
-![The trusted display's PIV overview: Authentication (P-256), Signature (RSA-2048), empty Key Management and Card Auth slots, a "Retired & F9" row showing 2 populated slots, and the PIN / PUK attempt counts](../images/display-piv.png)
-![The trusted display's OATH list: three credentials — GitHub:maxmur (TOTP, padlocked for touch), AWS:root (TOTP) and Bank:counter (HOTP) — above the note that codes are shown in the RS-Key app](../images/display-oath.png)
+</details>
 
-## Settings
+<span id="see-also"></span>
 
-![The trusted display's Settings menu with three entries, Display, Security, and Firmware (showing the running bcdDevice build), above the navigation bar](../images/display-settings.png)
-
-Grouped into three domains, plus the journal / backup / reset actions:
-
-- **Display**: backlight brightness (PWM), the display-sleep timeout, and the
-  touch timeout, each adjusted live. All three **persist across reboots**:
-  brightness and sleep in an `EF_DISPLAY` flash record; the touch timeout in
-  `EF_PHY`'s `PresenceTimeout`, the same field `rsk hw --touch-timeout` writes,
-  so the panel and the host tool stay in sync. A configuration lock shuts the host
-  tool's write and not the panel's, which no host can reach.
-- **Security**: set / change the **device PIN** and the **FIDO clientPIN** (each
-  chosen entirely on the panel). Changing the clientPIN asks for the current one
-  first, and that prompt *is* the card's `changePIN` check: a **wrong** entry
-  spends a retry **and** ends any `pinUvAuthToken` a plugged-in platform holds,
-  exactly as a wrong old PIN sent over USB does — the platform just asks for the
-  PIN again. Then a **PIV PIN** sub-menu: change the PIV PIN,
-  change the PUK, unblock a blocked PIN with the PUK, or **protect the management
-  key**. *Protect mgmt key* generates a random AES-256 management key, seals it
-  and marks it PIN-protected, the ykman `--protect` scheme, so a host then uses
-  the management key with just the PIV PIN (which alone grants management access,
-  a trade-off the panel states and gates behind the device PIN and a hold). Any
-  existing host `PivmanData` (its PIN-change timestamp and other flags) is
-  preserved (the obsolete derived-key salt is dropped, exactly as ykman does).
-  Last on the page, **Scramble PIN pad** — a toggle, **off by default**. On, the
-  ten digit keys are laid out afresh at random for every PIN entry (and again
-  between the "New PIN" and "Confirm PIN" steps), so a fingerprint trail, a worn
-  patch of glass, or an onlooker who sees your hand but not the panel learns
-  nothing from *where* you tapped. It buys nothing against anyone who can see the
-  screen — they read the digits off it — and it costs muscle memory: entry is
-  slower and mistyping is likelier, against a limit of three wrong PINs per power
-  cycle. That trade is the owner's to make, which is why it ships off.
-- **Firmware**: the installed `bcdDevice` build and chip serial, the real OTP
-  secure-boot fuse state (it warns when secure boot is off rather than claiming a
-  check it isn't doing), and the hold-to-**reboot into BOOTSEL** for an over-USB
-  update.
-
-![The trusted display's Firmware screen: the installed build 0x0875 under a chip glyph, "Updates arrive over USB." and an amber warning that updates are NOT verified, the chip serial, and a blue Verify & install button](../images/display-firmware.png)
-- **Audit log**: the most recent device-journal events (sign-ins, passkeys
-  added, PIN changes, lockouts, resets, power cycles), colour-coded, newest first.
-
-![The trusted display's Audit log: five colour-coded rows newest first — Signed in (now), Passkey added (5m), PIN blocked (1h), PIN changed (2h), Powered on (1d) — with a "5 events" footer](../images/display-audit.png)
-- **Backup**. An honest view of the recovery-seed export **window**: whether a
-  seed is present and whether its one-time export has been **sealed**. While the
-  window is open, **Show recovery** (gated by the device PIN) paints a 24-word
-  **BIP-39** phrase or a `T`-of-`N` **SLIP-39** share set **on the trusted
-  screen**, derived on the device, never crossing USB, behind a hold + warning,
-  wiped the instant they're shown. **Seal backup** closes the window for good
-  (until a factory reset). See [seed-backup.md](seed-backup.md).
-
-![The trusted display's Backup screen: an amber "Review needed — Seed export still open." card above rows reading Seed: Present and Backup window: Open, with Show recovery phrase and Seal backup buttons](../images/display-backup.png)
-- **Factory reset**: erases every applet's data (FIDO, PIV, OpenPGP, OATH),
-  scrubs the flash, and reboots to a blank device (gated by the device PIN, then
-  a hold). Only the org attestation and the fused OTP / secure-boot state survive.
-
-A display build is also exempt from the [power-up window](fido2.md#factory-reset)
-that makes a screenless key refuse a host `authenticatorReset` more than ten
-seconds after it was plugged in. That window exists to stop a wipe being approved
-by a press collected under some other pretext; here the panel names the operation,
-so a host reset is accepted whenever you confirm it on screen — no replug.
-
-## Security model
-
-![The trusted display's Locked screen: a padlock glyph centred above "Locked" and the hint "Touch to unlock"](../images/display-locked.png)
-
-The device PIN (`EF_DEVICE_PIN`, its own sealed record + retry counter) gates the
-on-device UI (unlock, on-device delete, factory reset) independently of FIDO.
-The device **boot-locks** when a device PIN is set. A *forgotten* device PIN is
-cleared only by a host `authenticatorReset` (the sole recovery, since the lock
-gates on-device Settings). Every device-driven ceremony (a granted Approve, an
-on-device delete, a factory wipe) ends on a brief success confirmation.
-
-This is an experimental variant. Read [threat-model.md](../threat-model.md) and
-[limitations.md](../limitations.md) for what the trusted display does and does not
-defend against.
-
-## See also
-
-- [Build options](../build.md): the `display` feature and its knobs.
-- [Hardware](../hardware.md): boards and flashing.
-- [Host protocol §1.3](../protocol.md): CCID pinpad secure PIN entry.
-- [FIDO2 / WebAuthn](fido2.md) · [PIV](piv.md) · [OpenPGP](openpgp.md) · [Seed backup](seed-backup.md).
+[Hardware](../hardware.md) · [Build options](../build.md) · [FIDO2](fido2.md) · [PIV](piv.md) · [OpenPGP](openpgp.md) · [Seed backup](seed-backup.md)

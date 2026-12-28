@@ -13,6 +13,8 @@ import subprocess
 import tempfile
 import time
 
+from emu import connect_inspector
+
 MATRIX_WORKERS = 2
 
 # RP2350 register blocks used by security_policy::configure_bus_masters.
@@ -74,7 +76,7 @@ def arguments():
 
 
 def inspect(port, command):
-    with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
+    with connect_inspector(port, timeout=10) as connection:
         connection.sendall((command + "\n").encode())
         with connection.makefile("rb") as stream:
             return stream.readline(32768).decode().strip()
@@ -105,7 +107,7 @@ def run_probe(args, marker, address, base_port, target=None, allowed=False, secu
             probe.bind(("127.0.0.1", port))
     with tempfile.NamedTemporaryFile(prefix="rsk-hostile-image-", suffix=".log", mode="w+") as log:
         proc = subprocess.Popen(
-            [str(args.emulator.resolve()), "--image", str(args.image.resolve()),
+            [str(args.emulator.resolve()), "raw", "--image", str(args.image.resolve()),
              "--fido-port", str(ports[0]), "--ccid-port", str(ports[1]),
              "--inspect-port", str(ports[2])], stdout=log, stderr=subprocess.STDOUT,
         )

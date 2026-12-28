@@ -19,9 +19,9 @@ limits below still apply.
 
 - **AAGUID:** `2479c7bf-6b30-5683-9ec8-0e8171a918b7`
   (`uuid5(NAMESPACE_URL, "https://github.com/TheMaxMur/RS-Key")`).
-- **Attestation:** `basic_full` — packed with an `x5c` leaf, signed by the
-  device key rather than the credential key (so not `basic_surrogate`, which is
-  self-attestation and carries no `x5c` at all). That leaf is self-signed and
+- **Attestation** uses `basic_surrogate` for packed self attestation by default.
+  Standalone Ed25519, both ML-DSA-87 variants and enterprise requests use
+  certificate-based attestation (`basic_full`). The default device leaf is self-signed and
   unique per device, so there is no shareable root and
   `attestationRootCertificates` is empty: a relying party can check the leaf
   against the AAGUID and the §8.2.1 subject rules, but cannot chain it to
@@ -29,6 +29,6 @@ limits below still apply.
 - **Drift guard:** `python tests/62_metadata_statement.py` checks this file
   against the firmware source and a live device.
 
-> Caveat: ML-DSA-44 (COSE `-48`) has no FIDO Metadata enum, so the PQC
-> capability is not listed in `authenticationAlgorithms` — only inside the
-> embedded `authenticatorGetInfo` on the `advertise-pqc` build.
+> The FIDO2 statements describe the classic algorithm sets. On a live
+> device the drift guard also checks the optional three ML-DSA algorithms
+> (`advertise-pqc`) and five draft composites (`composite-pqc`), in wire order.

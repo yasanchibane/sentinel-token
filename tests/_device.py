@@ -13,7 +13,7 @@ A first match over `hid.enumerate()` takes whatever the OS lists first. Next to 
 real YubiKey, a board built `VIDPID=Yubikey5` answers on the same 1050:0407, and
 on 2026-08-02 tests 10 and 15 ran against the *YubiKey* — reporting its aaguid,
 its `alwaysUv` and its `6700` as RS-Key failures. Audit run-31 fixed the same
-class in the host CLI (`tools/rsk/ctaphid.find_all`, `common.connect_fido`).
+class in the host CLI (`rsk-cli/rsk/ctaphid.find_all`, `common.connect_fido`).
 
 The rule here is that one: a single attached device is the target; with several
 the target is named, or the run stops instead of guessing. `RSK_MARKERS` breaks a
@@ -56,7 +56,7 @@ ENV_READER = "RSK_TEST_READER"
 FIDO_USAGE_PAGE = 0xF1D0
 # The Usage Page (0xF1D0) item as it appears in a HID report descriptor: matches a
 # FIDO device when hidapi leaves `usage_page` unset (some Linux libusb/hidraw builds
-# report 0), so detection stays VID/PID-agnostic (mirrors tools/rsk/ctaphid.py).
+# report 0), so detection stays VID/PID-agnostic (mirrors rsk-cli/rsk/ctaphid.py).
 FIDO_USAGE_PAGE_ITEM = b"\x06\xd0\xf1"
 # The product-string markers both RS-Key identities carry ("RS-Key Security Key",
 # "YubiKey RSK OTP+FIDO+CCID"); a genuine YubiKey carries neither. The PC/SC reader

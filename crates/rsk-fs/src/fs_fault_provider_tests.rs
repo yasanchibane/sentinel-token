@@ -5,6 +5,36 @@ use super::*;
 use crate::storage::faults::{MetaStuck, ProbeStuck, Silent, Torn};
 
 #[test]
+fn a_swallowed_removal_keeps_even_an_empty_gate_present() {
+    let (backend, medium) = Silent::new();
+    let mut fs = Fs::new(backend);
+    for data in [b"owner".as_slice(), b""] {
+        fs.put(KEY_DEV, data).unwrap();
+        medium.arm(Some(KEY_DEV));
+        fs.delete(KEY_DEV).unwrap();
+        assert_eq!(fs.try_medium_exists(KEY_DEV), Ok(true));
+        assert_eq!(fs.try_exists(KEY_DEV), Ok(true));
+        medium.arm(None);
+        fs.delete(KEY_DEV).unwrap();
+        assert_eq!(fs.try_medium_exists(KEY_DEV), Ok(false));
+        assert!(!medium.live(KEY_DEV));
+    }
+}
+
+#[test]
+fn a_failed_read_back_leaves_the_gate_undecided() {
+    let (backend, medium) = ProbeStuck::new();
+    let mut fs = Fs::new(backend);
+    fs.put(KEY_DEV, b"owner").unwrap();
+    fs.delete(KEY_DEV).unwrap();
+    medium.stick_once(KEY_DEV);
+    assert_eq!(fs.try_medium_exists(KEY_DEV), Err(Error::MemoryFatal));
+    medium.stick_once(KEY_DEV);
+    assert_eq!(fs.try_exists(KEY_DEV), Err(Error::MemoryFatal));
+    assert_eq!(fs.try_exists(KEY_DEV), Ok(false));
+}
+
+#[test]
 fn metadata_fault_inventory_and_removal_match_the_physical_records() {
     let (mut backend, medium) = MetaStuck::new();
     assert!(!medium.live(KEY_DEV));

@@ -14,7 +14,7 @@ paints the operation the touch approves — so there the prompt is merely redund
 Two transports, because the suites have two: `reset` for the raw CTAPHID scripts,
 `reset_fido2` for the ones driven through python-fido2.
 
-Against `tools/emu --usbip` the operator is one message on the card socket, so
+Against `rsk-emu raw --usbip` the operator is one message on the card socket, so
 `RSK_EMU_CCID` turns the prompt into that message — see [`_emu_power_cycle`].
 """
 import os
@@ -30,7 +30,7 @@ POLL_S = 0.05
 
 
 def _emu_power_cycle(why):
-    """Power-cycle `tools/emu` instead of asking a person, and say so.
+    """Power-cycle `rsk-emu` instead of asking a person, and say so.
 
     Only ever taken when `RSK_EMU_CCID` is set, which nothing but an emulator
     answers. It matters for the `--usbip` runs: those drive a device the kernel

@@ -7,8 +7,8 @@
 # Everything else — which pin file each provenance names, what that file says
 # today, which of the criterion's TCB categories the roster reaches, how many
 # tools carry each role, WHICH FFI BOUNDARIES THE TREE HAS and what guards each
-# one — is DERIVED by scripts/toolchain_gate.py and printed into
-# docs/supply-chain.md, never stored.
+# one — is DERIVED by scripts/checks/toolchain_gate.py and printed into
+# docs/build-evidence.md, never stored.
 #
 # `pin` is a VALUE and it is never the authority. Every row also carries a
 # `provenance` naming a file the gate opens on every run, and the row is refused
@@ -62,7 +62,7 @@
 #
 # So the criterion is NOT closed by this file, and saying it were would be the
 # "criteria satisfied by writing sentences" failure the criteria were rewritten
-# to prevent. The generated region of docs/supply-chain.md prints the split.
+# to prevent. The generated region of docs/build-evidence.md prints the split.
 
 # ---- The image's own producers ------------------------------------------------
 # Everything a byte of the shipped firmware passes through. `rust-lld` and
@@ -118,21 +118,21 @@ name = "cortex-m"
 role = "assembler"
 provenance = "Cargo.lock:cortex-m"
 pin = "8ec610d8f49840a5b376c69663b6369e71f4b34484b9b2eb29fb918d92516cb9"
-statement = "A PREBUILT asm blob, assembled by a 2021 nightly on someone else's machine and shipped as bytes in the crate. It is the second DWARF producer scripts/elf_gate.py counts, and the one producer in the image that no nix input pins."
+statement = "A PREBUILT asm blob, assembled by a 2021 nightly on someone else's machine and shipped as bytes in the crate. It is the second DWARF producer scripts/checks/elf_gate.py counts, and the one producer in the image that no nix input pins."
 
 [[tool]]
 name = "picotool"
 role = "packager"
 provenance = "flake.lock:nixpkgs"
 pin = "31ecbaca1bdefa45dffc409f0250bd8039ea0010"
-statement = "The TrustZone builder uses picotool to embed the partition table (scripts/build.sh:106) and convert the combined ELF to UF2 (scripts/build.sh:197). Both artifacts ship. nix/picotool.nix patches valid ECDSA DER/RAW conversion and tests the linked implementation. Signing verifies the raw signature written to the image."
+statement = "The TrustZone builder uses picotool to embed the partition table (scripts/build/compose.rs::partition[let result = Command::new]) and convert the combined ELF to UF2 (scripts/build.sh[picotool uf2 convert]). Both artifacts ship. nix/picotool.nix patches valid ECDSA DER/RAW conversion and tests the linked implementation. Signing verifies the raw signature written to the image."
 
 [[tool]]
 name = "arm-none-eabi-nm"
 role = "packager"
 provenance = "flake.lock:nixpkgs"
 pin = "31ecbaca1bdefa45dffc409f0250bd8039ea0010"
-statement = "The TrustZone builder uses arm-none-eabi-nm to read the linker symbols that bound the KV partition (scripts/build.sh:59-61)."
+statement = "The TrustZone builder uses arm-none-eabi-nm to read the linker symbols that bound the KV partition (scripts/build/compose.rs::partition[let symbols = Command::new…let end = address])."
 
 # ---- The verification TCB -----------------------------------------------------
 # Outside the criterion's six categories and in the TCB of every result this
@@ -174,11 +174,31 @@ statement = "The JVM TLC runs on (nix/devshells.nix:70). It was taken from the c
 
 [[not_tcb]]
 input = "nixpkgs-sdl2"
-reason = "SDL2 alone, for the tools/emu --display window (flake.nix:9-15). Nothing from this pin enters a firmware build, a Kani run or a TLC run; it exists because unstable's sdl2-compat emits SDL3 window events the Rust crate aborts on."
+reason = "SDL2 alone, for the rsk-emu raw --display window (flake.nix:9-15). Nothing from this pin enters a firmware build, a Kani run or a TLC run; it exists because unstable's sdl2-compat emits SDL3 window events the Rust crate aborts on."
 
 [[not_tcb]]
 input = "flake-utils"
-reason = "eachDefaultSystem plumbing (flake.nix:36). It emits no binary into any build; it decides which systems the outputs are instantiated for."
+reason = "The eachSystem helper generates flake outputs for the supported hosts. It emits no binaries."
+
+[[not_tcb]]
+input = "rsk-cli"
+reason = "Host commands and device-test imports. The flash app uses rsk to request a reboot after signing. The CLI does not build the image or run a proof."
+
+[[not_tcb]]
+input = "rsk-tui"
+reason = "The dashboard runs on the host. Its Rust dependencies are built separately and never linked into the firmware or proof harnesses."
+
+[[not_tcb]]
+input = "rsk-emu"
+reason = "The host emulator consumes firmware sources and test images. Its code does not build the release firmware or run a proof. Emulator fidelity is tracked separately in the platform assumptions."
+
+[[not_tcb]]
+input = "python-rs-key-sdk"
+reason = "The Python client drives a running emulator in integration tests. No firmware or proof build consumes the client or its wheel."
+
+[[not_tcb]]
+input = "typescript-rs-key-sdk"
+reason = "The Node client connects to the emulator after it is built. Its JavaScript, declarations and npm dependencies do not enter a firmware image or proof."
 
 # ---- The FFI boundaries -------------------------------------------------------
 # The criterion's sixth category. A boundary is every place a Rust name in this
@@ -204,7 +224,7 @@ statement = "Not a function: a symbol whose ADDRESS is the datum. cortex-m-rt's 
 [[boundary]]
 id = "import:firmware/src/main.rs:__kvmain_start"
 provider = "rust-lld"
-statement = "The linker computes the KV store's flash offset (firmware/memory.x:30). The TrustZone builder reads the same symbol from the combined ELF to generate the partition table (scripts/build.sh:60)."
+statement = "The linker computes the KV store's flash offset (firmware/memory.x:30). The TrustZone builder reads the same symbol from the combined ELF to generate the partition table (scripts/build/compose.rs::partition[let start = address])."
 
 [[boundary]]
 id = "import:firmware/src/main.rs:__kvmain_end"
@@ -219,7 +239,7 @@ statement = "firmware/memory.x:32. The counter partition's flash offset, fenced 
 [[boundary]]
 id = "import:firmware/src/main.rs:__kvcnt_end"
 provider = "rust-lld"
-statement = "firmware/memory.x:33. The end of the counter partition; scripts/check.sh:265 holds the partition table against __kvmain_start..__kvcnt_end."
+statement = "firmware/memory.x:33. The end of the counter partition; scripts/check.sh[$3 == \"__kvmain_start\"] holds the partition table against __kvmain_start..__kvcnt_end."
 
 [[boundary]]
 id = "export:firmware/src/trustzone/mod.rs:rsk_tz_readable_impl"

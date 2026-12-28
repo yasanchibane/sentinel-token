@@ -5,7 +5,7 @@
 //! each, and how a CTAPHID or CCID message reaches one.
 //!
 //! This lived in `firmware/src/{handler,ccid_handler}.rs` — the last piece of the
-//! device that was not host-testable and not reachable by `tools/emu`, so the
+//! device that was not host-testable and not reachable by `rsk-emu`, so the
 //! emulator carried a second implementation of it. Two copies of the routing
 //! rules is two chances to answer differently, and the rules here are the ones
 //! that decide whether a U2F command can land on the vendor applet, whether a
@@ -97,8 +97,8 @@ pub trait Hooks<S: rsk_fs::Storage> {
         false
     }
 
-    /// A panel operation replaced PIV authentication material; revoke its host session.
-    fn local_piv_changed(&mut self) -> bool {
+    /// Revoke host card logins after panel edits, including changes to credentials.
+    fn local_card_changed(&mut self) -> bool {
         false
     }
 
@@ -172,6 +172,11 @@ pub(crate) fn apply_vendor_config<S: rsk_fs::Storage>(
 // The wiring names `rsk_sdk::Rng` / `rsk_sdk::UserPresence` directly. Two
 // supertraits stood here only to reconcile one byte-identical declaration per
 // applet; the declarations moved into `rsk-sdk`, so the glue went with them.
+
+/// Device-wide reset retains both attestation identities.
+pub fn survives_factory_reset(fid: u16) -> bool {
+    rsk_fido::survives_factory_reset(fid) || rsk_piv::files::is_attestation_fid(fid)
+}
 
 #[cfg(test)]
 mod tests;

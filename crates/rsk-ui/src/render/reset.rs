@@ -14,7 +14,7 @@ pub fn render_confirm_factory_reset<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     back_button(t, PK_BACK_RECT, theme::DENY)?;
     text_left(
         t,
@@ -97,7 +97,7 @@ pub fn render_erasing<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     glyph::draw(
         t,
         Glyph::Warn,
@@ -133,7 +133,7 @@ pub fn render_pin_blocked<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     const DIA: u32 = 70;
     let circle_top = 84;
     crate::aa::filled_circle(
@@ -147,8 +147,8 @@ where
     glyph::draw(
         t,
         Glyph::Lock,
-        Point::new((MIDX - 17) as u16, (cyc - 17) as u16),
-        34,
+        Point::new((MIDX - 18) as u16, (cyc - 18) as u16),
+        36,
         theme::DANGER,
         theme::DANGER_BG,
     )?;
@@ -183,7 +183,7 @@ pub fn render_wipe_failed<D>(t: &mut D) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     const DIA: u32 = 70;
     let circle_top = 84;
     crate::aa::filled_circle(
@@ -197,8 +197,8 @@ where
     glyph::draw(
         t,
         Glyph::Warn,
-        Point::new((MIDX - 17) as u16, (cyc - 17) as u16),
-        34,
+        Point::new((MIDX - 18) as u16, (cyc - 18) as u16),
+        36,
         theme::DANGER,
         theme::DANGER_BG,
     )?;
@@ -283,7 +283,7 @@ pub fn render_success<D>(t: &mut D, kind: SuccessKind, with_button: bool) -> Res
 where
     D: DrawTarget<Color = Rgb565>,
 {
-    t.clear(BG)?;
+    t.clear(crate::theme::color(BG))?;
     let (_, _, _, heading, subtitle) = success_visuals(kind);
     text(t, heading, EgPoint::new(MIDX, 178), Role::Heading, FG)?;
     if !subtitle.is_empty() {
@@ -303,7 +303,7 @@ where
             "Done",
             center(DEL_HOLD_RECT),
             Role::Strong,
-            FG,
+            theme::ON_ACTION,
             theme::ACCENT_FILL,
         )?;
     }
@@ -331,7 +331,7 @@ where
         ),
         Size::new(SUCCESS_BOX, SUCCESS_BOX),
     )
-    .into_styled(PrimitiveStyle::with_fill(BG))
+    .into_styled(PrimitiveStyle::with_fill(crate::theme::color(BG)))
     .draw(t)?;
     let dia = (SUCCESS_DIA * scale_pct as u32 / 100).max(4);
     crate::aa::filled_circle(

@@ -20,9 +20,9 @@
 //!
 //! | Defect | Anchor, and what it becomes | The assertion that fell, and its direction |
 //! |---|---|---|
-//! | wrong channel, INIT-type arm | the BUSY return at `crates/rsk-usb/src/ctaphid.rs:473-477`, deleted | `init_other_channel_busy`: `Error(cid, 4)` where `Error(cid, 6)` was owed — `INVALID_SEQ` in place of `CHANNEL_BUSY`. `an_interfering_frame_never_moves_the_owners_transaction`: `owner: None` where `Some(0x1122_3344)` was owed. Both say a stranger's frame was ACTED ON, not that an honest one was refused |
-//! | premature completion | `crates/rsk-usb/src/ctaphid.rs:525` relaxed to `self.cur + CONT_DATA >= self.bcnt` | NINE tests fall, and the count matters because most are not witnesses. `multi_frame_reassembly` is: `Message(..)` where `None` was owed after the INIT of a two-frame message — a message COMPLETED that had not arrived. `cont_wrong_cid_busy`, `init_other_channel_busy` and `wrong_seq_aborts` say the same at their own INIT. TWO fall the other way round — `max_length_message` and `roundtrip`, `None` where `Message` was owed — the far side of the same defect, which proves nothing alone; `the_declared_length_is_refused_one_byte_past_the_buffer` reads 7550 for 7609, one CONT frame short, on that same reading. And `an_interfering_frame_never_moves_the_owners_transaction:631` fells its own SETUP ("the pre-state is not a live transaction"), so it is a casualty, not evidence |
-//! | the copy bound | `crates/rsk-usb/src/ctaphid.rs:514` relaxed to `CONT_DATA` | Exactly ONE killer, which is the row's point: `a_partial_last_frame_advances_by_its_remainder_and_no_further` — "the tail advanced by more than it carried", `cur` 116 where 67 was owed, the index walked PAST the declared length. Nothing else in the suite sees it: `CTAP_MAX_MESSAGE - INIT_DATA` divides by `CONT_DATA` exactly, so every other test's last frame is full and the `min` never bites |
+//! | wrong channel, INIT-type arm | the BUSY return at `crates/rsk-usb/src/ctaphid.rs::feed[if self.cid != cid…}]`, deleted | `init_other_channel_busy`: `Error(cid, 4)` where `Error(cid, 6)` was owed — `INVALID_SEQ` in place of `CHANNEL_BUSY`. `an_interfering_frame_never_moves_the_owners_transaction`: `owner: None` where `Some(0x1122_3344)` was owed. Both say a stranger's frame was ACTED ON, not that an honest one was refused |
+//! | premature completion | `crates/rsk-usb/src/ctaphid.rs::feed[if self.cur >= self.bcnt]` relaxed to `self.cur + CONT_DATA >= self.bcnt` | NINE tests fall, and the count matters because most are not witnesses. `multi_frame_reassembly` is: `Message(..)` where `None` was owed after the INIT of a two-frame message — a message COMPLETED that had not arrived. `cont_wrong_cid_busy`, `init_other_channel_busy` and `wrong_seq_aborts` say the same at their own INIT. TWO fall the other way round — `max_length_message` and `roundtrip`, `None` where `Message` was owed — the far side of the same defect, which proves nothing alone; `the_declared_length_is_refused_one_byte_past_the_buffer` reads 7550 for 7609, one CONT frame short, on that same reading. And `an_interfering_frame_never_moves_the_owners_transaction:631` fells its own SETUP ("the pre-state is not a live transaction"), so it is a casualty, not evidence |
+//! | the copy bound | `crates/rsk-usb/src/ctaphid.rs::feed[CONT_DATA]` relaxed to `CONT_DATA` | Exactly ONE killer, which is the row's point: `a_partial_last_frame_advances_by_its_remainder_and_no_further` — "the tail advanced by more than it carried", `cur` 116 where 67 was owed, the index walked PAST the declared length. Nothing else in the suite sees it: `CTAP_MAX_MESSAGE - INIT_DATA` divides by `CONT_DATA` exactly, so every other test's last frame is full and the `min` never bites |
 //! | CONTROL — no patch | — | 62 passed, exit 0: the row is not red for a reason of its own |
 
 use super::*;
@@ -935,7 +935,7 @@ fn write_frames_stops_after_an_endpoint_error() {
 }
 
 /// The wire vocabulary, pinned to the protocol bytes (CTAP 2.3 §11.2.9.1.3, plus
-/// the pre-standard U2FHID commands `tools/emu` names). `TYPE_INIT | n` and
+/// the pre-standard U2FHID commands `rsk-emu` names). `TYPE_INIT | n` and
 /// `TYPE_INIT ^ n` agree for every command here by construction — the INIT bit is
 /// disjoint from every command nibble — so an OR→XOR swap is unobservable. An
 /// `&` in that place is not: `TYPE_INIT & 0x11` is 0x00, a command that erases
@@ -999,4 +999,32 @@ fn a_continuation_walk_ends_exactly_at_the_declared_length() {
         frames.next().is_none(),
         "the walk did not stop at the declared length"
     );
+}
+
+#[cfg(feature = "pqc-long-attestation")]
+#[test]
+fn extended_replies_preserve_bytes_while_requests_keep_the_standard_limit() {
+    assert_eq!(CTAP_MAX_RESPONSE, 10_240);
+    for size in [7608, 7609, 7610, CTAP_MAX_RESPONSE, 13725] {
+        let data: Vec<_> = (0..size).map(|i| (i / 59 + i % 59) as u8).collect();
+        let frames: Vec<_> = TxFrames::new(1, CTAPHID_CBOR, &data).collect();
+        let mut reply = frames[0][7..].to_vec();
+        assert_eq!(
+            usize::from(u16::from_be_bytes([frames[0][5], frames[0][6]])),
+            size
+        );
+        for (i, frame) in frames.iter().skip(1).enumerate() {
+            assert_eq!(frame[..4], 1u32.to_le_bytes());
+            assert_eq!(frame[4] as usize, i % 128);
+            reply.extend_from_slice(&frame[5..]);
+        }
+        assert_eq!(reply[..size], data);
+        assert!(reply[size..].iter().all(|b| *b == 0));
+        if size > CTAP_MAX_MESSAGE {
+            assert_eq!(
+                Reassembler::new().feed(&frames[0]),
+                Outcome::Error(1, ERR_INVALID_LEN)
+            );
+        }
+    }
 }

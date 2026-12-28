@@ -3,6 +3,10 @@
 
 use super::*;
 
+#[cfg(feature = "pqc-self-attestation")]
+#[path = "makecredential_pq_tests.rs"]
+mod pq;
+
 #[path = "makecredential_mutation_tests.rs"]
 mod mutation;
 
@@ -44,7 +48,7 @@ impl Rng for SeqRng {
     }
 }
 
-// Every makeCredential ships packed basic attestation with the device x5c.
+// Every makeCredential ships packed attestation (self for ES256, basic otherwise).
 const ATT_FMT: &str = "packed";
 
 #[test]
@@ -521,11 +525,8 @@ fn makecred_cancel_maps_keepalive_cancel() {
     );
 }
 
-// Parse the response and pull out authData. Under `fido-conformance` the
-// attStmt is the packed self-attestation `{alg, sig}`, whose signature is
-// checked against the credential public key embedded in authData; by default
-// the attStmt is empty (fmt "none"), so only that shape is asserted (guarding
-// the issue #26 regression — no fragile EdDSA self-attestation).
+// Parse an ES256 response and pull out authData. Its attStmt is the packed self
+// attestation `{alg, sig}`, checked against the credential key in authData.
 fn verify_response(resp: &[u8], client_data_hash: &[u8; 32]) -> std::vec::Vec<u8> {
     let mut d = Decoder::new(resp);
     // 3 base fields ({1,2,3}); a largeBlobKey credential adds field 0x05.
@@ -541,15 +542,12 @@ fn verify_response(resp: &[u8], client_data_hash: &[u8; 32]) -> std::vec::Vec<u8
     // AT + UP always set; UV may also be set when a pinUvAuthParam was verified.
     assert_eq!(auth_data[32] & (FLAG_AT | FLAG_UP), FLAG_AT | FLAG_UP);
 
-    // Basic attestation: {alg, sig, x5c}, ES256 by the device key.
-    assert_eq!(d.map().unwrap().unwrap(), 3);
+    // Self attestation: {alg, sig}, no x5c, signed by the credential key.
+    assert_eq!(d.map().unwrap().unwrap(), 2);
     assert_eq!(d.str().unwrap(), "alg");
     assert_eq!(d.i64().unwrap(), ALG_ES256);
     assert_eq!(d.str().unwrap(), "sig");
     let sig = d.bytes().unwrap().to_vec();
-    assert_eq!(d.str().unwrap(), "x5c");
-    assert_eq!(d.array().unwrap().unwrap(), 1);
-    let leaf = d.bytes().unwrap().to_vec();
 
     let cred_len = u16::from_be_bytes([auth_data[37 + 16], auth_data[38 + 16]]) as usize;
     let cose_off = 39 + 16 + cred_len;
@@ -564,14 +562,14 @@ fn verify_response(resp: &[u8], client_data_hash: &[u8; 32]) -> std::vec::Vec<u8
     assert_eq!(cd.i8().unwrap(), -1);
     assert_eq!(cd.u8().unwrap(), 1);
     assert_eq!(cd.i8().unwrap(), -2);
-    assert_eq!(cd.bytes().unwrap().len(), 32, "credential x coordinate");
+    let x = cd.bytes().unwrap().to_vec();
+    assert_eq!(x.len(), 32, "credential x coordinate");
     assert_eq!(cd.i8().unwrap(), -3);
-    assert_eq!(cd.bytes().unwrap().len(), 32, "credential y coordinate");
+    let y = cd.bytes().unwrap().to_vec();
+    assert_eq!(y.len(), 32, "credential y coordinate");
 
-    // That COSE key is the *credential* key; basic attestation is signed by the
-    // device key, so it verifies under the x5c leaf instead.
-    let (ax, ay) = crate::conformance::att_leaf_pubkey(&leaf);
-    let pt = Sec1Point::from_bytes(&crate::ec::sec1_uncompressed(ax, ay)).unwrap();
+    // That COSE key is the credential key, the one self attestation verifies under.
+    let pt = Sec1Point::from_bytes(&crate::ec::sec1_uncompressed(&x, &y)).unwrap();
     let vk = VerifyingKey::from_sec1_point(&pt).unwrap();
     let mut signed = auth_data.clone();
     signed.extend_from_slice(client_data_hash);
@@ -3374,7 +3372,7 @@ fn attestation_formats_preference_omits_only_for_none_alone() {
     ] {
         let (fmt, stmt) = att_shape_for(formats);
         assert_eq!(fmt, "packed", "{formats:?} must not change the format");
-        assert_eq!(stmt, 3, "{formats:?} must keep the full {{alg, sig, x5c}}");
+        assert_eq!(stmt, 2, "{formats:?} must keep the ES256 self {{alg, sig}}");
     }
 
     let (fmt, stmt) = att_shape_for(Some(&["none"]));
@@ -3796,7 +3794,7 @@ fn direct_response_encoding_handles_large_blob_output_in_every_profile() {
                         chain_len: 0,
                         certs: 0,
                         ea_performed: false,
-                        omitted: true,
+                        statement: Statement::None,
                     },
                     large_blob_key,
                     supported,
@@ -3821,3 +3819,95 @@ fn direct_response_encoding_handles_large_blob_output_in_every_profile() {
 
 #[path = "makecredential_independence_tests.rs"]
 mod independence;
+
+#[test]
+fn draft_composites_require_composite_pqc() {
+    for alg in [-54, -55, -56, -57, -58] {
+        if cfg!(feature = "composite-pqc") {
+            assert_eq!(selected_alg(&[alg, ALG_ES256]), Ok(alg));
+        } else {
+            assert_eq!(selected_alg(&[alg]), Err(CtapError::UnsupportedAlgorithm));
+            assert_eq!(selected_alg(&[alg, ALG_ES256]), Ok(ALG_ES256));
+        }
+    }
+}
+
+#[test]
+fn largest_advertisable_akp_fills_the_cose_budget() {
+    #[cfg(feature = "composite-pqc")]
+    let alg = -57;
+    #[cfg(not(feature = "composite-pqc"))]
+    let alg = ALG_MLDSA87;
+    let (_, slot) = alg_to_curve(alg).unwrap();
+    let key = CredKey::from_raw(slot.into(), &[7; crate::ec::RATCHET_LEN]).unwrap();
+    let mut out = [0; COSE_AKP_MAX];
+    let mut enc = Encoder::new(Cursor::new(&mut out[..]));
+    key.cose_public(alg, &mut enc).unwrap();
+    assert_eq!(enc.writer().position(), COSE_AKP_MAX);
+}
+
+#[test]
+fn packed_response_budget_matches_the_encoder_for_the_largest_akp() {
+    let signer = P256Key::from_scalar(&[1; 32]).unwrap();
+    let mut der = [0; 512];
+    let len = cert::build_attestation_cert(&signer, &[1; 16], &mut der).unwrap();
+    assert!(len > 255); // Each certificate needs a three-byte CBOR header.
+    let chain = der[..len].repeat(cert::ATT_CHAIN_MAX_CERTS);
+    let mut att = AttBufs::new();
+    let shape = AttShape {
+        sig_len: crate::ec::MAX_DER_SIG,
+        chain_len: cert::att_chain_pack(&chain, &mut att.chain).unwrap(),
+        certs: u8::try_from(cert::ATT_CHAIN_MAX_CERTS).unwrap(),
+        ea_performed: false,
+        statement: Statement::Basic,
+    };
+    let with_optional = AttShape {
+        ea_performed: true,
+        ..shape
+    };
+    let ad = [0; AUTH_DATA_HEADER + CRED_BOX_MAX + COSE_AKP_MAX + MC_EXT_MAX];
+    let mut out = [0; crate::consts::MAX_MSG_SIZE as usize];
+    let n = encode_mc_response(
+        &mut out,
+        &ad,
+        &att,
+        shape,
+        None,
+        false,
+        #[cfg(feature = "preview-sign")]
+        None,
+    )
+    .unwrap();
+    // The budget allows three bytes for alg. ES256 (-7) takes one.
+    assert_eq!(n - chain.len() + 2, MC_RESPONSE_SANS_CHAIN);
+
+    // Exercise both large-blob outputs together to measure the conservative bound.
+    // Field 6's key and map header are already counted in previewSign's budget.
+    let full = encode_mc_response(
+        &mut out,
+        &ad,
+        &att,
+        with_optional,
+        Some([0; 32]),
+        true,
+        #[cfg(feature = "preview-sign")]
+        None,
+    )
+    .unwrap();
+    assert_eq!(full - n, MC_OPTIONAL_FIELDS_MAX + 2);
+}
+
+#[test]
+fn the_self_statement_preserves_the_requested_algorithm_alias() {
+    let key = CredKey::from_raw(i64::from(CURVE_P256), &[1; 32]).unwrap();
+    for alg in [ALG_ESP256, ALG_ES256] {
+        assert!(matches!(
+            Statement::select(&AttFmtPref::Packed, false, false, alg, &key),
+            Statement::SelfSigned { alg: chosen, capacity: None } if chosen == alg
+        ));
+        assert!(matches!(
+            Statement::select(&AttFmtPref::Packed, true, false, alg, &key),
+            Statement::Basic
+        ));
+    }
+}

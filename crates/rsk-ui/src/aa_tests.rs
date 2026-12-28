@@ -406,11 +406,11 @@ fn status_arc_phase_table_matches_every_sample() {
                 }
                 assert_eq!(
                     fixed_ring_arc_coverage(50, 3, start, 270, x, y),
-                    Some((min_coverage(arc), min_coverage(ring)))
+                    Some((sample_coverage(arc), sample_coverage(ring)))
                 );
                 assert_eq!(
                     generated[phase * STATUS_ARC_PIXELS + y * 50 + x],
-                    (min_coverage(ring) << 4) | min_coverage(arc)
+                    (sample_coverage(ring) << 4) | sample_coverage(arc)
                 );
             }
         }

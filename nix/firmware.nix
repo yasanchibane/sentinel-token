@@ -14,6 +14,14 @@
 let
   inherit (pkgs) lib;
 
+  displayBoard =
+    v2:
+    {
+      flashSize = "16M";
+      ledKind = "none";
+    }
+    // lib.optionalAttrs v2 { tpChip = "cst3530"; };
+
   # Git deps (Cargo.lock) are vendored; these are their checkout hashes.
   # One per crate, but every embassy crate shares one git rev → one hash.
   embassyHash = "sha256-FhbDmObz+lZ3baMs0wDqm4an5XOPOYFqVBytCy4yeTc=";
@@ -242,7 +250,7 @@ let
 in
 {
   # Reused by nix/checks.nix (host cargo tests share the src + vendored deps).
-  inherit firmwareSrc cargoDeps;
+  inherit firmwareSrc cargoDeps embassyHash;
 
   # `nix build` → default touch image; `.#firmware-no-touch` etc. mirror the CI
   # flavor matrix. All UNSIGNED — `picotool seal --sign` after.
@@ -361,29 +369,30 @@ in
     # and the ST7789 panel is the status indicator instead of an addressable LED
     # (LED_KIND=none), which also frees GPIO16 for the backlight. Experimental;
     # the panel is HW-verified (Phase 1), so it now ships in the signed release.
-    firmware-display = mkFirmware {
-      name = "firmware-display";
-      flashSize = "16M";
-      ledKind = "none";
-      cargoFlags = [
-        "--features"
-        "display"
-      ];
-    };
+    firmware-display = mkFirmware (
+      displayBoard false
+      // {
+        name = "firmware-display";
+        cargoFlags = [
+          "--features"
+          "display"
+        ];
+      }
+    );
     # The same trusted-display build for the **V2 revision** of that board, whose
     # touch controller is a CST3530 rather than the V1's CST328. Only the touch
     # driver changes: with the wrong one the panel draws and nothing responds, so
     # the two can not share an image.
-    firmware-display-v2 = mkFirmware {
-      name = "firmware-display-v2";
-      flashSize = "16M";
-      ledKind = "none";
-      tpChip = "cst3530";
-      cargoFlags = [
-        "--features"
-        "display"
-      ];
-    };
+    firmware-display-v2 = mkFirmware (
+      displayBoard true
+      // {
+        name = "firmware-display-v2";
+        cargoFlags = [
+          "--features"
+          "display"
+        ];
+      }
+    );
     # Default (feature-less, RS-Key identity) images for boards whose physical
     # flash is not the 4 MB default — the geometry siblings of `firmware`. The
     # FLASH_SIZE must match the chip (it is the embassy Flash const generic). A
@@ -414,10 +423,18 @@ in
         "strict-config"
       ];
     };
+    firmware-token2-pico = mkFirmware {
+      name = "firmware-token2-pico";
+      board = "token2-pico";
+      cargoFlags = [
+        "--features"
+        "pinplus"
+      ];
+    };
   };
 
   # The firmware builder itself, for arbitrary one-off declarative combos
   # without committing a package:
   #   nix build --impure --expr '(builtins.getFlake (toString ./.)).lib.${builtins.currentSystem}.mkFirmware { name = "fw"; vidpid = "Nitro3"; fwVersion = "2.0.0"; }'
-  lib = { inherit mkFirmware; };
+  lib = { inherit mkFirmware displayBoard; };
 }

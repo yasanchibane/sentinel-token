@@ -90,7 +90,7 @@ where
             }
             Some(rsk_ui::OnboardChoice::Skip) => {
                 self.pin_declined = true;
-                self.save_display_config();
+                let _ = self.save_display_config();
                 self.onboarding = false;
                 // Refresh the Home cache before the caller paints Home: a host ceremony can
                 // have added/removed a resident passkey while the panel sat on Onboard (it
@@ -115,16 +115,21 @@ where
     /// timeout, or the counter is spent. Returns whether the action may proceed (`true` =
     /// no PIN of that scope set, or the correct PIN was entered).
     pub(super) fn local_pin_gate(&mut self, scope: PinScope) -> bool {
+        let is_set = {
+            let mut fs = self.cells.fs.borrow_mut();
+            match scope {
+                PinScope::Device => rsk_fido::passkeys::device_pin_is_set(&mut fs),
+                PinScope::Fido => rsk_fido::passkeys::pin_is_set(&mut fs),
+            }
+        };
+        !is_set || self.verify_local_pin(scope)
+    }
+
+    /// Removal needs a fresh successful comparison, even if a probe reports no PIN.
+    pub(super) fn verify_local_pin(&mut self, scope: PinScope) -> bool {
         let title = scope.pin_title();
         let (retries, expected) = {
             let mut fs = self.cells.fs.borrow_mut();
-            let is_set = match scope {
-                PinScope::Device => rsk_fido::passkeys::device_pin_is_set(&mut fs),
-                PinScope::Fido => rsk_fido::passkeys::pin_is_set(&mut fs),
-            };
-            if !is_set {
-                return true;
-            }
             let retries = match scope {
                 PinScope::Device => rsk_fido::passkeys::device_pin_retries_left(&mut fs),
                 PinScope::Fido => rsk_fido::passkeys::pin_retries_left(&mut fs),

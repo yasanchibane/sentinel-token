@@ -76,7 +76,8 @@ requires PROCESSING keepalives throughout that interval and a successful,
 properly framed getInfo reply:
 
 ```sh
-nix develop -c cargo run --locked --release --manifest-path tools/emu/Cargo.toml --target aarch64-apple-darwin -- --image target/trustzone/combined.elf --fido-port 7899 --ccid-port 7900 --inspect-port 7901
+nix develop -c python3 scripts/emu-cargo.py build --locked --release --target "aarch64-apple-darwin"
+"target/emu/aarch64-apple-darwin/release/rsk-emu" raw --image target/trustzone/combined.elf --fido-port 7899 --ccid-port 7900 --inspect-port 7901
 nix develop -c python tests/94_trustzone_keepalive.py --port 7899 --inspect-port 7901
 ```
 
@@ -177,13 +178,9 @@ Both constants were restored, and that combined ELF has the same SHA-256
 as the positive-test image (`e0e3ae9c61b6d6f0582dcec342abe89c31b6b3bd08c6f365745ff0c6cadfeed6`).
 No board timing or full isolation test is recorded here.
 
-At `0x0AA4`, the full ordinary quality gate was rerun after the real-operation checks and
-returned `ALL CHECKS PASSED`. The final transport timing tests and all three
-emulator lint profiles also pass. Root workspace discovery uses the manifest's
-members and preserves the original first-party scope, so the nested Non-secure
-manifest cannot shadow the Secure firmware. Its 70 owner binding tests pass;
-restoring the old scan makes the namespace tests fail. Gate assertions and the
-ordinary image's optional-crate expectation are unchanged.
+At `0x0AA4`, root workspace discovery uses the manifest's first-party
+members. The nested Non-secure manifest cannot shadow the Secure firmware.
+Restoring the old scan fails the owner-binding namespace tests.
 
 The lifecycle changes at `0x0AA5` grew the NS startup frame to 16520 bytes.
 Keeping that frame in `main` left about 500 bytes for transport calls and USB
@@ -210,10 +207,9 @@ CTAPHID gap was 108 ms. A premature test start failed at the USB-ready barrier
 before dispatch and is not counted as a crypto failure; the harness now waits
 for readiness explicitly.
 
-Both prototype halves passed clippy with `-D warnings`. The host USB suite has
-115 passing tests, including default-handler compatibility and reset while an
-endpoint read is pending. The Secure ticket state has two passing Kani proofs:
-reset invalidates every dispatch stage, and a foreign ticket cannot consume or
+The host USB suite checks default-handler compatibility and reset while an
+endpoint read is pending. Two Kani proofs cover the Secure ticket state.
+Reset invalidates every dispatch stage, and a foreign ticket cannot consume or
 abandon another reply. A directed baseline run before the fix returned a valid
 ML-DSA signature after CANCEL and an old CBOR result to the new channel after
 bus reset; both are refused by the session test.
@@ -239,17 +235,10 @@ Its failure assertions were read: the added tests rejected an extra stale reply,
 an out-of-bounds copy, a lost new reply and unsolicited legacy cancellation.
 Logs are retained in `target/trustzone/session-checks/`.
 
-The ordinary quality gate is a composed pass on this change. The initial run
-reached emulator conformance; its existing vendor-read wall-time test failed
-at 7.563 s, then 3.008 s against its 3 s bound. That timer includes device boot;
-the isolated case passed in 0.33 s. Repeating the complete conformance row with
-`RUST_TEST_THREADS=4` passed all 213 cases, with the original assertions and
-timing bound. The two new session proofs required the existing Kani floors and
-current-count prose to rise by two; all 112 Kani gate tests passed after that
-update. The remaining gate rows passed, including 419 CLI tests, 59 interop
-tests and gitleaks. Extra final USB tests and host clippy passed after the
-initial gate started; production code did not change during these repeats.
-The full Kani tiers and `check-assurance.sh` were not rerun; no PR is being opened.
+The vendor-read timer includes boot. It exceeded its three-second limit
+in emulator conformance and passed with `RUST_TEST_THREADS=4` under the
+same limit. The session proofs above do not establish a full Kani or
+assurance result for this image.
 
 ### ABI relocation at bcdDevice 0x0AA6 (2026-10-14)
 
@@ -267,12 +256,7 @@ emulator was stopped afterward. The earlier RSA/ML-DSA and session matrices abov
 remain measurements of their named images, not new runs on this ELF. The S USB
 hardware front-end chosen in this contract is not implemented in this image.
 
-The ordinary quality gate is a composed pass for the ABI relocation. The full
-run passed through the image, host and roster checks, then refused a CHANGELOG
-entry that omitted the new build counter. After recording `bcdDevice 0x0AA6`,
-the failing row and every remaining row passed without firmware changes.
-The final documentation build and link check also passed. No new hardware or
-full Kani/assurance result is claimed for this refactor.
+The relocation has no new hardware measurement or full Kani or assurance result.
 
 ## Emulator source and isolation checks
 
@@ -285,7 +269,7 @@ its MIT OR Apache-2.0 terms; local security changes are AGPL-3.0-only. The ROM
 is BSD-3-Clause, with its licence beside the fixture. The external fork preserves
 the isolation model, the pinned A4 ROM and its integration-test fixtures. RS-Key
 links only `rp2350-emu` and `picoem-common` into the host emulator; neither is a
-firmware dependency. `tools/emu/Cargo.lock` pins the source revision, and the
+firmware dependency. `rsk-emu/Cargo.lock` pins the source revision, and the
 quality gate resolves that same checkout for model formatting, clippy and tests.
 
 The CPU model now checks SAU/IDAU attribution before every byte, halfword and
@@ -307,15 +291,15 @@ getInfo smoke: 32 keepalives, maximum image-time gap 187 ms. ACCESSCTRL, DMA,
 malicious image probes and independent Secure USB revocation are still pending.
 
 ```sh
-# Inside nix develop, resolve the same model checkout as tools/emu:
-model=$(cargo metadata --locked --manifest-path tools/emu/Cargo.toml --format-version 1 |
+# Inside nix develop, resolve the same model checkout as rsk-emu.
+model=$(python3 scripts/emu-cargo.py metadata --locked --format-version 1 |
   python -c 'import json, sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "rp2350-emu"))')
 cargo test --locked --manifest-path "$model" -p rp2350-emu -p picoem-common \
   --target "$(rustc -vV | sed -n 's/^host: //p')" --lib
 ```
 
-The full `scripts/check.sh` passed for the CPU-memory step. Controller, DMA
-and adversarial-image coverage are still needed before an isolation claim.
+The CPU-memory checks leave controller, DMA and adversarial-image coverage
+open. An isolation claim requires all three.
 
 
 Special-register and exception-return checks now preserve the separation of
@@ -571,8 +555,8 @@ separate checks before the production policy is closed.
 
 The resource/MPU image passes all eight real RSA and ML-DSA crypto operations.
 Four host region tests and one Kani partition harness pass, with both source
-covers reached. The full code gate and assurance gate pass on the integrated worktree. All 17
-lifecycle cases pass with both ordinary NS callbacks and deliberately suppressed
+covers reached. All 17 lifecycle cases pass with both ordinary NS
+callbacks and deliberately suppressed
 Secure reset callbacks. The final bounded mutation run catches 24 defects; two
 do not compile, and none survives. Its three initial survivors exposed incomplete
 alignment tests, including a needless extra executable alignment block.
@@ -585,7 +569,7 @@ RSK_TZ_PROBE_ADDRESS=0x50110000 nix develop -c bash firmware/trustzone/build.sh
 nix develop -c python tests/97_trustzone_isolation.py \
   --image target/trustzone/combined.elf \
   --ns-image target/trustzone/nonsecure/thumbv8m.main-none-eabihf/release/firmware-ns \
-  --emulator tools/emu/target/aarch64-apple-darwin/release/rsk-emu \
+  --emulator target/emu/aarch64-apple-darwin/release/rsk-emu \
   --address 0x50110000
 nix develop -c bash firmware/trustzone/build.sh
 ```
@@ -628,8 +612,8 @@ wire deadline or the recovery budget.
 
 
 The integrated snapshot image passes all eight real crypto operations and all 17
-lifecycle cases with independent signature checks. The code and assurance gates
-pass. The bounded mutation run catches 46 defects; six do not compile and none
+lifecycle cases with independent signature checks. The bounded mutation
+run catches 46 defects. Six do not compile and none
 survives. Its first two survivors were size mutations hidden by self-consistent
 round trips; the completed tests also assert the exact public header and length.
 
@@ -1425,3 +1409,25 @@ follow-up reproduction attempts. The RESET findings are archived as
 unreproduced, removed from active plans and release blockers. Their cause is
 unknown; no firmware fix is claimed. Do not schedule further reproduction work
 without a fresh failure capture or a reproducible case.
+
+## Secure SETUP sampling at bcdDevice 0x0C07
+
+On Picoem, a SET_CONFIGURATION arriving between the Secure status sample
+and the HAL poll could reach Non-secure while Secure still held the previous
+request. The HAL read the packet and cleared SETUP_REC before the second
+sample. GET_CONFIGURATION returned 1, but the status ticket had never been
+armed. The first HID INIT remained unread in the OUT buffer.
+
+The controller now re-enables the SETUP interrupt and leaves the HAL future
+pending until Secure has captured the request. The HAL consumes the snapshot
+inside the serialized poll. Configuration still requires the matching status
+ACK. The late-SETUP case in `tests/103_trustzone_configuration.py` removes
+the first snapshot once while the real packet is still in DPRAM. A marker
+checks that the case ran. The delayed-ACK and reversed-order controls remain
+separate.
+
+Local USB/IP checks on the button image with `advertise-pqc`, `composite-pqc`
+and `pqc-self-attestation` covered 500 imports across 20 emulator processes
+with INIT and GetInfo, plus 5,000 configuration cycles with INIT. Each INIT
+had to echo a fresh nonce on the first attempt. These are emulator observations.
+No physical board was used.

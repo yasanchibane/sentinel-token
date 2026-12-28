@@ -306,7 +306,7 @@ fn canonical_lt(a: &str, b: &str) -> bool {
 
 /// Assert an ECDSA P-256 signature (`der_sig`) over `msg` verifies under the
 /// public key `(x, y)` — the cryptographic check a conformance tool performs.
-fn verify_p256(x: &[u8], y: &[u8], msg: &[u8], der_sig: &[u8]) {
+pub(crate) fn verify_p256(x: &[u8], y: &[u8], msg: &[u8], der_sig: &[u8]) {
     let pt = Sec1Point::from_bytes(&crate::ec::sec1_uncompressed(x, y)).unwrap();
     let vk = VerifyingKey::from_sec1_point(&pt).unwrap();
     vk.verify(msg, &Signature::from_der(der_sig).unwrap())
@@ -335,6 +335,21 @@ pub(crate) fn packed_att_stmt(body: &[u8]) -> (i64, Vec<u8>, Vec<u8>) {
     (alg, sig, d.bytes().unwrap().to_vec())
 }
 
+/// The `(alg, sig)` of a packed self attestation statement (key 3), asserting the
+/// `{alg, sig}` shape: no x5c, so the signature is the credential key's.
+pub(crate) fn packed_self_att_stmt(body: &[u8]) -> (i64, Vec<u8>) {
+    let mut d = field_at(body, 3).expect("attStmt (0x03) present");
+    assert_eq!(
+        d.map().unwrap().unwrap(),
+        2,
+        "self-attestation attStmt is {{alg, sig}}"
+    );
+    assert_eq!(d.str().unwrap(), "alg");
+    let alg = d.i64().unwrap();
+    assert_eq!(d.str().unwrap(), "sig");
+    (alg, d.bytes().unwrap().to_vec())
+}
+
 /// The uncompressed P-256 point `(x, y)` out of a certificate's
 /// SubjectPublicKeyInfo — the key an RP verifies a packed x5c attestation under.
 pub(crate) fn att_leaf_pubkey(cert: &[u8]) -> ([u8; 32], [u8; 32]) {
@@ -354,7 +369,7 @@ pub(crate) fn att_leaf_pubkey(cert: &[u8]) -> ([u8; 32], [u8; 32]) {
 
 /// The credential COSE public key `(x, y)` embedded in a makeCredential authData
 /// (`{1:2, 3:alg, -1:crv, -2:x, -3:y}` after the attested-credential-data header).
-fn credential_pubkey(ad: &[u8]) -> ([u8; 32], [u8; 32]) {
+pub(crate) fn credential_pubkey(ad: &[u8]) -> ([u8; 32], [u8; 32]) {
     let cred_len = u16::from_be_bytes([ad[53], ad[54]]) as usize;
     let mut d = Decoder::new(&ad[55 + cred_len..]);
     assert_eq!(d.map().unwrap().unwrap(), 5);

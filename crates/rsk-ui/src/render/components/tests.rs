@@ -256,7 +256,7 @@ fn rect_row_places_its_icon_trailing_chevron_and_clipped_label() {
         Glyph::Key,
         Point::new(gx, (cy - 7) as u16),
         14,
-        theme::GREY,
+        theme::ACCENT,
         theme::ROW_BG,
     )
     .unwrap();
@@ -325,7 +325,7 @@ fn rect_row_places_its_icon_trailing_chevron_and_clipped_label() {
         Glyph::Key,
         Point::new(gx, (cy - 7) as u16),
         14,
-        theme::GREY,
+        theme::ACCENT,
         theme::ROW_BG,
     )
     .unwrap();

@@ -5,7 +5,7 @@
 #
 # Stage 1A item 3's ten-group contract in current formats, unabridged, so that
 # stage 1B's schema gets a real migration fixture instead of data scattered
-# across logs. `scripts/bundle_gate.py` holds it: ten groups, a leaf floor per
+# across logs. `scripts/checks/bundle_gate.py` holds it: ten groups, a leaf floor per
 # group, every artifact still in the tree at the byte count recorded beside it,
 # every mutation verdict carrying the assertion that fell AND its direction, and
 # every cost a NUMBER — a range is an estimate wearing a measurement's field.
@@ -44,9 +44,9 @@ clause_reset_window = "assurance/token_refinement.toml reset_window_owner — 2 
 clause_ghost = "assurance/ghost_actions.toml — 21 model actions over 24 routes"
 # The files carrying the `Refines … — SEC-FIDO-001` tag the registry greps for.
 owners_tagged = [
-  "crates/rsk-fido/src/state.rs:181 CredMgmtState::may_walk_rps",
-  "crates/rsk-fido/src/state.rs:297 PinLock",
-  "crates/rsk-fido/src/clientpin.rs:798 spend_and_verify_pin_hash",
+  "crates/rsk-fido/src/state.rs::may_walk_rps[// SEC-FIDO-001] CredMgmtState::may_walk_rps",
+  "crates/rsk-fido/src/state.rs[struct PinLock] PinLock",
+  "crates/rsk-fido/src/clientpin.rs::spend_and_verify_pin_hash[// SEC-FIDO-001] spend_and_verify_pin_hash",
 ]
 # And the files co-refutation patches, which the derived column cannot see.
 owners_co_refuted = [
@@ -195,7 +195,7 @@ features = "kani-soft"
 [[method]]
 obligation = "the ghost's completeness"
 method = "exhaustive sweep"
-artifact = "scripts/ghost_gate.py over formal/RSKeySecurityState.tla"
+artifact = "scripts/checks/ghost_gate.py over formal/RSKeySecurityState.tla"
 bound_actions = 21
 stops_actions = "nothing by omission — the 21 are every operator Next reaches, derived on each run rather than listed beside the module. What the equality cannot say is whether an action that records is recording the RIGHT thing; the Solo_ configurations and the code twins are what that is for"
 bound_routes = 24
@@ -304,7 +304,7 @@ c_mac_flag = "no_authorization_bypass_begin_mac_is_the_flag SUCCESSFUL, 233 s �
 gate_ghost = "ghost-gate: ok — 21 action(s) record NoAuthorizationBypass over 24 route(s), consulting 11 guard(s) — this slice's own row, and the ledger behind it is `assurance/ghost_actions.toml`; the invariant the gate is fixed to at module level is this property's"
 gate_ledger = "token-refinement-gate: GREEN keys=2 api=16 volatile=12/11 persistent=15/5 outcomes=7/6 walk=4 softlock=14 window=2 testonly=3 — the token axes this slice owns: the walk, soft-lock and window sites are held against their tags there and nowhere else"
 gate_assumption = "5 standing assumption(s) AlwaysUvShipped TRUE=5 FALSE=91 ForceChangeModelled TRUE=3 FALSE=93 PowerOnClearsScratch2 TRUE=11 FALSE=4 RekeyOrderModelled TRUE=2 FALSE=13 WidePerms TRUE=3 FALSE=93 — re-derived, not edited, and the rot this time is the mirror of last time's. The earlier line went stale in the ASSIGNMENT while the total held; this one went stale in the TOTAL as well — `RekeyOrderModelled` joined the registry and `PowerOnClearsScratch2`'s TRUE arm grew by the two `Historical_Boot*` configurations that carry it — so both halves moved at once, and it was the pair rule that saw it, because the total is a bare integer and the bare-integer rule matches it anywhere in the derived line"
-gate_matrix = "matrix-gate: ok — 41 P0-family properties × 37 build configurations = 1517 cells (0 covered, 0 equivalent, 0 conditional, 121 out-of-scope, 1396 gap) — UNCHANGED by this slice, and the reason is recorded in the firmware-always-uv settling question"
+gate_matrix = "matrix-gate: ok — 41 P0-family properties × 41 build configurations = 1681 cells (0 covered, 0 equivalent, 0 conditional, 124 out-of-scope, 1557 gap) — UNCHANGED by this slice, and the reason is recorded in the firmware-always-uv settling question"
 gate_registry = "SEC-FIDO-001   NoAuthorizationBypass                    BOUNDED       cfgs=50  mut=12 co=12 kani=4 fuzz=0 rust=2 test=0 — `cfgs` counts the configurations CHECKING this invariant, which is not evidence about it; `mut` and `co` are the mutants that redden it and the code twins that were killed, and the freshness axis carries what a growing `cfgs` costs. Re-derived: the count this line used to carry was one short"
 
 # ---- 6. Raw artifact or log --------------------------------------------------
@@ -352,7 +352,7 @@ bytes = 8293
 sha256 = "cc4085330d36b0fab74f85c9c50c2bac1266d6b3ec05c0887869fe423a48bdda"
 
 [[artifact]]
-run = "gzip -9 -n of the unedited output of `/usr/bin/time -l ./scripts/kani.sh state` — 29 harnesses, their floors, their covers and the tier's peak. Gzip because the raw log is 15.8 MB of CBMC unwinding lines; it is lossless, so the artifact is whole"
+run = "gzip -9 -n of the unedited output of `/usr/bin/time -l ./scripts/testing/kani.sh state` — 29 harnesses, their floors, their covers and the tier's peak. Gzip because the raw log is 15.8 MB of CBMC unwinding lines; it is lossless, so the artifact is whole"
 path = "assurance/bundle/logs/kani-state-tier.log.gz"
 bytes = 339043
 sha256 = "12365e4bcbcf67e221e4cd327105f83ceeec8c48ac83e0785ebaefb1c028fb1d"
@@ -485,7 +485,7 @@ reading = "each Solo_ configuration checks TypeOK and this invariant and nothing
 [[mutation]]
 level = "B"
 mutant = "deleting every route by which one action writes the name — 21 actions, and every single route, 24 of them"
-invocation = "python -m pytest scripts/test_ghost_gate.py"
+invocation = "python -m pytest scripts/tests/test_ghost_gate.py"
 expected = "the ghost row names the action, and a HALF-deleted guard names the route"
 verdict = "55 cases green: 21 delete-every-route, 24 single-route, 3 half-deleted-guard, plus a swapped policy, a new alias, a new recorder, a stale entry, an empty reason and an empty derivation"
 fell = "`<Action>: owned in assurance/ghost_actions.toml and records NoAuthorizationBypass nowhere`, and for the two-route actions `<Action>: … gone: <route>`"
@@ -515,7 +515,7 @@ reading = "the four fall at four DIFFERENT depths, which is what says each reach
 [[mutation]]
 level = "C"
 mutant = "BugCmWalkIgnoresChannel, re-driven against the HARNESS rather than the unit suite — the first recorded mutant in this tree to redden a Kani proof"
-invocation = "python scripts/comutate.py run BugCmWalkIgnoresChannel"
+invocation = "python scripts/checks/comutate.py run BugCmWalkIgnoresChannel"
 expected = "killed by the slice AND by the proof, on NoAuthorizationBypass/B1"
 verdict = "killed — test result: FAILED. 617 passed; 1 failed; proof: Failed Checks: NoAuthorizationBypass/B1"
 fell = "NoAuthorizationBypass/B1: the RP walk is servable to the wrong set of channels"
@@ -535,7 +535,7 @@ reading = "E4b, and the direction is the whole content. D1 is an EQUALITY betwee
 [[mutation]]
 level = "gate"
 mutant = "the three guard axes' derivation stopped reading the tree"
-invocation = "python -m pytest scripts/test_token_refinement_gate.py"
+invocation = "python -m pytest scripts/tests/test_token_refinement_gate.py"
 expected = "each axis's floor trips, naming the axis and the count"
 verdict = "green; the walk and window arms derive 0 sites, and the soft-lock arm derives 2 of 12 when the scan is restricted to rsk-fido"
 fell = "`walk: 0 site(s) derived, under the floor of 3`, `reset_window: 0 …`, `softlock: 2 site(s) derived, under the floor of 8`"
@@ -545,7 +545,7 @@ reading = "the soft-lock arm is the one worth reading: restricting UNITS to the 
 [[mutation]]
 level = "gate"
 mutant = "a group of the bundle keeps its heading and loses its body"
-invocation = "python -m pytest scripts/test_bundle_gate.py"
+invocation = "python -m pytest scripts/tests/test_bundle_gate.py"
 expected = "the leaf floor trips for that group"
 verdict = "green over all ten groups, both directions (heading gone, and body gone)"
 fell = "`group `<name>` carries 1 leaf/leaves, under the floor of N`"

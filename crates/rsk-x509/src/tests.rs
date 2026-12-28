@@ -52,6 +52,81 @@ fn parse(der: &[u8]) -> X509Certificate<'_> {
     cert
 }
 
+#[test]
+fn self_signed_leaf_carries_the_exported_key_serial_and_signer_response() {
+    let (signer, point) = key(Curve::Ed25519, 11);
+    let spki = Spki::Rfc8410 {
+        curve: Curve::Ed25519,
+        point: &point,
+    };
+    let mut exported = [0; MAX_CERT];
+    let size = public_key_der(&spki, &mut exported).unwrap();
+    let mut out = [0; MAX_CERT];
+    let serial = [0x42; 20];
+    let mut signed = Vec::new();
+    let count = self_signed_leaf(
+        b"Test leaf",
+        spki,
+        Signature::Ed25519,
+        &serial,
+        |tbs, buf| {
+            signed.extend_from_slice(tbs);
+            Ok(signer.sign(tbs, buf).unwrap())
+        },
+        &mut out,
+    )
+    .unwrap();
+    let leaf = parse(&out[..count]);
+    assert_eq!(leaf.public_key().raw, &exported[..size]);
+    assert_eq!(leaf.raw_serial(), serial);
+    assert_eq!(leaf.subject(), leaf.issuer());
+    assert_eq!(leaf.tbs_certificate.as_ref(), signed);
+    assert_eq!(
+        leaf.signature_algorithm.algorithm.to_id_string(),
+        "1.3.101.112"
+    );
+    let mut signature = [0; 64];
+    let n = signer.sign(&signed, &mut signature).unwrap();
+    assert_eq!(leaf.signature_value.data.as_ref(), &signature[..n]);
+}
+
+#[test]
+fn statement_builder_refuses_ca_or_sha384_before_calling_the_signer() {
+    let (_, point) = key(Curve::P256, 2);
+    let issuer = Issuer {
+        name_der: &[],
+        validity_der: &[],
+        key_id: b"id",
+    };
+    for (algorithm, ca_pathlen) in [
+        (Signature::RsaSha256, Some(0)),
+        (Signature::EcdsaSha384, None),
+    ] {
+        let cert = Cert {
+            subject_cn: b"slot",
+            issuer_cn: b"issuer",
+            spki: Spki::Ec {
+                curve: Curve::P256,
+                point: &point,
+            },
+            sha384: false,
+            ca_pathlen,
+            extra: &[],
+        };
+        assert_eq!(
+            super::issue(
+                &cert,
+                &issuer,
+                algorithm,
+                &[1; 16],
+                |_, _| panic!("refused issuer signed"),
+                &mut [0; MAX_CERT]
+            ),
+            Err(Sw::WRONG_DATA)
+        );
+    }
+}
+
 fn oids(cert: &X509Certificate) -> Vec<String> {
     cert.extensions()
         .iter()

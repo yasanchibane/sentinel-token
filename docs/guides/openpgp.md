@@ -1,133 +1,33 @@
 # OpenPGP card
 
-Build `0x0BF5` checks dynamic buffer accesses throughout the OpenPGP applet.
-An invalid input or insufficient response buffer returns an APDU status word.
-Existing keys and data objects remain readable without migration.
+GnuPG can ask RS-Key to sign a commit, decrypt a message or authenticate
+an SSH session. Each operation has its own slot on the OpenPGP 3.4 card.
+For SSH without GnuPG, use [OpenSSH with FIDO](ssh.md).
 
-Build `0x0BF3` starts each RSA prime search from fresh entropy and rejects prime
-pairs below the FIPS 186-5 distance bound. Existing keys remain readable. Check
-and [replace vulnerable RSA keys](rsa-key-check.md) made by older firmware;
-an update cannot repair them.
+## Check the card
 
-Build `0x0BE1` lets the background RSA prime search observe cancellation inside
-its Lucas test after a key is complete. Prime acceptance, key formats and
-authorization are unchanged; the abandoned candidate is wiped before core1 idles.
-
-Build `0x0BD6` reduces Brainpool arithmetic and counter-rotation work.
-Retry charging, durable restoration, migration and key cleanup are unchanged.
-
-Build `0x0B45` sizes the TrustZone CCID reply scratch buffer to the existing
-CCID response limit, reducing initialization and cleanup work on each APDU.
-Maximum response sizes and complete buffer cleanup are unchanged.
-
-Build `0x0B44` accelerates P-521 signatures, authentication and ECDH using
-constant-time point arithmetic and Secure SRAM field routines. P-384 uses a
-specialized field square on 32-bit targets. Existing keys need no migration;
-peer validation, deterministic signatures, PIN checks and cleanup are retained.
-
-TrustZone build `0x0ADF` further reduces the initial GET DATA `6E` response
-latency. Existing OpenPGP keys and data objects upgrade without a reset.
-
-TrustZone build `0x0ADE` reduces latency for the initial GET DATA `6E` response.
-Existing OpenPGP keys and data objects remain compatible; no reset is required.
-
-TrustZone build `0x0ADD` skips unused zero-length USB packet bookkeeping during
-CCID transfers. Session and epoch checks and complete buffer/stack cleanup remain
-unchanged. Existing keys and records upgrade without a reset.
-
-TrustZone build `0x0ADC` further reduces authenticated read latency
-while retaining full record verification and rollback protection. Existing keys
-and records remain compatible; the upgrade does not require a reset.
-
-Build `0x0AD8` also clears the complete Non-secure gateway reply buffer with
-volatile word stores, including byte edges, on normal completion and abandonment.
-The guard also clears it when a pending transport future is dropped.
-
-Build `0x0AD7` clears both complete command response buffers with aligned
-volatile word stores. Byte edges and remaining words are also cleared; every
-command retains the same full-buffer cleanup and dead-stack sweep.
-
-From build `0x0ACF`, GET DATA uses the shared backend's complete authenticated
-main directory in protected RAM. Each requested value is still freshly read and
-authenticated under a freshly derived root. The backend retains confirmed
-publication progress across errors and remounts; it does not cache plaintext.
-Full journal checks remain before mutations and directory reconstruction.
-Unrelated journal damage is detected when those journals are consumed, rather
-than on each warm GET DATA. See [shared-storage behavior](fido2.md).
-Existing objects, capacities and persistent layouts are unchanged. Occasional
-mount-time history checkpointing still adds startup work and erases when due.
-
-Build `0x0AD0` also avoids clearing unused storage scratch after warm GET DATA.
-From `0x0AD6`, a mounted read-tag miss uses full wiped scratch and seeds its
-read tag without retrying a small buffer that encountered a larger neighbor.
-Later tag hits keep bounded scratch and freshly authenticate the complete value.
-Every byte a read can fill is still cleared on success and failure; recovery
-retains full-buffer cleanup.
-
-From build `0x0B66`, signature-counter reads reuse authenticated journal
-locations after freshly checking both complete banks, including their erased
-tails. A change triggers full journal verification and recovery. Signatures
-still require durable counter publication to both banks before success;
-existing cards need no migration or reset.
-
-Build `0x0B70` also avoids replaying old journal records after PIN and signature
-counter writes. Both banks are freshly checked against the exact expected
-publication before success, including all historical bytes and erased tails.
-Value MACs, retry ordering and recovery after power loss are unchanged.
-
-Build `0x0B83` reduces repeated directory HMAC setup during the storage checks behind
-PIN updates. Attempts are still durably charged before comparison, and a
-successful PIN restores its retry count before authorization is granted.
-
-From `0x0BA8`, retry bytes use the mirrored counter journal while the PIN
-verifiers stay in their original records. Existing remaining attempts migrate
-on the first update. Earlier v2 firmware then refuses the store; reinstalling this
-build or later resumes it. No PIN or key reset is needed for the upgrade.
-
-Build `0x0BB0` combines counter header and value programming for PIN retries
-and signature counters. It preserves the `0x0BA8` format and durability checks.
-
-From build `0x0AD1`, key information reads the shared origin record once per
-response. Later responses read it again; an unreadable or unrecorded slot still
-reports imported.
-
-A full OpenPGP card 3.4 over CCID: three key slots (signature, decryption,
-authentication), works with stock GnuPG. The same slots cover commit signing,
-SSH login (via gpg-agent), and end-to-end mail/file encryption.
-
-Build `0x0ACB` accelerates P-384 ECDH decryption with constant-time Jacobian
-multiplication, retaining peer-point validation and the same shared secret.
-Build `0x0ACC` also accelerates the underlying P-384 field products on 32-bit
-boards; existing keys and signatures remain compatible.
-
-GET DATA returns `6581` if its output buffer cannot hold the complete data
-object. An undersized buffer does not produce a successful partial template.
-GET DATA `7A` also returns `6581` when the signature counter is absent,
-unreadable or not exactly three bytes; it never publishes a partial counter
-template as a successful response.
-
-Boot preserves present damaged security records rather than provisioning
-factory PINs or a new DEK over them. A malformed UIF record requires touch.
-Signing refuses a malformed signature counter without returning a signature;
-attestation refuses malformed subject fields instead of certifying zero padding.
-
-Prereqs: on Linux, `pcscd` + the `scdaemon.conf` lines from
-[linux.md](../linux.md). Check the card is visible:
+Plug in one key. Install GnuPG with `scdaemon`. On Linux, configure
+[PC/SC and scdaemon](../linux.md) so GnuPG can use the CCID reader.
+This command reads the card without changing it.
 
 ```sh
-gpg --card-status            # reader: RS-Key Security Key …, OpenPGP v3.4
+gpg --card-status
 ```
 
-From build `0x0ABF`, card-status queries use fewer flash reads on authenticated
-storage. Each request still reads the current values from the key.
-Build `0x0AC4` also reads variable children and algorithm attributes once per
-occurrence. Their lengths come from that same authenticated read; an unreadable
-child refuses the complete response.
+Look for an OpenPGP card and the **Signature key**, **Encryption key**
+and **Authentication key** fields. If the card is missing,
+[check the reader](#troubleshooting) before entering a PIN.
 
-gpg works regardless of the reader name. scdaemon identifies the card by its
-ATR and applet SELECT, not the USB identity. The default build reports the
-reader as "RS-Key"; the opt-in `VIDPID=Yubikey5` flavor reports it as "Yubico
-YubiKey" ([build.md](../build.md)).
+- **Empty card.** [Set the PINs](#pins), then [generate keys](#generate-keys-on-card)
+  or [import existing ones](#or-import-existing-keys). If you plan to use
+  the key derivation function, read the warning under PINs first.
+- **Fingerprints already present.** Compare them with your public keys.
+  [Try a signature](#daily-use) before changing any slot. Replacing a
+  decryption key can cost you access to old messages.
+
+scdaemon identifies the card by ATR and applet SELECT. Both reader names
+work with gpg. The default build reports "RS-Key". The optional
+[`VIDPID=Yubikey5` build](../build.md) reports "Yubico YubiKey".
 
 ## PINs
 
@@ -137,17 +37,32 @@ YubiKey" ([build.md](../build.md)).
 | Admin PIN (PW3) | `12345678` | 8–127 | key import/generation, card settings |
 | Reset Code (RC) | unset | 8–127 | unblocking PW1 without PW3 |
 
-Those columns are exclusive: the admin PIN authorises no key operation. It
-cannot sign, decrypt or authenticate, however recently it was entered — that is
-the card spec's rule and what a YubiKey does. (Earlier RS-Key builds let PW3
-stand in for PW1 here. If you have a script that unlocks signing with the admin
-PIN, it needs the user PIN now.)
+> **Planning to use [KDF](#kdf-kdf-setup--hashing-the-pin-before-it-leaves-the-host)?**
+> Run `kdf-setup` before changing either PIN or loading keys. Changing
+> the setting restores both factory PINs.
 
-The same split governs the four private-use data objects: `0101` and `0103` are
-the cardholder's and open to the **user** PIN, `0102` and `0104` are the admin's.
-There is no admin override on the cardholder's pair — `0101` and `0103` answer
-`6982` to PW3, as a YubiKey does. (Earlier RS-Key builds took the admin PIN on
-those two as well; a script that stashes data there needs the user PIN now.)
+Change the user and admin PINs before using the card.
+
+```sh
+gpg --card-edit
+gpg/card> admin
+gpg/card> passwd            # menu: 1 change PW1 · 3 change PW3 · 4 set Reset Code
+```
+
+Use option 4 under `admin` to set a **Reset Code**. This lets you recover
+PW1 without retrieving an offline admin PIN.
+
+### Which PIN authorizes each operation
+
+Only PW1 can authorize signing, decryption or authentication. PW3 cannot
+substitute for PW1, even immediately after verification. This follows the
+card specification and matches YubiKey behavior.
+
+PW1 controls private-use data objects `0101` and `0103`. PW3 controls
+`0102` and `0104`. The card returns `6982` if you use PW3 for `0101` or
+`0103`, as a YubiKey does. Use PW1 for both objects and key operations in scripts.
+
+### Length checks and retries
 
 The card enforces those lengths itself: a `CHANGE REFERENCE DATA` or `RESET
 RETRY COUNTER` carrying a new value outside the range is refused with `6985`,
@@ -161,45 +76,36 @@ password the reference could not be is a malformed request rather than a wrong
 guess. On a card still holding a legacy out-of-range reference the check is off,
 so that reference stays verifiable.
 
+A CHANGE REFERENCE DATA request shorter than the stored old PIN is treated as
+an incorrect PIN attempt when its length is otherwise valid for that reference.
+It consumes a retry and returns the normal wrong-PIN status.
+
 A fresh card has **no** Reset Code. It stays deactivated until an admin sets one
-(`passwd` option 4, below), so `RESET RETRY COUNTER` in its RC form cannot run
+(`passwd` option 4), so `RESET RETRY COUNTER` in its RC form cannot run
 against a known default.
 
-Each PIN has its **own retry counter**, default **3**. Every attempt is charged
-against it *before* the card compares anything, and a correct entry gives the
-charge back; a wrong one keeps it. The one visible consequence: pulling the key
-out mid-`VERIFY` can cost a try the holder never used. That is the safe
-direction — charging afterwards would mean an interrupted write leaves a wrong
-guess free, and this counter is the only limit the card has. `gpg --card-status` prints them
-as `PIN retry counter : 3 3 3` (PW1, RC, PW3: all three default to 3).
+Each PIN has its own retry counter. The card charges each attempt before
+comparison and restores the attempt on success. Unplugging during `VERIFY`
+can cost a try. This order prevents an interrupted write from giving a free
+guess. The counter is the only limit. `gpg --card-status` shows
+`PIN retry counter : 3 3 3` for PW1, RC and PW3 by default.
 
-The admin PIN can set how many tries each one gets, with the command a YubiKey
-takes for it:
+Use the admin PIN to set the retry limits with the same command as on a YubiKey.
 
 ```sh
 ykman openpgp access set-retries 5 3 10   # PW1, Reset Code, PW3; asks for the admin PIN
 ```
 
-Each number becomes that PIN's limit and gives it that many tries at once, a
-blocked PIN included, which keeps its value. ykman takes 1 to 99; the card takes
-up to 255, and a 0 in the raw command leaves that PIN as it is. The Reset Code's number waits
-until a Reset Code is set, which then starts with it. The limits survive a replug,
-and a factory reset (below) puts back 3, 3, 3. More tries is more guesses for
-whoever holds the key: the admin PIN can hand PW1 fresh tries without knowing it.
+Each value sets the limit and immediately replenishes the corresponding
+counter, even for a blocked PIN. The PIN itself stays the same. ykman takes
+1 to 99. The card accepts up to 255 and leaves a PIN unchanged for a raw
+value of 0. The Reset Code limit applies when you set the code. Limits
+survive a replug. Factory reset restores 3, 3, 3.
 
-Change them first:
+More attempts allow more guesses. An administrator can replenish PW1
+attempts without knowing PW1.
 
-```sh
-gpg --card-edit
-gpg/card> admin
-gpg/card> passwd            # menu: 1 change PW1 · 3 change PW3 · 4 set Reset Code
-```
-
-The same menu sets the **Reset Code** (option 4, under `admin`), which lets a
-holder who has forgotten PW1 reset it *without* the admin PIN. Useful when the
-admin PIN lives somewhere offline.
-
-**Two ways admin operations lock:**
+**Recovery depends on which PIN is blocked.**
 
 - **Three wrong PW3** (or as many as `set-retries` gave it) blocks the admin PIN.
   Unlike PW1, the admin PIN has no higher authority to unblock it. Recovery is a
@@ -208,6 +114,12 @@ admin PIN lives somewhere offline.
 - **Three wrong PW1** (likewise) blocks the user PIN. This one *is* recoverable:
   unblock it with the admin PIN or the Reset Code (see
   [Unblocking PW1](#unblocking-pw1)).
+
+**Upgrading an existing card.**
+From `0x0BA8`, retry bytes use the mirrored counter journal while the PIN
+verifiers stay in their original records. Existing remaining attempts migrate
+on the first update. Earlier v2 firmware then refuses the store; reinstalling this
+build or later resumes it. No PIN or key reset is needed for the upgrade.
 
 ### KDF (`kdf-setup`) — hashing the PIN before it leaves the host
 
@@ -222,15 +134,11 @@ gpg/card> kdf-setup single   # or one salt shared by PW1 and PW3
 gpg/card> kdf-setup off      # back to sending the passphrase
 ```
 
-`gpg` does not change the PINs afterwards — it just writes the DO and starts
-sending KDF output. The DO carries the hashes of the *factory* PINs so the card
-can follow, so **`kdf-setup` puts both PINs back to their defaults**: `123456`
-and `12345678`, hashed. Turning it off does the same thing in reverse. So:
-
-**Run `kdf-setup` first, then change your PINs.** In the other order you lose the
-PINs you chose. This is how a YubiKey and a Gnuk behave too.
-
-Two consequences worth knowing:
+**Run `kdf-setup` first, then change your PINs.** Enabling or disabling
+the KDF restores both factory PINs, as on a YubiKey or Gnuk. `gpg` writes
+the DO and starts sending KDF output without changing the PINs separately.
+The DO supplies the hashes of `123456` and `12345678`. Disabling the KDF
+restores the unhashed defaults.
 
 - **A card that already holds a key refuses it**, with `6985` —
   `gpg: error for setup KDF: Conditions of use not satisfied`. Otherwise the DO
@@ -245,6 +153,41 @@ Two consequences worth knowing:
 
 Both PIN retry counters go back to 3 with the PINs, and an admin PIN entered
 before the command stays valid after it — as on a YubiKey.
+
+## Set up OpenPGP on the display
+
+With only power connected, open **Apps → OpenPGP → Card setup**.
+
+1. In **PINs & recovery**, change the user PIN (PW1, at least six digits)
+   and admin PIN (PW3, at least eight). You can set or clear a reset code,
+   and unblock PW1 with that code or PW3. The keypad accepts digits.
+   If a host configured PIN derivation (KDF), use that host for administration.
+2. **Card holder** lets you set the public name, login and two-letter
+   language code. These fields are visible over USB.
+3. Choose **Create all keys** for three empty slots. The Curve25519 preset
+   uses Ed25519 for signing and authentication and Curve25519 for encryption.
+   P-256 and P-384 use the same curve across all three roles. To choose
+   algorithms separately, including RSA 2048, 3072 or 4096, open a role
+   and tap **Manage slot**.
+4. Select a touch policy. **Permanent** stays enabled until an applet reset.
+   Enter the creation date as `YYYYMMDD` (midnight UTC). The card uses
+   this date to compute the OpenPGP v4 fingerprint. Verify the summary and
+   hold to create the keys. The card writes one slot at a time. If power
+   fails, check each role before filling any remaining empty slots.
+5. Choose **Create certificate** or return to **Issue certificate** later.
+   Enter a public user ID and both PINs. This signs the identity and the two
+   subkey bindings. Each signature uses the normal signing counter and
+   touch policy. Cancelling leaves completed signatures counted.
+6. **View certificate → Export** shows the [QR pages](display.md#apps).
+   Save the combined text as `public.asc`. On any computer where you want
+   the public identity, run `gpg --import public.asc`.
+
+Issuance needs three generated keys with matching fingerprints and dates,
+and an empty first cardholder certificate (7F21). The certificate must fit
+in 2048 bytes. Large RSA combinations may exceed that limit. **Erase
+certificate** clears the first occurrence only. Remove any other stored
+certificates with your card tool before erasing a role. Erasing a private
+decryption key can make old messages unreadable.
 
 ## Generate keys on-card
 
@@ -273,19 +216,6 @@ message bits for RFC 6979 and ECDSA. Inputs of 66 bytes or more no longer expose
 the private key through nonce reuse. Normal 64-byte SHA-512 digests retain their
 signatures. Keys used with attacker-controlled long inputs on an older build
 should be replaced. Empty P-521 and Brainpool ECDSA input is refused before nonce generation.
-
-From build `0x0B23`, P-521 and Brainpool P-256/P-384 signing and authentication skip the unused public-key
-derivation before signing. RFC6979 nonce generation, raw signature encoding,
-PIN and touch requirements remain unchanged; existing keys need no migration.
-P-384 signing also omits the unused nonce-generator update after success; ECDH
-uses equivalent coordinate formulas with fewer field additions.
-
-From `0x0BD6`, Brainpool signing and public-key generation use constant-time
-fixed-base tables; ECDH uses Jacobian coordinates with the curve's original
-coefficient. Stored keys, deterministic signatures, peer-point validation and
-PIN/touch requirements are unchanged. Counter rotation writes complete body
-pages before publishing the checkpoint, reducing flash programs during PIN,
-HOTP and signature-counter updates without a storage migration.
 
 Changing a slot's algorithm after a key exists invalidates that slot's old
 private/public key pair. Re-select the intended attribute before generating or
@@ -362,6 +292,11 @@ want the stronger claim back.
 ## Daily use
 
 ### Signing and decryption
+
+For a first test, select the card’s signing key. If you have other GnuPG
+identities, use `--local-user` with the matching fingerprint. A successful
+clear signature includes the message and a `BEGIN PGP SIGNATURE` block.
+For the file example, substitute a recipient in your public keyring.
 
 ```sh
 echo hi | gpg --clearsign                 # PW1, then a touch if UIF is on
@@ -594,8 +529,82 @@ too. An interrupted reset leaves it there rather than half-wiped; run
   `ERROR: Incorrect TLV length` on firmware **before
   `0x0759`**: the GET DATA `6E` reply was missing its constructed-DO wrapper,
   which ykman's strict parser requires (`gpg` tolerated it). Fixed in `0x0759`;
-  flash it and re-run. See the [GET DATA reproduction](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md#known-issues).
+  flash it and re-run. See the [GET DATA reproduction](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md#known-issues).
 
-A CHANGE REFERENCE DATA request shorter than the stored old PIN is treated as
-an incorrect PIN attempt when its length is otherwise valid for that reference.
-It consumes a retry and returns the normal wrong-PIN status.
+
+## Firmware and storage notes
+
+### Card status and damaged records
+
+GET DATA returns `6581` if its output buffer cannot hold the complete data
+object. An undersized buffer does not produce a successful partial template.
+GET DATA `7A` also returns `6581` when the signature counter is absent,
+unreadable or not exactly three bytes; it never publishes a partial counter
+template as a successful response.
+
+Boot preserves present damaged security records rather than provisioning
+factory PINs or a new DEK over them. A malformed UIF record requires touch.
+Signing refuses a malformed signature counter without returning a signature;
+attestation refuses malformed subject fields instead of certifying zero padding.
+
+For card status, the key reads each variable child and algorithm attribute
+once per occurrence. The same authenticated read supplies its value and
+length. An unreadable child fails the whole response. Key information
+reads the shared origin record once per response. A slot with missing
+or unreadable origin reports as imported.
+
+### USB and gateway buffers
+
+The applet checks dynamic buffer access and returns an APDU status word
+for invalid input or insufficient reply space. For the initial GET DATA
+`6E` reply, the TrustZone scratch buffer matches the CCID response limit.
+The [USB transport](fido2.md#usb-requests-and-cancellation) handles session
+and epoch checks, zero-length packets and full response-buffer cleanup.
+Existing keys and data objects remain readable without migration.
+
+### Authenticated reads and counters
+
+GET DATA uses the [authenticated directory and read tags](fido2.md#authenticated-reads)
+in protected RAM. The backend authenticates the full value against a fresh
+root on every read. It retains publication progress across errors and
+remounts without caching plaintext. [Journal checks](fido2.md#journal-checks-and-startup)
+precede mutations and directory reconstruction. Damage to unrelated
+journal data can remain undetected until that data is needed.
+
+For PIN retries and signature counters, the backend programs the header
+and value together in the `0x0BA8` format. It reuses directory HMAC setup
+and authenticated journal locations only after checking both full banks.
+Any change triggers full verification and recovery.
+
+- **PIN.** The key records each attempt before comparison and restores
+  the retry count before granting access on success.
+- **Signature.** The counter must reach both banks before the key
+  returns a signature.
+- **Publication.** The final check compares both banks with the expected
+  result, including history and erased tails, without replaying old records.
+  Value MACs and power-loss recovery still apply.
+
+### Key generation and signing
+
+**Check older keys.** [Replace vulnerable device-generated RSA keys](rsa-key-check.md)
+made before `0x0BF3`. Updating the firmware leaves those keys readable
+and cannot repair them.
+
+Each RSA prime search starts from fresh entropy. The firmware enforces
+the FIPS 186-5 distance bound. Once a key is ready, the background search
+can observe cancellation during the Lucas test. It wipes the abandoned
+candidate before core1 idles.
+
+P-521 and Brainpool P-256/P-384 signing and authentication skip unused
+public-key derivation. They preserve RFC 6979 nonces, raw signature
+encoding, peer validation, PIN and touch checks and cleanup.
+
+| Curve | Implementation |
+|---|---|
+| P-521 | Constant-time point arithmetic and Secure SRAM field routines for signatures, authentication and ECDH |
+| P-384 | Specialized field products and squaring on 32-bit boards. ECDH uses constant-time Jacobian multiplication with fewer field additions. Signing omits an unused nonce-generator update after success. |
+| Brainpool | Constant-time fixed-base tables for signing and public-key generation. ECDH uses Jacobian coordinates with the original curve coefficient. |
+
+Counter rotation writes complete body pages before publishing the
+checkpoint. This saves flash programs for PIN, HOTP and signature
+counter updates without requiring a storage migration.

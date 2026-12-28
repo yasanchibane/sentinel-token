@@ -4,6 +4,14 @@
 use super::*;
 
 #[test]
+fn the_circle_fringe_retains_partial_coverage_at_both_edges() {
+    assert_eq!(
+        core::array::from_fn(|i| sample_coverage(i as u8)),
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12, 13, 14, 15]
+    );
+}
+
+#[test]
 fn partial_coverage_blends_every_nonzero_background_channel() {
     assert_eq!(
         blend_coverage(Rgb565::BLACK, Rgb565::WHITE, 7),
@@ -13,7 +21,7 @@ fn partial_coverage_blends_every_nonzero_background_channel() {
 
 #[test]
 fn renderer_circle_sizes_retain_their_fixed_coverage_tables() {
-    for diameter in [6, 8, 10, 12, 39, 58, 61, 64, 70, 72, 76] {
+    for diameter in [6, 8, 10, 12, 28, 39, 58, 61, 64, 70, 72, 76] {
         let center = diameter as usize / 2;
         assert!(fixed_circle_coverage(diameter, center, center).is_some());
     }

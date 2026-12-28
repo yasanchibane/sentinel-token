@@ -3,12 +3,13 @@
 
 # Testing
 
-RS-Key tests command handling in Rust, drives the same protocols through
-an emulator and a real USB device, and boots the combined firmware ELF on
-picoem's RP2350 model. A test of one layer can pass while another fails.
-For example, a host test can verify that a USB reset clears a PIN token.
-To find out whether Secure firmware sees that reset when Non-secure code
-ignores it, run the image suite. For actual USB timing, use a board.
+Choose a test by the question you need to answer.
+
+- Does a command clear the PIN token on USB reset? Start with [host tests](#host-tests).
+- Does the same protocol work through a client? [Run the emulator](emulator/overview.md).
+- Does Secure firmware see a reset that Non-secure code ignores? Boot the
+  combined ELF on [picoem's RP2350 model](emulator/backends.md).
+- Does the USB timing match the hardware? Use [on-device tests](#on-device-tests).
 
 ## The two commands
 
@@ -19,20 +20,59 @@ nix develop -c ./scripts/check.sh
 nix develop -c ./scripts/check-assurance.sh
 ```
 
-`check.sh` is the per-commit gate. It builds and checks firmware, runs
+For changes beyond documentation, `check.sh` builds firmware, runs
 host tests across feature sets, checks the final image and tests the
 supporting tools. `check-assurance.sh` checks the model wiring, assurance
-registries, citations, test rosters and published evidence. Pull requests
-also run bounded proofs and emulator jobs. See [CI parity](#ci-parity)
-for the split.
+registries, citations, test rosters and published evidence. CI selects
+bounded proofs and emulator jobs from the changed paths. See
+[CI parity](#ci-parity) for the split.
+
+Both commands print elapsed seconds for each completed group. The scripts
+and interop suites use pytest-xdist from the Nix shell. By default they use
+up to four workers, allowing one CPU and 2 GiB per worker, subject to the
+runner's cgroup v2 limits. A machine with room for fewer than two workers
+runs in one process. Set `RSK_TEST_JOBS=0` to reproduce that run or pass an
+explicit worker count. A worker crash fails the run. The controller checks
+the selected script tests against calls from all workers and rejects skips.
+
+On hosts with at least eight CPUs and 16 GiB available, the default
+`check.sh` run starts interop and the host Rust tests together. It prints
+the interop log after the host tests and requires both to pass. With an
+explicit pool of two to four workers the two suites can overlap if each
+worker has two CPUs and 4 GiB to share with Rust. Other configurations
+keep the original order, including `RSK_TEST_JOBS=0`.
+
+For a local trial, set `RSK_GATE_OVERLAP=1` on a machine with at least
+eight CPUs and 16 GiB. With 16 CPUs and 32 GiB the automatic pool grows
+to eight workers. An explicit `RSK_TEST_JOBS` still takes precedence.
+`check.sh` checks the fuzz workspace in `fuzz/target` alongside Clippy
+and rustdoc. Later the assurance-trace comparison builds its own copies
+while the main process checks each firmware image in order. Allow disk
+space for both builds.
+In `check-assurance.sh` pytest starts after configuration generation and
+shares the validated matrix with the registry checks. With eight workers,
+pytest gets small batches to spread out the long TLC runner tests.
+Both scripts wait for the background task and replay its log before
+reporting success.
+With at least 12 CPUs and 24 GiB, the same option runs the display unit
+tests in two groups of up to four processes each. The real inactivity
+deadlines run separately so the other cases can keep using their own
+UI globals. The runner compares every result against the test list.
+An explicit Cargo runner environment variable or a checkout path
+with spaces keeps the ordinary display harness. Unset `RSK_GATE_OVERLAP`
+to restore the usual schedule.
+
+`check.sh` uses the host reported by `rustc -vV` unless you set `HOST_TARGET`.
+Firmware builds still use the embedded target. CI can reuse downloaded
+dependencies and tools across runs. Each job builds its own project binaries.
 
 | Harness | What executes | Example failure it finds |
 |---|---|---|
 | Cargo tests | Rust crates and test backends on the host | A PIN retry counter changes after a rejected request |
 | Applet emulator | Shared applet and store crates, with host transport and device hooks | A malformed CCID exchange leaves a selected applet in the wrong state |
 | picoem library tests | RP2350 CPU and peripheral models on the host | A write clears a programmed OTP bit in the model |
-| Image emulator | Secure and Non-secure firmware ELF running on picoem through `rsk-emu --image` | A reply from an old USB epoch reaches a new session |
-| USB/IP | An emulator backend and a Linux USB host stack | A client rejects a descriptor or fails to open a HID interface |
+| Image emulator | Secure and Non-secure firmware ELF running on picoem through `rsk-emu raw --image` | A reply from an old USB epoch reaches a new session |
+| USB/IP or usbredir | An emulator backend and a Linux USB host stack | A client rejects a descriptor or fails to open a HID interface |
 | Board | Firmware on RP2350 silicon, driven over USB or through board inputs | A real reset, panel gesture, OTP access or cache behavior differs from the model |
 | Independent client or oracle | A protocol client, test vector, reference implementation or second device | A signature passes an internal round trip but fails independent verification |
 
@@ -79,6 +119,33 @@ client path.
 
 ## Without a board — the emulator
 
+For your own application, [start a virtual key](emulator/overview.md)
+with [rsk-emu](https://github.com/RS-Key/rsk-emu). For a display UF2,
+[run the board in a browser](emulator/web.md).
+
+### Test a local firmware checkout
+
+Run the suites from [RS-Key](https://github.com/RS-Key/RS-Key).
+The development shell provides the `rsk-emu` source pinned in `flake.lock`.
+For local emulator changes, put `rsk-emu` beside `RS-Key`. A sibling
+checkout takes precedence outside CI. Set `RSK_EMU_SOURCE` to an absolute
+path to select a different checkout.
+
+```sh
+nix develop
+host=$(rustc --print host-tuple)
+python3 scripts/emu-cargo.py build --locked --release --target "$host"
+"target/emu/$host/release/rsk-emu" raw --help
+```
+
+The [build script](https://github.com/RS-Key/RS-Key/blob/main/scripts/emu-cargo.py)
+checks that the firmware crates and their four patched dependencies
+come from your working tree. It keeps its lockfile and build outputs
+under `target/emu`. For Picoem, [build the combined ELF](emulator/protocol-tests.md#boot-a-combined-elf)
+from the same firmware tree.
+
+### Run the applet suites
+
 The default `rsk-emu` backend runs the real applet and store crates on the
 host. Its NOR model uses the same flash geometry and storage code as the
 device. It has its own worker sequencing and device hooks. CTAPHID and
@@ -88,23 +155,26 @@ replug. It refuses tests that need raw USB or physical effects, with a reason
 and exit status 77.
 
 ```sh
-nix develop -c ./scripts/emu-suites.sh
+nix develop -c ./scripts/testing/emu-suites.sh
 ```
 
 That runner starts clean stores for separate sessions, runs applicable
 numbered suites, runs upstream card tests, and compares selected public
 descriptors and capabilities against the checked-in YubiKey baseline.
-For single-test commands and emulator options, see the
-[emulator README](https://github.com/TheMaxMur/RS-Key/blob/main/tools/emu/README.md).
+See [RS-Key Emulator](emulator/overview.md) for desktop and OS tests,
+[protocol tests](emulator/protocol-tests.md) for individual sockets and
+image inspection, [USB export](emulator/external-usb.md) for external
+hosts and [firmware builds](emulator/firmware-tests.md) for attestation.
 
 ### picoem model tests
 
-The picoem fork supplies the RP2350 model for the image backend.
-`tools/emu/Cargo.toml` pins its revision.
-`check.sh` runs rustfmt, Clippy and the library tests for `rp2350-emu` and
-`picoem-common` at that revision. These tests check the model itself,
+The [picoem fork](https://github.com/RS-Key/picoem) supplies the RP2350
+model for the image backend. The [emulator manifest](https://github.com/RS-Key/rsk-emu/blob/main/Cargo.toml)
+pins a commit. Nix reads the same revision and verifies the source hash in
+`nix/emulator.nix`.
+The picoem repository runs rustfmt, Clippy and the library tests for
+`rp2350-emu` and `picoem-common`. These tests check the model itself,
 including instruction execution, interrupts and peripheral behavior.
-[picoem fork](https://github.com/TheMaxMur/picoem)
 
 ### The image itself — `--image`
 
@@ -117,7 +187,7 @@ the gateway ABI. Loading an ELF this way leaves production signature
 enforcement and physical bus behavior for board tests.
 
 ```sh
-nix develop -c ./scripts/image-suites.sh
+nix develop -c ./scripts/testing/image-suites.sh
 ```
 
 The runner builds an ordinary no-touch image and separately builds
@@ -128,7 +198,7 @@ and recovery after a Secure or Non-secure fault. The inspection port gives
 selected tests access to modeled SRAM, stack pointers and power cuts.
 
 The image tools in
-[`tools/emu`](https://github.com/TheMaxMur/RS-Key/tree/main/tools/emu)
+[`scripts/emu`](https://github.com/RS-Key/RS-Key/tree/main/scripts/emu)
 also drive operation and persistence matrices. They verify signatures,
 inspect per-command stack high-water marks, search for known secret bytes
 after an operation, and cut power with writes in flight. Dedicated runners
@@ -141,7 +211,7 @@ using a fresh output directory. The example below reruns power cuts. Set
 partitioned ELF.
 
 ```sh
-python tools/emu/image_assurance.py --emulator "$emu" --image "$elf" \
+python scripts/emu/scripts/image_assurance.py --emulator "$emu" --image "$elf" \
   --work target/image-cuts --only cuts
 ```
 
@@ -159,16 +229,16 @@ Reports identify the emulator and images by hash.
 
 ### USB/IP
 
-`rsk-emu --usbip` exports a USB device to Linux. A guest using `vhci_hcd`
+`rsk-emu raw --usbip` exports a USB device to Linux. A guest using `vhci_hcd`
 can run libusb, HID and PC/SC clients through the normal OS stack.
-`scripts/usbip-suites.sh` runs the USB-dependent suites in that setup.
+`scripts/testing/usbip-suites.sh` runs the USB-dependent suites in that setup.
 This covers host enumeration and client binding that the socket shim
 bypasses. The controller and link are still modeled. Use a physical
 device for electrical behavior, real power cycles and on-device timing.
 
 ### Display image testing
 
-`tools/emu/image_display.py` runs a CST328 (V1) or CST3530 (V2) display
+`scripts/emu/scripts/image_display.py` runs a CST328 (V1) or CST3530 (V2) display
 image with the modeled panel and touch input. Its ceremony cases check approve, deny,
 cancel, and a hold too short to approve. Other cases exercise stale touch,
 press and release behavior, deadlines, and on-device PIN entry for FIDO
@@ -180,6 +250,7 @@ returned through the transport.
 |---|---|
 | `ceremonies` | Deny and cancel produce their host statuses. A short hold cannot approve sign-in. Approval returns a usable credential or assertion. |
 | `stale` | A queued touch from an earlier prompt cannot approve a new one. |
+| `tabs` | Visit each tab and the three applet overviews, measure stack use and verify that Home returns pixel for pixel. |
 | `physical` | A slide, lift or cancel from another channel does not authorize the pending request. |
 | `timeout` | The image clock expires the prompt and the host receives the terminal response. |
 | `pin` | Device PIN setup, mismatch, cancellation, retries and recovery across reboot follow policy. |
@@ -190,7 +261,7 @@ Run a single case from the Nix shell with a combined image built for the
 display board and a native `rsk-emu` binary. For example, for a denial:
 
 ```sh
-python tools/emu/image_display.py --emulator "$emu" --image "$elf" \
+python scripts/emu/scripts/image_display.py --emulator "$emu" --image "$elf" \
   --work target/display-deny --only ceremonies --case deny
 ```
 
@@ -288,8 +359,8 @@ load from page 58 is a separate test from reading OTP in BOOTSEL. Its
 negative result needs a positive control, such as a successful read of
 ordinary NS RAM. Results before and after sealing, and results with
 enforced Secure Boot, describe distinct configurations. The
-[TrustZone verification record](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/trustzone-verification.md)
-and [board evidence](https://github.com/TheMaxMur/RS-Key/tree/main/assurance/board)
+[TrustZone verification record](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/trustzone-verification.md)
+and [board evidence](https://github.com/RS-Key/RS-Key/tree/main/assurance/board)
 give the scope of recorded runs.
 
 ## The vendored upstream suites
@@ -314,11 +385,11 @@ same tool, profile, attestation fixture and presence policy. Keep failures
 and pending reasons with the pass count. In particular, optional extension
 advertisement, enterprise credentials and HID behavior affect applicability.
 Recorded runs are in the
-[testing evidence](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/testing-evidence.md#fido-conformance).
+[testing evidence](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/testing-evidence.md#fido-conformance).
 
 ### Real-world interop
 
-The [interop report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/interop.md)
+The [interop report](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/interop.md)
 records the clients, operations and results on real hosts. The emulator
 sweep checks getInfo, ATR and management DeviceInfo against a frozen
 YubiKey baseline. Two-device differential tests and browser, desktop, or
@@ -335,17 +406,17 @@ whether a rejected command changed state or recovery exposed an object
 that had already been removed.
 
 ```sh
-nix develop .#fuzz -c ./scripts/fuzz-all.sh
-nix develop .#fuzz -c ./scripts/miri-all.sh --smoke
-nix develop .#fuzz -c ./scripts/miri-all.sh
+nix develop .#fuzz -c ./scripts/fuzz/fuzz-all.sh
+nix develop .#fuzz -c ./scripts/testing/miri-all.sh --smoke
+nix develop .#fuzz -c ./scripts/testing/miri-all.sh
 ```
 
 The `fuzz` workflow runs every target for 30 seconds on each push to
-`develop`. Four shards run in parallel for each of the `default` and
+`dev`. Four shards run in parallel for each of the `default` and
 `flavours` builds. Daily `deep-checks` uses the same runner with 120 seconds
 per target. Failing jobs upload crash inputs as artifacts.
 
-The `miri-smoke` job on each `develop` push runs the APDU framing tests
+The `miri-smoke` job on each `dev` push runs the APDU framing tests
 under a single Miri seed. Daily `deep-checks` runs the full multi-seed matrix.
 
 Committed seeds, generated dictionaries and external corpora reach inputs
@@ -385,24 +456,24 @@ denominators separate across runs and instrumentation modes.
 
 | Suite | Metric | Measured | Scope and evidence |
 |---|---|---:|---|
-| Host unit tests | Lines | **42,688 / 43,370 (98.43%)** | Default host profile. [Host-profile audit](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/coverage-current.md) |
-| Host unit tests | Function groups | **3,607 / 3,609 (99.94%)** | Same default profile and run. [Host-profile audit](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/coverage-current.md) |
-| Host unit tests | Branch outcomes | **6,509 / 7,646 (85.13%)** | Default host profile in a separate, earlier LLVM branch run. [Branch measurement](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/testing-evidence.md#host-tests) |
-| Host unit tests | Condition outcomes | **8,207 / 8,723 (94.08%)** | Default host profile with LLVM condition instrumentation. [Host-profile audit](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/coverage-current.md) |
-| Fuzz corpus replay, `default` | Source lines | **23,062 / 36,301 (63.53%)** | Union across 53 targets. Crates alone reached 21,490 / 32,983 (65.15%). [Fuzzing report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/testing-evidence.md#fuzzing) |
-| Fuzz corpus replay, `flavours` | Source lines | **22,699 / 36,182 (62.74%)** | Separate union across 53 targets. Crates alone reached 21,127 / 32,864 (64.29%). [Fuzzing report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/testing-evidence.md#fuzzing) |
-| Host MC/DC campaign | Conditions with witness pairs | **4,806 / 5,029 (95.57%)** | Default host profile with the extended Supercov frontend and lab adapters. 223 measured conditions remain unpaired. [Source-decision report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#host-measurement) |
-| MC/DC CI recipe | Conditions with witness pairs | **201 / 371 (54.18%)** | Local run of the CI command. 400 tests and seven instrumented source files, targeting six security decision groups. [Decision selection](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-independence.md#measured-decisions) |
+| Host unit tests | Lines | **42,688 / 43,370 (98.43%)** | Default host profile. [Host-profile audit](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/coverage-current.md) |
+| Host unit tests | Function groups | **3,607 / 3,609 (99.94%)** | Same default profile and run. [Host-profile audit](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/coverage-current.md) |
+| Host unit tests | Branch outcomes | **6,509 / 7,646 (85.13%)** | Default host profile in a separate, earlier LLVM branch run. [Branch measurement](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/testing-evidence.md#host-tests) |
+| Host unit tests | Condition outcomes | **8,207 / 8,723 (94.08%)** | Default host profile with LLVM condition instrumentation. [Host-profile audit](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/coverage-current.md) |
+| Fuzz corpus replay, `default` | Source lines | **23,062 / 36,301 (63.53%)** | Union across 53 targets. Crates alone reached 21,490 / 32,983 (65.15%). [Fuzzing report](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/testing-evidence.md#fuzzing) |
+| Fuzz corpus replay, `flavours` | Source lines | **22,699 / 36,182 (62.74%)** | Separate union across 53 targets. Crates alone reached 21,127 / 32,864 (64.29%). [Fuzzing report](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/testing-evidence.md#fuzzing) |
+| Host MC/DC campaign | Conditions with witness pairs | **4,806 / 5,029 (95.57%)** | Default host profile with the extended Supercov frontend and lab adapters. 223 measured conditions remain unpaired. [Source-decision report](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#host-measurement) |
+| MC/DC CI recipe | Conditions with witness pairs | **201 / 371 (54.18%)** | Local run of the CI command. 400 tests and seven instrumented source files, targeting six security decision groups. [Decision selection](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-independence.md#measured-decisions) |
 
 Across the 18 audited host profiles, unit-test coverage ranged from
 98.34–98.43% of lines, 99.86–99.94% of function groups and 93.90–94.09% of
-condition outcomes. The separate [18-profile MC/DC matrix](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#fresh-feature-matrix)
+condition outcomes. The separate [18-profile MC/DC matrix](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#fresh-feature-matrix)
 recorded 95.31–95.57% of measured conditions with pairs. Both reports retain
 the counts and missing conditions for each profile.
 
 The fuzz union counts each repository source line once when any target
 reaches it. The denominator includes vendored code. With the reports from
-one profile in `fuzz/coverage/`, run `python scripts/fuzz-union.py` to
+one profile in `fuzz/coverage/`, run `python scripts/fuzz/fuzz-union.py` to
 recompute it. Individual target reports also record region coverage.
 
 #### Firmware and native components
@@ -413,16 +484,16 @@ runtime result below comes from its own measured component or image.
 
 | Component | Measured result | Evidence |
 |---|---|---|
-| Secure worker, button and Non-secure ABI image | **29 / 31** compiled conditions with pairs | [ARM worker measurements](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-expansion.md#arm-worker-measurements) |
-| Secure USB and display PIN worker | **62 / 71** Secure USB conditions and **8 / 9** in a separate display worker image | [Secure USB campaign](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-expansion.md#firmware-component-follow-up), [display and bench decisions](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#remaining-display-and-bench-decisions) |
-| Display panel and WS2812 driver | **39 / 40** panel conditions and **32 / 44** LED conditions in separate component images | [Firmware component report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-expansion.md#firmware-component-follow-up) |
-| Runtime PIN codec and diagnostics | **5 / 5** PIN codec conditions, **4 / 4** stack sweep and **3 / 3** vendor benchmark conditions in separate images | [PIN codec](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#pin-codec-adapter), [display and bench decisions](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#remaining-display-and-bench-decisions) |
-| Native C | **8 / 8** RSA and **4 / 4** gateway compound conditions with pairs. Both outcomes observed for **31 / 31** C predicates in the measured revision, before exponentiation and CRT moved to Rust | [C and assembly correspondence](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#owned-c-and-assembly-correspondence) |
-| Native assembly | Both outcomes observed for **19 / 19** compiled predicates | [C and assembly correspondence](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#owned-c-and-assembly-correspondence) |
+| Secure worker, button and Non-secure ABI image | **29 / 31** compiled conditions with pairs | [ARM worker measurements](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-expansion.md#arm-worker-measurements) |
+| Secure USB and display PIN worker | **62 / 71** Secure USB conditions and **8 / 9** in a separate display worker image | [Secure USB campaign](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-expansion.md#firmware-component-follow-up), [display and bench decisions](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#remaining-display-and-bench-decisions) |
+| Display panel and WS2812 driver | **39 / 40** panel conditions and **32 / 44** LED conditions in separate component images | [Firmware component report](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-expansion.md#firmware-component-follow-up) |
+| Runtime PIN codec and diagnostics | **5 / 5** PIN codec conditions, **4 / 4** stack sweep and **3 / 3** vendor benchmark conditions in separate images | [PIN codec](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#pin-codec-adapter), [display and bench decisions](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#remaining-display-and-bench-decisions) |
+| Native C | **8 / 8** RSA and **4 / 4** gateway compound conditions with pairs. Both outcomes observed for **31 / 31** C predicates in the measured revision, before exponentiation and CRT moved to Rust | [C and assembly correspondence](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#owned-c-and-assembly-correspondence) |
+| Native assembly | Both outcomes observed for **19 / 19** compiled predicates | [C and assembly correspondence](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md#owned-c-and-assembly-correspondence) |
 
 #### Host tools
 
-The [host-tool campaign](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/testing-campaigns.md)
+The [host-tool campaign](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/testing-campaigns.md)
 measured these separately from the firmware crates.
 
 | Tool | Lines or statements | Decision outcomes |
@@ -466,9 +537,9 @@ CARGO_TARGET_DIR=target/coverage-branch cargo llvm-cov --branch \
 ```
 
 For condition outcomes, run
-`nix develop .#fuzz -c ./scripts/metrics.sh --coverage`. Set
+`nix develop .#fuzz -c ./scripts/metrics/metrics.sh --coverage`. Set
 `COVERAGE_PROFILE` to a declared feature profile for a separate report.
-The [host-profile audit](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/coverage-current.md)
+The [host-profile audit](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/coverage-current.md)
 records measured counts and accounts for uncovered outcomes, lines and
 functions.
 
@@ -481,7 +552,7 @@ an invalid PIN, short-circuiting skips `presence`. A skipped operand gives
 no observed value for that operand.
 
 ```sh
-nix develop -c ./scripts/mcdc.sh
+nix develop -c ./scripts/testing/mcdc.sh
 ```
 
 The script builds the pinned, patched Supercov in a fresh source copy and
@@ -496,24 +567,28 @@ Logs, the JSON summary and raw evidence go under `target/mcdc.*/`.
 The source reviews explain coupled conditions where an invariant constrains
 possible pairs. The wider profile experiments, const and macro adapters,
 worker image measurements, C and assembly have separately recorded scope.
-See the [witness review](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-independence.md)
-and [source-decision report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md).
+See the [witness review](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-independence.md)
+and [source-decision report](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-source-decisions.md).
 
 ### Mutation and negative controls
 
 A mutation deliberately changes a condition or removes a check. A surviving
 mutation prompts a review of whether the changed behavior is observable,
 whether a case is missing, and whether the relevant target even ran.
-`scripts/mutants-container.sh` runs the host mutation suite. For a crate
+`scripts/mutants/mutants-container.sh` runs the host mutation suite. For a crate
 change, `--in-diff HEAD` limits the run to the working diff. On pull requests to
-`develop` and `main`, the `mutants-pr` status requires both mutation checks. The
+`dev` and `main`, the `mutants-pr` status requires both mutation checks. The
 baseline check compares the accepted entries against the generated lists on the
 base and proposed merge, and rejects new missing entries. The diff shards
 reject unaccepted survivors and mutation timeouts. CI divides large diffs into
 round-robin shards over the same candidate list. The separate workflow lets
 firmware previews publish from a successful `ci` run. Diff results on
-`develop` pushes are advisory. The deep workflow compares the broad run with
+`dev` pushes are advisory. The deep workflow compares the broad run with
 the accepted survivor list.
+For `rsk-fido` the runner tests the default profile, then
+`composite-pqc,advertise-pqc,preview-sign`, then the same combination with
+`pqc-self-attestation,pqc-long-attestation`. For `rsk-usb` it also runs
+`pqc-long-attestation` to exercise extended replies.
 The IBM Plex tables are compared with fresh generator output by `check.sh`;
 cargo-mutants excludes that generated file.
 The broad sweep balances whole files by candidate count, keeping repeated
@@ -522,7 +597,7 @@ Its host builds optimize for speed with debug assertions and overflow checks.
 
 A recorded in-diff mutation run caught **20 / 20** mutants in the storage
 oracle and USB changes. Each verdict applies to that diff's mutation set.
-The [mutation report](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/mcdc-independence.md#verification)
+The [mutation report](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/mcdc-independence.md#verification)
 also records the separate manual fault controls.
 
 Image tests also use deliberate faults, for example an NS attempt to write
@@ -539,21 +614,23 @@ harness fixes the input domain and unwind limits. The proof applies
 within that domain. The tier runner checks the proof roster and tracks
 the checks and covers each tier is expected to execute.
 
-Install the Kani version pinned in [CI](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/ci.yml)
+Install the Kani version pinned in [CI](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/ci.yml)
 with `cargo install --locked kani-verifier --version <pin>`, then run
 `cargo kani setup` outside the Nix shell. Setup fetches the model checker
-bundle. Run the pull-request tiers from the repository root.
+bundle. From the repository root, inspect the current harness and cover
+counts, then run the pull-request tiers.
 
 ```sh
-./scripts/kani.sh pr
-./scripts/kani.sh state
+nix develop -c python scripts/checks/kani_gate.py --report
+./scripts/testing/kani.sh pr
+./scripts/testing/kani.sh state
 ```
 
 A harness for the APDU dispatcher checks pairs of short APDUs for
 command-chaining isolation. Crypto and record helpers check properties
 such as modular reduction and encoded-length bounds. Some harnesses
 use smaller buffers under `cfg(kani)`. See the
-[proof roster](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/testing-evidence.md#kani-proofs)
+[proof roster](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/testing-evidence.md#kani-proofs)
 for those bounds and the weekly tiers. Cover statements exercise
 required paths so a proof cannot pass simply because its setup excludes
 the interesting inputs.
@@ -565,12 +642,13 @@ Safety checks look for forbidden states. Liveness checks ask whether
 modeled progress eventually occurs under the stated assumptions. The
 checked-in runners apply deliberate model mutations. A model mutant must
 violate the expected property. Co-refutation carries selected defects
-into Rust and expects a named test to fail for the matching reason.
+into Rust. Check the failing test or proof against the intended defect
+before citing the result.
 
 ```sh
 nix develop -c ./formal/run-tlc.sh safety
 nix develop -c ./formal/run-tlc.sh liveness
-nix develop -c python scripts/comutate.py run
+nix develop -c python scripts/checks/comutate.py run
 ```
 
 ### Formal claims — what is and is not verified
@@ -607,16 +685,16 @@ checks. The separate Rust `opt-level=0` image campaign checks that selected
 operations also complete and fit when Rust optimization is disabled.
 The campaign uses domain-specific build settings, and C and assembly
 remain separately compiled. The
-[image campaign record](https://github.com/TheMaxMur/RS-Key/blob/main/assurance/reports/testing-campaigns.md)
+[image campaign record](https://github.com/RS-Key/RS-Key/blob/main/assurance/reports/testing-campaigns.md)
 lists the exact profiles and observed outcomes.
 
 ## Host tools
 
 The Python `rsk` CLI and Rust TUI have their own tests. They cover command
 arguments, status parsing and presentation, and transport behavior.
-The TUI is a separate Cargo workspace and has a separate Nix shell. The
-gate runs its format, lint and test rows alongside the firmware and
-emulator checks.
+The TUI has its own Cargo workspace, Nix shell and CI. The firmware
+repository checks client compatibility and runs rustdoc and cargo audit
+against the pinned TUI revision.
 
 ## Latency harness
 
@@ -632,18 +710,27 @@ a board.
 
 | When | What runs |
 |---|---|
-| Per commit locally | `check.sh`, including builds, host tests, static checks and picoem library tests |
-| Pull request | The gate and assurance jobs, bounded proofs, and emulator jobs that include firmware image tests on picoem |
+| Before a commit | Docs checks for documentation alone, otherwise `check.sh` |
+| Before opening a PR | Run the full `check-assurance.sh` locally |
+| PR modifying existing guides only | Book with checked reports, claims and platform assumptions, links, history scan and workflow lint |
+| Other PRs | Docs and assurance, plus the builds, host checks, proofs, mutations and emulator jobs selected by the full diff |
 | Scheduled | Line and condition coverage, MC/DC, longer proof and TLC tiers, fuzzing and corpus reports, Miri, mutation and reproducibility checks |
 | Release | Clean build and reproducibility checks, artifact manifests, signing and verification. Board runs have separate records. |
 
 Static checks include Clippy, dependency and supply-chain checks, an
 audit of executable sections, image composition and storage boundaries,
 and constant-time and owner-binding checks on the built code. Read
-[`ci.yml`](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/ci.yml),
-[`emulator.yml`](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/emulator.yml)
-and [`deep-checks.yml`](https://github.com/TheMaxMur/RS-Key/blob/main/.github/workflows/deep-checks.yml)
+[`ci.yml`](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/ci.yml),
+[`integration.yml`](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/integration.yml)
+and [`deep-checks.yml`](https://github.com/RS-Key/RS-Key/blob/main/.github/workflows/deep-checks.yml)
 for the current triggers and profiles.
+
+The `clients` job builds this firmware with the pinned emulator on Linux
+x86-64 and ARM64. It checks SDK board startup, USB/IP, usbredir and the
+guest examples on relevant PRs, pushes to `main` and `dev`, and `v*` tags.
+The CLI, TUI and SDK repositories test their own packages. The
+[emulator checks](https://github.com/RS-Key/rsk-emu/blob/main/.github/workflows/check.yml)
+exercise the Control API and snapshot lifecycle with both SDKs.
 
 ## Reproducing a result
 
@@ -658,4 +745,4 @@ cold power.
 
 Long run logs, coverage catalogues, mutation reviews and hardware scope
 records live under
-[`assurance/reports`](https://github.com/TheMaxMur/RS-Key/tree/main/assurance/reports).
+[`assurance/reports`](https://github.com/RS-Key/RS-Key/tree/main/assurance/reports).

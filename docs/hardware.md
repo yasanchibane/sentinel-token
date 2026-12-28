@@ -3,67 +3,100 @@
 
 # Hardware
 
-RS-Key targets the Arm cores of the RP2350 family. That includes RP2354,
-which puts 2 MiB of flash in the same package. The flash size, presence
-input and status indicator depend on the board design.
-[RP2350 datasheet](https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf)
+The Waveshare RP2350-One plugs into a USB-A port. Press **BOOT** to
+confirm a sign-in. Choose the Touch LCD if you want to check the site
+and enter a PIN on the key itself.
+
+<figure class="boards">
+  <figure data-board="one">
+    <img src="images/rp2350-one.webp" width="216" alt="Waveshare RP2350-One with two buttons and USB-A contacts">
+    <figcaption>RP2350-One</figcaption>
+  </figure>
+  <figure data-board="token2">
+    <img src="images/boards/token2-front.webp" width="216" alt="Token2 Pico with two buttons and USB contacts">
+    <figcaption>Token2 Pico</figcaption>
+  </figure>
+  <figure data-board="lcd">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="images/boards/touch-lcd-approve.webp">
+      <img src="images/boards/touch-lcd-approve-light.webp" width="140" alt="Waveshare RP2350-Touch-LCD-2.8 with a sign-in prompt">
+    </picture>
+    <figcaption>Touch LCD 2.8</figcaption>
+  </figure>
+</figure>
 
 <span id="supported-boards"></span>
 
 ## Tested boards
 
-These are examples of boards that have run RS-Key. To use another board,
-match the build to its wiring and flash size.
+Find the exact model and flash size before you [install the firmware](quickstart.md).
+Look for the image name at the end of the UF2 filename. The
+RP2350-One takes `rs-key-<tag>-default.uf2`.
 
-<table>
-<tr>
-<td align="center"><img src="images/board-one.jpg" width="160" alt="Waveshare RP2350-One — a blue USB-A stick board"></td>
-<td align="center"><img src="images/board-zero.jpg" width="160" alt="Waveshare RP2350-Zero — a small blue USB-C stick board"></td>
-<td align="center"><img src="images/board-tenstar.jpg" width="160" alt="TenStar RP2350-USB — a black USB-A stick board"></td>
-<td align="center"><img src="images/board-display.jpg" width="160" alt="Waveshare RP2350-Touch-LCD-2.8 — a board with a 2.8-inch touch screen"></td>
-</tr>
-<tr>
-<td align="center"><b>RP2350-One</b><br>reference · USB-A<br>WS2812 on GPIO16</td>
-<td align="center"><b>RP2350-Zero</b><br>4 MiB flash · USB-C</td>
-<td align="center"><b>TenStar RP2350-USB</b><br>USB-A stick<br>WS2812 on GP22</td>
-<td align="center"><b>RP2350-Touch-LCD-2.8</b><br>trusted display · 2.8″ LCD</td>
-</tr>
-</table>
+| Board | Flash | Image |
+|---|---|---|
+| Waveshare RP2350-One or RP2350-Zero | 4 MiB | `default` |
+| Waveshare RP2350-Zero-CM or Seeed XIAO RP2350 | 2 MiB | `2mb` |
+| TenStar RP2350-USB | 16 MiB | `16mb` |
+| Bitmerse Romu (RP2354A) | 2 MiB | `romu` |
+| Token2 Pico | 16 MiB | `token2-pico` |
+| Waveshare RP2350-Touch-LCD-2.8 V1 | 16 MiB | `display` |
+| Waveshare RP2350-Touch-LCD-2.8 V2 | 16 MiB | [Build for V2](#trusted-display) |
 
-<sub>Board photos: Waveshare (RP2350-One / Zero / Touch-LCD-2.8).</sub>
+**Updating a key?** Keep the same flash size and `KVMAIN` layout.
+Changing either can move the storage boundary and make existing credentials
+inaccessible. Check the [memory map](architecture.md#flash-layout) first.
 
-The **Waveshare RP2350-One** is the reference board. The default image matches
-its 4 MiB flash, WS2812 on GPIO16 and BOOTSEL button for presence.
+The RP2350-One is the reference board. The default image uses BOOTSEL
+and a WS2812 LED on GPIO16. The Zero has a USB-C port. Check the suffix
+on that board carefully. The Zero-CM has half the flash of the Zero.
 
-Bitmerse tested FIDO2 on **Romu** (RP2354A) with its RS-Key fork. Use the
-`romu` release UF2 or build `nix build .#firmware-romu`. The preset keeps
-the fork's 2 MiB flash and 896 KiB KVMAIN layout. The active-high capacitive
-touch sensor on GPIO20 provides presence. The common-anode RGB LED uses
-GPIO29 red, GPIO28 green and GPIO27 blue.
-Use `rsk hw --transport fido --get` to see the effective `rgb_gpio` driver.
-[Romu on Crowd Supply](https://www.crowdsupply.com/bitmerse/romu) ·
-[Bitmerse's RS-Key build guide](https://github.com/bitmerse/romu/blob/main/sw/fido2-security-key/README.md)
+The `2mb` and `16mb` images select a flash layout. For the onboard LED
+on the XIAO or TenStar, use the [board presets](#board-settings).
+Both use GPIO22. The XIAO also needs power on GPIO23.
 
 ## Trusted display
 
-The `display` build currently supports one board, the **Waveshare
-RP2350-Touch-LCD-2.8**. Both revisions use a 240×320 ST7789 panel. V1
-uses a CST328 touch controller, and V2 uses a CST3530. The similarly named
-RP2350-Touch-LCD-2.8C uses a round ST7701 panel and needs its own port.
-[Waveshare 2.8 specifications](https://www.waveshare.com/wiki/RP2350-Touch-LCD-2.8) ·
-[Waveshare 2.8C specifications](https://www.waveshare.com/RP2350-Touch-LCD-2.8C.htm)
+Check the revision printed on the Waveshare RP2350-Touch-LCD-2.8.
+Both revisions have a 240 × 320 ST7789 panel, but they use different
+touch controllers. With the wrong image, the screen lights up and
+ignores taps.
 
-```sh
-nix build .#firmware-display     # V1
-nix build .#firmware-display-v2  # V2
-```
+- For **V1** (CST328), use the `display` release or run
+  `nix build .#firmware-display`.
+- For **V2** (CST3530), run `nix build .#firmware-display-v2`.
 
-The preset selects 16 MiB of flash and `LED_KIND=none`. The screen handles
-presence and status. See the [Trusted display guide](guides/display.md).
+The board uses the screen for status and confirmation. GPIO16 drives the
+backlight. See [touchscreen setup](guides/display.md#building-and-flashing)
+for controller addresses and installation steps.
 
-## Defaults and the knobs to change them
+The [rectangular 2.8](https://www.waveshare.com/wiki/RP2350-Touch-LCD-2.8)
+and [round 2.8C](https://www.waveshare.com/RP2350-Touch-LCD-2.8C.htm)
+use different panels. RS-Key has no driver for the round ST7701.
 
-Current builds assume a 12 MHz crystal and use the RP2350's native USB port.
+## Romu and Token2 Pico
+
+**Bitmerse Romu** uses an active-high capacitive sensor on GPIO20 for
+confirmation. Its common-anode RGB LED uses GPIO29 for red, GPIO28 for
+green and GPIO27 for blue. The `romu` release and `nix build .#firmware-romu`
+keep the 896 KiB KVMAIN layout from the fork that Bitmerse tested with
+FIDO2. Check the `rgb_gpio` driver with `rsk hw --transport fido --get`.
+
+[Romu on Crowd Supply](https://www.crowdsupply.com/bitmerse/romu) ·
+[Bitmerse's build guide](https://github.com/bitmerse/romu/blob/main/sw/fido2-security-key/README.md)
+
+**Token2 Pico** uses BOOTSEL and the white LED on GPIO25. The `token2-pico`
+release and `nix build .#firmware-token2-pico` enable [PIN+](build.md#cargo-features).
+The firmware reports the [RS-Key AAGUID](guides/aaguid-metadata.md),
+which differs from the one on Token2's factory RS-Key build.
+
+<span id="defaults-and-the-knobs-to-change-them"></span>
+
+## Board settings
+
+RS-Key runs on the Arm cores of the [RP2350 family](https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf),
+including the RP2354 with 2 MiB of flash in the package.
+The firmware assumes a 12 MHz crystal and use the RP2350's native USB port.
 USB BOOTSEL lets you load the firmware without a programmer. Board settings
 cover GPIO 0–29. Using GPIO 30–47 on an RP2350B or RP2354B requires firmware
 changes.
@@ -74,7 +107,7 @@ the 2 MiB flash, powers the WS2812 through GPIO23 and holds the separate user
 LED off. For a custom board, set the flash size and match the presence input
 and LED to the wiring. See [Build options](build.md) for the full list.
 
-| Knob | Default | When to change it |
+| Setting | Default | When to change it |
 |---|---|---|
 | `FLASH_SIZE` | `4M` | Match the flash capacity, up to 16 MiB. The linker derives the firmware and storage layout from it. |
 | `KVMAIN` | `1408K` | Use `896K` with `FLASH_SIZE=2M` on boards such as the Seeed XIAO RP2350, Waveshare RP2350-Zero-CM or Romu. Leave at least 1 MiB for firmware. Keep both settings when updating a provisioned key. |
