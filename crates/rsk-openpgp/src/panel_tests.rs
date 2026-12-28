@@ -51,21 +51,39 @@ fn offline_card() {
         assert!(!fs.has_data(EF_CH_1));
         assert_eq!(crate::info::read_info(&mut fs).sig_count, 0);
         let mut yes = rsk_sdk::AlwaysConfirm;
-        certificate(
-            &dev,
-            &mut fs,
-            &mut rng,
-            ADMIN,
-            USER,
-            b"RS-Key <test@example.org>",
-            &mut yes,
-        )
-        .unwrap();
+        for invalid in [b"".as_slice(), b"bad\nname", &[b'a'; 65]] {
+            assert_eq!(
+                certificate(&dev, &mut fs, &mut rng, ADMIN, USER, invalid, &mut yes),
+                Err(Sw::WRONG_DATA)
+            );
+        }
+        assert_eq!(crate::info::read_info(&mut fs).sig_count, 0);
+        assert_eq!(
+            certificate(&dev, &mut fs, &mut rng, ADMIN, USER, &[b'x'; 64], &mut deny),
+            Err(Sw::SECURE_MESSAGE_EXEC_ERROR)
+        );
+        let uid = b"RS-Key <test@example.org>";
+        certificate(&dev, &mut fs, &mut rng, ADMIN, USER, uid, &mut yes).unwrap();
         let mut buf = [0; CERT_MAX];
         let n = fs.read(EF_CH_1, &mut buf).unwrap();
         assert_eq!(crate::info::read_info(&mut fs).sig_count, 3);
         assert!(n > 350);
         assert_eq!(buf[0], 0xc6);
+        let mut packets = buf.get(..n).unwrap();
+        for tag in [0xc6, 0xcd, 0xc2, 0xce, 0xc2, 0xce, 0xc2] {
+            let (header, rest) = packets.split_first_chunk::<2>().unwrap();
+            assert_eq!(header[0], tag);
+            let len = usize::from(header[1]);
+            assert!(len < 192);
+            let (body, next) = rest.split_at_checked(len).unwrap();
+            if tag == 0xcd {
+                assert_eq!(body, uid);
+            } else {
+                assert_eq!(body.first(), Some(&4));
+            }
+            packets = next;
+        }
+        assert!(packets.is_empty());
         assert!(apply(&dev, &mut fs, &mut rng, ADMIN, Action::Delete(Role::Sign)).is_err());
         apply(&dev, &mut fs, &mut rng, ADMIN, Action::DeleteCertificate).unwrap();
         apply(&dev, &mut fs, &mut rng, ADMIN, Action::Delete(Role::Sign)).unwrap();

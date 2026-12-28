@@ -10,6 +10,17 @@ pub const PUBLIC_MAX: usize = rsk_rsa::MAX_RSA_PUBDO + 32;
 const SHA256: u8 = 8;
 const SHA384: u8 = 9;
 
+#[derive(Clone, Copy)]
+#[repr(u8)]
+enum PacketHeader {
+    Signature = 0xc2,
+    PublicKey = 0xc6,
+    UserId = 0xcd,
+    PublicSubkey = 0xce,
+}
+
+const TWO_OCTET_LENGTH: usize = 192;
+
 struct Writer<'a> {
     out: &'a mut [u8],
     len: usize,
@@ -45,12 +56,12 @@ impl<'a> Writer<'a> {
         )?;
         self.put(value)
     }
-    fn packet(&mut self, tag: u8, body: &[u8]) -> Result<(), Sw> {
-        self.put(&[0xc0 | tag])?;
-        if body.len() < 192 {
+    fn packet(&mut self, header: PacketHeader, body: &[u8]) -> Result<(), Sw> {
+        self.put(&[header as u8])?;
+        if body.len() < TWO_OCTET_LENGTH {
             self.put(&[u8::try_from(body.len()).map_err(|_| Sw::WRONG_LENGTH)?])?
         } else {
-            self.short(0xc000 + body.len() - 192)?
+            self.short(0xc000 + body.len() - TWO_OCTET_LENGTH)?
         }
         self.put(body)
     }
@@ -239,7 +250,7 @@ impl<S: Storage> Signer<'_, S> {
             s.mpi(r)?;
             s.mpi(sig_s)?;
         }
-        out.packet(2, s.bytes()?)
+        out.packet(PacketHeader::Signature, s.bytes()?)
     }
 }
 
@@ -268,6 +279,16 @@ fn signature_size(primary: &[u8]) -> Result<(u8, usize), Sw> {
     Ok((hash, 15 + 12 + 2 + mpis))
 }
 
+fn check_capacity(bodies: [&[u8]; 4], signature: usize) -> Result<(), Sw> {
+    let packet_size = |n: usize| n + if n < TWO_OCTET_LENGTH { 2 } else { 3 };
+    let size =
+        bodies.iter().map(|b| packet_size(b.len())).sum::<usize>() + 3 * packet_size(signature);
+    if size > CERT_MAX {
+        return Err(Sw::WRONG_LENGTH);
+    }
+    Ok(())
+}
+
 /// Write one transferable public certificate to the first cardholder DO.
 /// Each binding uses the ordinary signing path, including UIF and the counter.
 pub fn certificate<S: Storage>(
@@ -294,19 +315,11 @@ pub fn certificate<S: Storage>(
     let dec = checked(fs, Role::Decrypt, &mut dec)?;
     let aut = checked(fs, Role::Authenticate, &mut aut)?;
     let (hash, sig_size) = signature_size(primary)?;
-    let packet_size = |n: usize| n + if n < 192 { 2 } else { 3 };
-    let size = [primary, uid, dec, aut]
-        .iter()
-        .map(|b| packet_size(b.len()))
-        .sum::<usize>()
-        + 3 * packet_size(sig_size);
-    if size > CERT_MAX {
-        return Err(Sw::WRONG_LENGTH);
-    }
+    check_capacity([primary, uid, dec, aut], sig_size)?;
     let mut buf = [0; CERT_MAX];
     let mut w = Writer::new(&mut buf);
-    w.packet(6, primary)?;
-    w.packet(13, uid)?;
+    w.packet(PacketHeader::PublicKey, primary)?;
+    w.packet(PacketHeader::UserId, uid)?;
     let mut signer = Signer {
         card: Local {
             dev,
@@ -320,9 +333,13 @@ pub fn certificate<S: Storage>(
         hash,
     };
     signer.bind(Role::Sign, uid, &mut w)?;
-    w.packet(14, dec)?;
+    w.packet(PacketHeader::PublicSubkey, dec)?;
     signer.bind(Role::Decrypt, dec, &mut w)?;
-    w.packet(14, aut)?;
+    w.packet(PacketHeader::PublicSubkey, aut)?;
     signer.bind(Role::Authenticate, aut, &mut w)?;
     fs.put(EF_CH_1, w.bytes()?).map_err(|_| Sw::MEMORY_FAILURE)
 }
+
+#[cfg(test)]
+#[path = "panel_cert_tests.rs"]
+mod tests;
