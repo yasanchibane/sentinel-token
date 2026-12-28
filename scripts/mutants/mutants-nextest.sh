@@ -35,16 +35,23 @@ check_limits
 build_only=false
 fido=""
 usb=""
+threads=1
+packages=0
 profile_args=()
 for arg in "$@"; do
+  case "$arg" in --package=*) packages=$((packages + 1)) ;; esac
   case "$arg" in
     --no-run) build_only=true ;;
+    --package=rsk-display|--package=rsk-display@*) threads=3; continue ;;
     --package=rsk-fido|--package=rsk-fido@*) fido="$arg"; continue ;;
     --package=rsk-usb|--package=rsk-usb@*) usb="$arg"; continue ;;
     --package=*) continue ;;
   esac
   profile_args+=("$arg")
 done
+# Three independent panel inactivity timers can overlap in Nextest processes.
+# Keep mixed runs and memory-heavy crates serial under the same cgroup cap.
+if [ "$packages" -ne 1 ]; then threads=1; fi
 
 run_profile() (
   if "$build_only"; then
@@ -52,7 +59,7 @@ run_profile() (
   fi
   # Linux enforces this inherited address-space bound before allocation can grow.
   ulimit -v 1048576
-  exec "${MUTANTS_NEXTEST_BIN:?}" nextest run --profile mutants --test-threads=1 "$@"
+  exec "${MUTANTS_NEXTEST_BIN:?}" nextest run --profile mutants --test-threads="$threads" "$@"
 )
 
 run_profile --no-tests=pass "$@"

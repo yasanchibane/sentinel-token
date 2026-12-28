@@ -37,6 +37,15 @@ retries = 0
 slow-timeout = { period = "5s", terminate-after = 4, grace-period = "0s" }
 
 [[profile.mutants.overrides]]
+# The menu and raster checks can fail before the holds and success animations.
+filter = 'package(rsk-display) & ((test(admin_tests::) - (test(recovery_rows_require_the_right_reference) | test(a_failed_rsa_search_stops))) | test(public_qr::tests::))'
+priority = 100
+
+[[profile.mutants.overrides]]
+filter = 'package(rsk-fido) & (test(combined_permission_cards_show_every_grant) | test(combining_overlapping_grants) | test(theme_accepts_inclusive_channel_limits))'
+priority = 100
+
+[[profile.mutants.overrides]]
 # Notice enumeration nonprogress before the larger malformed-record fixtures.
 filter = 'package(rsk-oath) & test(list_reads_each_malformed_credential_once_before_advancing)'
 priority = 100

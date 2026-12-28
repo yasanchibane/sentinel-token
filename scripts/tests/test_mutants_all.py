@@ -307,6 +307,29 @@ def test_invalid_memory_limits_are_refused_through_the_shard_row(tree, memory, s
     assert not (tree.fake / "argv").exists()
 
 
+@pytest.mark.parametrize("packages,threads", [
+    (["rsk-display"], 3), (["rsk-display@0.1.0"], 3),
+    (["rsk-a"], 1), (["rsk-display", "rsk-a"], 1),
+])
+def test_only_display_runs_concurrent_mutation_tests(tree, packages, threads):
+    adapter = tree.root / "scripts/mutants/mutants-nextest.sh"
+    tools = tree.fake / "bin"
+    for tool in ("cargo-nextest", "cargo"):
+        binary = tools / tool
+        binary.write_text('#!/usr/bin/env bash\necho "$@"\n')
+        binary.chmod(0o755)
+    args = [f"--package={name}" for name in packages]
+    env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}",
+               MUTANTS_NEXTEST_BIN=str(tools / "cargo-nextest"))
+    lines = subprocess.check_output(
+        [adapter, "nextest", "run", *args], env=env, text=True, cwd=tree.root,
+    ).splitlines()
+    assert lines == [
+        f"nextest run --profile mutants --test-threads={threads} --no-tests=pass {' '.join(args)}",
+        f"test --doc {' '.join(args)}",
+    ]
+
+
 def test_the_container_launcher_enforces_the_whole_tree_limit(tree):
     script = tree.root / "scripts/mutants/mutants-container.sh"
     shutil.copy(ROOT / "scripts/mutants/mutants-container.sh", script)
