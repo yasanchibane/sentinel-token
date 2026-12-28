@@ -2,6 +2,10 @@
 // Copyright (C) 2026 RS-Key contributors
 
 //! Local OpenPGP setup while the card worker is parked.
+#[cfg(test)]
+#[path = "pgp_admin_tests.rs"]
+mod admin_tests;
+
 use super::*;
 use rsk_openpgp::{
     consts::*,

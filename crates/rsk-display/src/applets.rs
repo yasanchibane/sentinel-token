@@ -1314,6 +1314,10 @@ mod browse_tests;
 mod keygen_tests;
 
 #[cfg(test)]
+#[path = "applets_admin_tests.rs"]
+mod admin_tests;
+
+#[cfg(test)]
 #[path = "applets_passkeys_tests.rs"]
 pub(crate) mod passkeys_tests;
 

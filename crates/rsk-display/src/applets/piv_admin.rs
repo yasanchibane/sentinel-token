@@ -337,6 +337,10 @@ where
             action,
         );
         pad.wipe();
+        self.piv_result(result);
+    }
+
+    fn piv_result(&mut self, result: Result<(), Sw>) {
         self.hooks.note_local_card_changed();
         match result {
             Ok(()) => self.show_success(SuccessKind::Approved, Some(SUCCESS_POP_MS)),
@@ -351,3 +355,7 @@ where
         }
     }
 }
+
+#[cfg(test)]
+#[path = "piv_admin_tests.rs"]
+mod admin_tests;
