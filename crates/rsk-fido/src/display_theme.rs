@@ -37,13 +37,13 @@ pub fn decode(block: &[u8]) -> Option<Colors> {
 pub fn load<S: rsk_fs::Storage>(
     fs: &mut rsk_fs::Fs<S>,
 ) -> Result<Option<[u8; LEN]>, rsk_sdk::error::Error> {
-    let mut block = [0; LEN + 1];
+    let mut block = [0; LEN];
     let Some(n) = fs.try_read(EF_THEME, &mut block)? else {
         return Ok(None);
     };
-    let bytes = block.get(..n).ok_or(rsk_sdk::error::Error::WrongLength)?;
-    bytes
-        .try_into()
-        .map(Some)
-        .map_err(|_| rsk_sdk::error::Error::WrongLength)
+    // Storage reports the full record length even when the copy was truncated.
+    if n != LEN {
+        return Err(rsk_sdk::error::Error::WrongLength);
+    }
+    Ok(Some(block))
 }

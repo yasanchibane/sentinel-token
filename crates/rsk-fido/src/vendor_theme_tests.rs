@@ -27,6 +27,27 @@ impl UserPresence for Panel {
 }
 
 #[test]
+fn theme_load_requires_exactly_one_complete_record() {
+    let (mut fs, _, _) = setup();
+    assert_eq!(display_theme::load(&mut fs), Ok(None));
+    let mut extended = VALID.to_vec();
+    extended.push(0);
+    for len in 1..=extended.len() {
+        fs.put(display_theme::EF_THEME, &extended[..len]).unwrap();
+        let expected = if len == VALID.len() {
+            Ok(Some(VALID))
+        } else {
+            Err(rsk_sdk::error::Error::WrongLength)
+        };
+        assert_eq!(
+            display_theme::load(&mut fs),
+            expected,
+            "stored length {len}"
+        );
+    }
+}
+
+#[test]
 fn theme_accepts_inclusive_channel_limits_and_rejects_the_next_step() {
     let mut block = VALID;
     block[1..10].fill(63);
