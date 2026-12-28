@@ -835,26 +835,50 @@ def co_refuted(root: pathlib.Path) -> dict[str, list[str]]:
     return out
 
 
-def derive(root: pathlib.Path, name: str, solo: dict[str, int]) -> dict:
-    crates = root / "crates"
-    kani_files = sorted(crates.glob("*/src/*kani*.rs"))
-    rust_files = production_rust(root)
-    fuzz_files = sorted((root / "fuzz" / "fuzz_targets").glob("*.rs"))
-    test_files = sorted((root / "tests").glob("**/*.py"))
-    sn = snake(name)
-    harnesses = [
-        fn
-        for f in kani_files
-        for fn in FN_DEF.findall(f.read_text(errors="ignore"))
-        if sn in fn
-    ]
+def word_files(files: list[pathlib.Path], names: set[str]) -> dict[str, list[str]]:
+    """One match per path, preserving equal basenames from different directories."""
+    words = {name for name in names if re.fullmatch(r"\w+", name)}
+    matches = {name: [] for name in words}
+    for path in files:
+        for name in words.intersection(re.findall(r"\w+", path.read_text(errors="ignore"))):
+            matches[name].append(path.name)
+    # A malformed registry entry must still get the literal boundary check.
+    for name in names - words:
+        matches[name] = grep_word(files, name)
+    return matches
+
+
+def kani_harnesses(root: pathlib.Path) -> dict[pathlib.Path, list[str]]:
     return {
-        "mutants": solo.get(name, 0),
-        "co": co_refuted(root).get(name, []),
-        "kani": harnesses,
-        "fuzz": grep_word(fuzz_files, name),
-        "rust": grep_word(rust_files, name),
-        "tests": grep_word(test_files, name) + grep_word(test_files, sn),
+        path: FN_DEF.findall(path.read_text(errors="ignore"))
+        for path in sorted((root / "crates").glob("*/src/*kani*.rs"))
+    }
+
+
+def matching_harnesses(harnesses, sn):
+    return [fn for group in harnesses.values() for fn in group if sn in fn]
+
+
+def derive(root: pathlib.Path, names: set[str], solo: dict[str, int]) -> dict[str, dict]:
+    """Build the evidence index once per audit. A later audit may see edits."""
+    if not names:
+        return {}
+    harnesses = kani_harnesses(root)
+    co = co_refuted(root)
+    fuzz = word_files(sorted((root / "fuzz/fuzz_targets").glob("*.rs")), names)
+    rust = word_files(production_rust(root), names)
+    spellings = {name: snake(name) for name in names}
+    tests = word_files(sorted((root / "tests").glob("**/*.py")), names | set(spellings.values()))
+    return {
+        name: {
+            "mutants": solo.get(name, 0),
+            "co": co.get(name, []),
+            "kani": matching_harnesses(harnesses, sn),
+            "fuzz": fuzz[name],
+            "rust": rust[name],
+            "tests": tests[name] + tests[sn],
+        }
+        for name, sn in spellings.items()
     }
 
 
@@ -949,6 +973,8 @@ def check_properties(root: pathlib.Path, findings: list[str]) -> list[dict]:
     for name in sorted(set(by_name) - set(checked) - risk):
         findings.append(f"registered but checked by no configuration: {name}")
 
+    evidence = derive(root, {e.get("name", "?") for e in entries
+                             if e.get("status") != "ACCEPTED-RISK"}, solo)
     rows = []
     for e in entries:
         name, status = e.get("name", "?"), e.get("status", "?")
@@ -977,7 +1003,7 @@ def check_properties(root: pathlib.Path, findings: list[str]) -> list[dict]:
             continue
         if name not in defs:
             findings.append(f"{where}: no definition in any formal/*.tla module")
-        d = derive(root, name, solo)
+        d = evidence[name]
         if d["kani"] and status != "BOUNDED":
             findings.append(
                 f"{where}: {len(d['kani'])} Kani harness(es) carry this name — "

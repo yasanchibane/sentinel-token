@@ -6,10 +6,12 @@ import datetime
 import os
 import pathlib
 import subprocess
+import sys
 
 import pytest
 
 import gate_lines
+import parallel_tlc
 import run_count_gate
 
 pytestmark = pytest.mark.assurance
@@ -601,6 +603,39 @@ def test_the_runner_refusing_the_query(tree):
 # --- the totals are counted, never stored ----------------------------------
 
 
+def test_only_shards_can_overlap(tree):
+    tree.edit("formal/runs.toml", after_shipped(tree.when), tree.when)
+    assert only(tree.problems(), "discontinuous tier")
+    tree.edit("formal/runs.toml", 'tier = "safety"', 'tier = "safety"\nshard_map = "12"')
+    assert only(tree.problems(), "shard map and command")
+    tree.edit("formal/runs.toml", "./formal/run-tlc.sh safety",
+              "python scripts/formal/parallel_tlc.py --safety-shards 2 --workers 2 --output <directory>")
+    assert tree.problems() == []
+    assert "Configuration time" in tree.report()
+    tree.edit("formal/runs.toml", "--safety-shards 2", "--safety-shards 3")
+    assert only(tree.problems(), "shard map and command")
+
+
+@pytest.mark.parametrize("layout", ["", "1", "11", "13", "123", "aa", 12])
+def test_bad_shard_map(tree, layout):
+    tree.edit("formal/runs.toml", 'tier = "safety"',
+              'tier = "safety"\nshard_map = ' + run_count_gate.quoted(layout))
+    assert only(tree.problems(), "invalid shard map")
+
+
+def test_shards_start_together(tree):
+    tree.edit("formal/runs.toml", 'tier = "safety"', 'tier = "safety"\nshard_map = "12"')
+    assert only(tree.problems(), "shards started")
+
+
+def test_each_shard_must_be_continuous():
+    rows = [{"cfg": name, "seconds": "5"} for name in "ABCD"]
+    starts = dict.fromkeys("ABCD", "2026-01-02 12:00:00")
+    starts["D"] = "2026-01-02 12:01:00"
+    with pytest.raises(RuntimeError, match="D: discontinuous tier"):
+        run_count_gate.tier_start(rows, starts, "1212")
+
+
 def test_the_wall_clock_is_the_sum_of_the_rows(tree):
     assert "607 s" in tree.report()
     rows = run_count_gate.matrix_rows(MATRIX_SAFETY.replace(" 600s", " 900s"))
@@ -1017,3 +1052,170 @@ def test_the_usage_line_refuses_what_it_does_not_take():
     assert run_count_gate.main(["--nonsense"]) == 2
     assert run_count_gate.main(["--record"]) == 2
     assert run_count_gate.main(["--report", "extra"]) == 2
+
+
+@pytest.fixture
+def trial(tree, monkeypatch):
+    """Small real processes, a private output tree and the actual recorder."""
+    monkeypatch.setattr(run_count_gate, "current_inputs", lambda root: "a" * 64)
+    monkeypatch.setenv("TLA2TOOLS_JAR", str(tree.root / "formal/Mini.tla"))
+    runner = tree.root / run_count_gate.RUNNER
+    runner.write_text("#!/usr/bin/env bash\n" + r'''if [[ $1 != --tiers ]]; then
+  set -eu
+  mkdir "$TLC_OUT" "$TLC_STATES"
+  stamp="run-tlc: base=$(git rev-parse HEAD) inputs-sha256=$(printf 'a%.0s' {1..64})"
+  echo "$stamp"
+  row() {
+    local cfg=$1 name=$2 states=$3 distinct=$4 depth=$5
+    echo "$cfg.cfg $name states=$states distinct=$distinct depth=$depth 0s"
+    {
+      echo "$stamp"
+      echo "TLC2 Version test"
+      echo "Running BFS with $WORKERS workers on 4 cores with heap (OS $(uname -m), JVM)"
+      echo "Starting... ($(date '+%Y-%m-%d %H:%M:%S'))"
+      if [[ $name == GREEN ]]; then echo "Model checking completed. No error has been found."
+      else echo "Error: Invariant FooStaysClosed is violated."; fi
+      echo "$states states generated, $distinct distinct states found, 0 states left on queue."
+      echo "The depth of the complete state graph search is $depth."
+      echo "Finished in 00s"
+    } > "$TLC_OUT/$cfg.log"
+  }
+  if [[ $1 == liveness ]]; then
+    row Liveness GREEN 900 44 9
+  else
+    if [[ $TLC_SHARD != 1/1 ]]; then echo "run-tlc: shard $TLC_SHARD, 1 of 2 configuration(s)"; fi
+    if [[ $TLC_SHARD != 2/2 ]]; then row Shipped GREEN 4000 200 6; fi
+    if [[ $TLC_SHARD != 1/2 ]]; then row Mut_BugFooOpens "RED: FooStaysClosed" 90 40 4; fi
+  fi
+  exit 0
+fi''' + '\n' + RUN_TLC)
+    return tree.root / "trial"
+
+
+@pytest.mark.parametrize("slots,shards,flags,expected", [
+    (9, 1, ["--defer-liveness"], 2), (10, 1, [], 4),
+    (13, 2, [], 2), (14, 2, [], 4), (14, 3, ["--defer-liveness"], 4),
+    (17, 3, [], 2), (18, 3, [], 4),
+    (18, 3, ["--workers", "2"], 2), (18, 3, ["--workers", "6"], 6),
+])
+def test_parallel_worker_budget(slots, shards, flags, expected, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(parallel_tlc.gate_resources, "slots", lambda: slots)
+    monkeypatch.setattr(parallel_tlc.signal, "signal", lambda *args: None)
+    monkeypatch.setenv("LC_ALL", "C")
+    monkeypatch.setattr(run_count_gate, "tiers", lambda root: {
+        "safety": ["A", "B", "C"], "liveness": ["D"],
+    })
+    monkeypatch.setattr(parallel_tlc, "costs", lambda root: {"A": 1, "B": 2, "C": 3, "D": 4})
+    calls = []
+    monkeypatch.setattr(parallel_tlc, "trial", lambda *args: calls.append(args))
+    for action in (["--plan"], ["--output", str(tmp_path)]):
+        monkeypatch.setattr(sys, "argv", ["parallel_tlc", *action, "--safety-shards", str(shards), *flags])
+        parallel_tlc.main()
+        assert f"{expected} workers each" in capsys.readouterr().out
+    assert calls == [(run_count_gate.ROOT, tmp_path.resolve(), shards, expected, "--defer-liveness" in flags)]
+
+
+@pytest.mark.parametrize("count,defer,workers", [(1, False, 2), (2, False, 2), (2, True, 2), (2, False, 4)])
+def test_parallel_trial_needs_explicit_recording(tree, trial, count, defer, workers):
+    original = tree.read("formal/runs.toml")
+    parallel_tlc.trial(tree.root, trial, count, workers, defer)
+    assert "Both tiers and validation took" in (trial / "report.md").read_text()
+    assert tree.read("formal/runs.toml") == original
+    with pytest.raises(FileExistsError):
+        parallel_tlc.trial(tree.root, trial, count, 2)
+    parallel_tlc.record(tree.root, trial)
+    assert tree.problems() == []
+    installed = tree.read("formal/runs.toml")
+    assert installed.count(f"--safety-shards {count} --workers {workers}") == 2
+    assert ("--defer-liveness" in installed) == defer
+    assert ('shard_map = "12"' in installed) == (count == 2)
+    parallel_tlc.record(tree.root, trial)
+    assert tree.read("formal/runs.toml") == installed
+
+
+@pytest.mark.parametrize("change", ["log", "capture", "candidate", "mix", "old"])
+def test_failed_record_does_not_replace_the_previous_run(tree, trial, change):
+    parallel_tlc.trial(tree.root, trial, 2, 2)
+    if change == "old":
+        tree.write("formal/runs.toml", tree.read("formal/runs.toml") + "\n")
+    elif change == "mix":
+        tree.edit("trial/session.json", '"shards": 2', '"shards": 1')
+    elif change == "candidate":
+        tree.write("trial/runs.toml", "truncated")
+    elif change == "capture":
+        tree.write("trial/safety-2/runner.log", tree.read("trial/safety-1/runner.log"))
+    else:
+        tree.write("trial/safety-1/out/Shipped.log", "out of memory")
+    original = tree.read("formal/runs.toml")
+    expected = {"old": "previous record changed", "candidate": "candidate differs"}
+    with pytest.raises(ValueError, match=expected.get(change, "checksum mismatch")):
+        parallel_tlc.record(tree.root, trial)
+    assert tree.read("formal/runs.toml") == original
+
+
+@pytest.mark.parametrize("file,old,new,reason", [
+    ("safety-1/runner.log", "1/2", "2/2", "wrong shard"),
+    ("safety-1/runner.log", "Shipped.cfg", "Liveness.cfg", "membership"),
+    ("safety-1/out/Shipped.log", "Finished in", "stopped in", "complete TLC"),
+    ("safety-1/out/Shipped.log", "Finished in", "OutOfMemoryError\nFinished in", "JVM failure"),
+    ("safety-1/runner.log", "base=", "base=1", "matching base"),
+    ("safety-1/out/Shipped.log", "Version test", "Version other", "inconsistent workers"),
+    ("safety-1/out/Shipped.log", "(OS ", "(Other ", "inconsistent workers"),
+    ("safety-1/out/Shipped.log", "Starting... (",
+     "Starting... (2000-01-01 01:00:00)\n(", "clock outside"),
+    ("safety-1/out/Shipped.log", "search is 6", "search is 7", "depth=6"),
+    ("safety-1/out/Shipped.log", "2 workers", "6 workers", "worker count"),
+    ("safety-1/out/Shipped.log", "4 cores", "5 cores", "inconsistent workers"),
+    ("safety-1/out/Shipped.log", "inputs-sha256=a", "inputs-sha256=b", "matching base"),
+    ("safety-2/out/Mut_BugFooOpens.log", "FooStaysClosed", "TypeOK", "runner verdict"),
+    ("safety-1/runner.log", "distinct=200", "distinct=1", "under the 100"),
+])
+def test_corrupt_shard_fails_before_staging(tree, trial, monkeypatch, file, old, new, reason):
+    launch = parallel_tlc.launch
+
+    def corrupt(*args):
+        windows = launch(*args)
+        tree.edit("trial/" + file, old, new)
+        return windows
+
+    monkeypatch.setattr(parallel_tlc, "launch", corrupt)
+    with pytest.raises((RuntimeError, ValueError), match=reason):
+        parallel_tlc.trial(tree.root, trial, 2, 2)
+    assert not (trial / "session.json").exists()
+
+
+def test_a_failed_shard_stops_its_peer(tree, trial):
+    tree.write("formal/run-tlc.sh", """#!/usr/bin/env bash
+if [[ $1 == liveness ]]; then
+  trap 'touch stopped; exit 143' TERM
+  touch ready
+  while true; do sleep .05; done
+fi
+for i in {1..200}; do
+  if [[ -f ready ]]; then exit 19; fi
+  sleep .01
+done
+exit 43
+""")
+    trial.mkdir()
+    with pytest.raises(RuntimeError, match="safety-1 exited 19"):
+        parallel_tlc.launch(tree.root, trial, {"safety-1": [], "liveness": []}, 2, "cancel")
+    assert (tree.root / "stopped").is_file()
+    assert not (trial / "session.json").exists()
+
+
+def test_reject_unsafe_part_before_reading_any_logs(tree, trial):
+    parallel_tlc.trial(tree.root, trial, 2, 2)
+    data = tree.read("trial/session.json")
+    tree.write("trial/session.json", data.replace('"safety-1"', '"../outside"', 1))
+    with pytest.raises(ValueError, match="partition"):
+        parallel_tlc.record(tree.root, trial)
+
+
+def test_different_run_on_the_same_commit(tree, trial):
+    parallel_tlc.trial(tree.root, trial, 2, 2)
+    other = tree.root / "other"
+    parallel_tlc.trial(tree.root, other, 2, 2)
+    tree.write("trial/safety-2/runner.log", tree.read("other/safety-2/runner.log"))
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        parallel_tlc.record(tree.root, trial)

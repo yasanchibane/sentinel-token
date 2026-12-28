@@ -11,10 +11,26 @@ run "toolchain TCB registry"   python scripts/checks/toolchain_gate.py
 run "release manifest"        python scripts/checks/release_gate.py
 
 # All readers in this process tree must use the same validated TLC inputs.
-matrix=$(mktemp -d)
-trap 'rm -rf "$matrix"' EXIT
+scratch=$(mktemp -d)
+trap 'gate_stop; rm -rf "$scratch"' EXIT
+matrix="$scratch/matrix"
+mkdir "$matrix"
 run "generated TLC configs"    python scripts/checks/config_gen_gate.py --output "$matrix"
 export RSK_TLC_MATRIX="$matrix"
+
+assurance_tests() {
+  # The other half of the same suite runs under check.sh.
+  run "pytest (assurance scripts)" python -m pytest scripts -q -m assurance -o gate_suite=true "${GATE_PYTEST_POOL[@]}" \
+    --basetemp="$GATE_PYTEST_TMP/assurance" "${GATE_PYTEST_KEEP[@]}"
+}
+
+# Every reader, including pytest, must see the validated matrix until it exits.
+if gate_overlap; then
+  # Large contiguous batches strand the slow TLC runner tests on one worker.
+  if [[ $jobs == 8 ]]; then GATE_PYTEST_POOL+=(--maxschedchunk=1); fi
+  echo "Running assurance tests alongside the registry checks"
+  gate_start "$scratch/pytest.log" assurance_tests
+fi
 
 run "formal citations"         python scripts/checks/citation_gate.py
 run "assurance registry"       python scripts/checks/assurance_gate.py
@@ -42,9 +58,11 @@ run "published claims"         python scripts/checks/claims_gate.py
 run "token refinement export" ./scripts/formal/token_refinement.sh --check
 run "token refinement completeness" python scripts/checks/token_refinement_gate.py
 
-# The other half of the same suite runs under check.sh.
-run "pytest (assurance scripts)" python -m pytest scripts -q -m assurance -o gate_suite=true "${GATE_PYTEST_POOL[@]}" \
-  --basetemp="$GATE_PYTEST_TMP/assurance" "${GATE_PYTEST_KEEP[@]}"
+if [[ -n $gate_pid ]]; then
+  gate_join
+else
+  assurance_tests
+fi
 
 echo
 echo "ALL ASSURANCE CHECKS PASSED"

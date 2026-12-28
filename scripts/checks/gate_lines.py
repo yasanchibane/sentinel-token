@@ -238,52 +238,38 @@ def rust_code(text):
     inventory is unchanged on every one — the gap was reachable, not yet reached.
     A lifetime is left alone by construction (`'a` has no closing quote).
     """
-    out, i, n = [], 0, len(text)
-    while i < n:
-        char = text[i]
-        if char == "/" and text.startswith("//", i):
+    out, i = [], 0
+    while start := RUST_TOKEN.search(text, i):
+        out.append(text[i:start.start()])
+        i = start.end()
+        if start[0] == "//":
             end = text.find("\n", i)
-            end = n if end < 0 else end
-            out.append(" " * (end - i))
-            i = end
-        elif char == "/" and text.startswith("/*", i):
-            depth, start = 1, i
-            i += 2
-            while i < n and depth:
+            i = len(text) if end < 0 else end
+        elif start[0] == "/*":
+            depth = 1
+            while depth and i < len(text):
                 if text.startswith("/*", i):
                     depth, i = depth + 1, i + 2
                 elif text.startswith("*/", i):
                     depth, i = depth - 1, i + 2
                 else:
                     i += 1
-            out.append(" " * (i - start))
-        elif (raw := RAW_STRING.match(text, i)) is not None:
-            close = '"' + raw.group(1)
-            end = text.find(close, raw.end())
-            end = n if end < 0 else end + len(close)
-            out.append(" " * (end - i))
-            i = end
-        elif (lit := CHAR_LITERAL.match(text, i)) is not None:
-            out.append(" " * (lit.end() - i))
-            i = lit.end()
-        elif char == '"' or text.startswith('b"', i):
-            start, i = i, i + (2 if char == "b" else 1)
-            while i < n and text[i] != '"':
+        elif start[1] is not None:
+            close = '"' + start[1]
+            end = text.find(close, i)
+            i = len(text) if end < 0 else end + len(close)
+        elif start[0].endswith('"'):
+            while i < len(text) and text[i] != '"':
                 i += 2 if text[i] == "\\" else 1
-            i = min(i + 1, n)
-            out.append(" " * (i - start))
-        else:
-            out.append(char)
-            i += 1
+            i = min(i + 1, len(text))
+        out.append(" " * (i - start.start()))
+    out.append(text[i:])
     return "".join(out)
 
 
-#: `r"…"`, `r#"…"#` and their `b` forms. The hashes are captured because they are
-#: part of the closing delimiter.
-RAW_STRING = re.compile(r'b?r(#*)"')
-
-#: `'x'`, `'\n'`, `b'"'` — never a lifetime, which has no closing quote.
-CHAR_LITERAL = re.compile(r"b?'(?:\\.|[^\\'])'")
+# Search past ordinary code in one pass. Only raw strings capture their
+# delimiter. A character literal includes its closing quote, a lifetime has none.
+RUST_TOKEN = re.compile(r'''//|/\*|b?r(#*)"|b?'(?:\\.|[^\\'])'|b?"''')
 
 
 def tree_files(root):

@@ -51,6 +51,19 @@ def baseline(tmp_path_factory):
     return root
 
 
+@pytest.mark.parametrize("bug,companion", [
+    ("BugSetPinKeepsPpuat", "BugPpuatIsAGate"),
+    ("BugBackupSealedNotAGate", "BugSeedDoesNotLead"),
+    ("BugChangePinKeepsPpuat", None),
+])
+def test_companions_are_scoped_to_their_own_configuration(baseline, bug, companion):
+    for family in ("Solo", "Mut"):
+        path = baseline / "formal" / f"{family}_{bug}.cfg"
+        armed = {line.split()[0] for line in path.read_text().splitlines()
+                 if line.strip().startswith("Bug") and line.endswith(" = TRUE")}
+        assert armed == ({bug, companion} if companion else {bug})
+
+
 @pytest.fixture
 def tree(baseline, tmp_path):
     """A private copy of the baseline, so a mutation cannot outlive its test."""
@@ -103,6 +116,7 @@ def generated_row(root, tmp_path):
 @pytest.mark.parametrize(("damage", "reason"), [
     ("family", "BootCarryMut_BugMarkerBeforeScrub.cfg: missing from the generated matrix"),
     ("empty", "generated no configurations"),
+    ("selector", "missing target for BugSelectKeepsOtherApplet"),
     ("duplicate", "is the same configuration as"),
     ("reserved", "overwrote the hand-written TokenExport.cfg"),
 ])
@@ -113,6 +127,10 @@ def test_the_runner_rejects_bad_generation_without_tracked_copies(checkout, tmp_
         edit(script, 'do emit_boot "BootCarryMut_$b.cfg" "$b" 1 FALSE;', "do :;")
     elif damage == "empty":
         edit(script, 'cd "$out_dir"', 'cd "$out_dir"\nexit 0')
+    elif damage == "selector":
+        [arm] = [line for line in script.read_text().splitlines()
+                 if line.strip().startswith("BugSelectKeepsOtherApplet)")]
+        edit(script, arm, "    BugSelectKeepsOtherApplet) : ;;")
     elif damage == "duplicate":
         edit(script, "emit Historical_E76.cfg BugSeedDoesNotLead TRUE TRUE",
              "emit Historical_E76.cfg BugSeedDoesNotLead FALSE TRUE")

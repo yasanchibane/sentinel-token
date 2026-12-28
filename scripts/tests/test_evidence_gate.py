@@ -771,6 +771,41 @@ def test_a_configuration_committed_after_the_bundle_goes_stale(tree):
     assert "formal/Shipped.cfg" in tree.vector("SEC-T-001")["behind"]
 
 
+def test_one_history_query_per_distinct_pair_of_commits(tree, monkeypatch):
+    earlier = tree.head()
+    tree.write("one", "one")
+    tree.write("two", "two")
+    tree.commit("change both inputs together")
+    later = tree.head()
+    calls = []
+    run = subprocess.run
+
+    def counted(args, **kwargs):
+        if "merge-base" in args:
+            calls.append(tuple(args[-2:]))
+        return run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", counted)
+    memo = {}
+    files = ["one", "two"]
+    assert evidence_gate.freshness(tree.root, earlier, files, memo) == ("stale", files)
+    assert evidence_gate.freshness(tree.root, later, files, memo) == ("fresh", [])
+    assert calls == [(later, earlier), (later, later)]
+
+
+def test_failed_history_query_cannot_be_cached_as_a_verdict(tree, monkeypatch):
+    run = subprocess.run
+
+    def broken(args, **kwargs):
+        if "merge-base" in args:
+            return subprocess.CompletedProcess(args, 128, "", "broken history")
+        return run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", broken)
+    with pytest.raises(RuntimeError, match="broken history"):
+        evidence_gate.freshness(tree.root, tree.head(), ["formal/Mini.tla"])
+
+
 def test_bundle_freshness_spans_the_configuration_migration(tree):
     before = tree.head()
     tree.write("formal/Added.cfg", SHIPPED_CFG)

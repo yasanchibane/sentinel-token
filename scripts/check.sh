@@ -29,21 +29,17 @@ unset FEATURES RSK_TZ_NO_TOUCH RSK_TZ_DISPLAY RSK_TZ_GATEWAY_PROBES RSK_TZ_PROBE
 # substitution appends to a subshell's copy and is lost, so a helper returning a
 # path cannot do the registering for you — the two lines stay at the site.
 GATE_TMP=()
-interop_pid=
 interop_done=
 gate_cleanup() {
-  if [[ -n $interop_pid ]]; then
-    kill -TERM -- "-$interop_pid" 2>/dev/null || true
-    wait "$interop_pid" 2>/dev/null || true
-  fi
+  gate_stop
   if [ "${#GATE_TMP[@]}" -gt 0 ] && ! rm -rf -- "${GATE_TMP[@]}"; then
     echo "warning: gate temporaries left behind: ${GATE_TMP[*]}" >&2
   fi
   return 0
 }
-trap gate_cleanup EXIT
 # `run`, the signal traps and the pytest base; scripts/ci/gate-lib.sh says why each.
 . scripts/ci/gate-lib.sh
+trap gate_cleanup EXIT
 # The per-target `-dict=` mapping, shared with scripts/fuzz/fuzz-all.sh so the
 # liveness row parses the same dictionaries the nightly fuzz row loads.
 . scripts/fuzz/fuzz-dicts.sh
@@ -167,9 +163,7 @@ display_stack_floor() {
 # assurance-only module before the second. The poison must break a feature build
 # while remaining absent from firmware; compare loadable bytes, not ELF metadata.
 assurance_trace_is_image_neutral() {
-  local dir src elf_before elf_poison control
-  dir=$(mktemp -d)
-  GATE_TMP+=("$dir")
+  local dir=$trace_dir src elf_before elf_poison control
   src="$dir/src"
   # `formal/states` too: TLC's on-disk state queues are gitignored run output, hold
   # no Rust, no manifest and nothing any `include_*!` reaches, so they cannot move
@@ -343,11 +337,9 @@ release_image_retires_its_unsigned_image_def() {
 # 0. Lower all three in the commit that removes a target.
 FUZZ_TARGET_FLOOR=54
 fuzz_targets_are_alive() {
-  local manifest log empty bins dead="" name dict_args
-  manifest=$(mktemp)
-  log=$(mktemp)
-  empty=$(mktemp)
-  GATE_TMP+=("$manifest" "$log" "$empty")
+  local manifest="$fuzz_dir/build.json" log="$fuzz_dir/harness.log" empty="$fuzz_dir/empty"
+  local bins dead="" name dict_args
+  : >"$empty"
   # Diagnostics still render to stderr, and `set -e` still stops the gate on a
   # compile error; only the JSON goes to the file.
   cargo build --manifest-path fuzz/Cargo.toml --bins --target "$HOST" \
@@ -374,6 +366,30 @@ fuzz_targets_are_alive() {
   fi
 }
 
+fuzz_checks() {
+  # Format with the stable toolchain used by this gate.
+  run "fmt (fuzz)"               cargo fmt --manifest-path fuzz/Cargo.toml --check
+  # These harnesses are Cargo binaries. Only --all-targets checks their calls
+  # on the host. The instrumented build stays in deep-checks.
+  run "clippy (fuzz)"            cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --target "$HOST" -- -D warnings
+  run "fuzz targets alive"       fuzz_targets_are_alive
+}
+
+# Share CPU slots between two independent Cargo trees until the next reader.
+start_build() {
+  local log
+  log=$(mktemp)
+  GATE_TMP+=("$log")
+  previous_jobs=${CARGO_BUILD_JOBS:-}
+  export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$((slots / 2))}
+  gate_start "$log" "$1"
+}
+
+finish_build() {
+  gate_join
+  if [[ -z $previous_jobs ]]; then unset CARGO_BUILD_JOBS; fi
+}
+
 # The interop allow-list is the only thing that tells an expected RS-Key/YubiKey
 # divergence from a fidelity gap, and it goes stale silently — a firmware change
 # moved maxSerializedLargeBlobArray and nobody noticed until the next two-key run.
@@ -385,26 +401,28 @@ run_interop() {
 host_tests() {
   # These suites have independent inputs and outputs. Leave at least half the slots
   # for Rust and keep explicit developer limits on builds and test threads.
-  if [[ $jobs =~ ^[234]$ ]] && (( slots >= 2 * jobs )); then
-    local room=$((slots - jobs)) log status=0
+  if gate_overlap || { [[ $jobs =~ ^[234]$ ]] && (( slots >= 2 * jobs )); }; then
+    local room=$((slots - jobs)) log
     local -x CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$room}
     local -x RUST_TEST_THREADS=${RUST_TEST_THREADS:-$room}
     log=$(mktemp)
     GATE_TMP+=("$log")
     echo "Starting interop alongside host tests ($jobs workers)"
-    # A separate process group lets cleanup stop pytest and its workers.
-    set -m
-    run_interop >"$log" 2>&1 &
-    interop_pid=$!
-    set +m
+    gate_start "$log" run_interop
+  fi
+  # Only the unfiltered display harness needs separate process globals.
+  # Cargo splits a runner variable on whitespace, including inside the path.
+  if gate_overlap && (( slots >= 12 )) && [[ $PWD != *[[:space:]]* && $HOST =~ ^[a-zA-Z0-9_-]+$ ]]; then
+    local runner
+    runner="CARGO_TARGET_$(printf '%s' "$HOST" | tr '[:lower:]-' '[:upper:]_')_RUNNER"
+    if [[ -z ${!runner:-} ]]; then
+      local -x "$runner=python $PWD/scripts/ci/display-runner.py"
+    fi
   fi
   run_tests "test (host)"              cargo test --workspace --exclude firmware --exclude firmware-ns --exclude rsk-wipe --target "$HOST"
-  if [[ -n $interop_pid ]]; then
-    wait "$interop_pid" || status=$?
-    interop_pid=
+  if [[ -n $gate_pid ]]; then
+    gate_join
     interop_done=true
-    cat "$log"
-    return "$status"
   fi
 }
 
@@ -439,6 +457,13 @@ export RSK_TZ_NS_MEMORY="$PWD/target/trustzone/nonsecure-memory.x"
 export RSK_TZ_SECURE_MEMORY="$PWD/target/trustzone/secure-memory.x"
 export RSK_TZ_STAGE=import
 
+fuzz_dir=$(mktemp -d)
+GATE_TMP+=("$fuzz_dir")
+if gate_overlap; then
+  echo "Checking the fuzz workspace alongside Clippy and rustdoc"
+  CARGO_TARGET_DIR="$PWD/fuzz/target" start_build fuzz_checks
+fi
+
 run "clippy (embedded)"        cargo clippy --workspace --exclude firmware --exclude firmware-ns --exclude rsk-wipe -- -D warnings
 run "clippy (S/wipe)"          env BOARD=waveshare-one cargo clippy -p firmware -p rsk-wipe -- -D warnings # roster: scoped
 run "clippy (NS)"              cargo clippy -p firmware-ns -- -D warnings # roster: scoped
@@ -450,25 +475,7 @@ run "clippy (host tests)"      cargo clippy --workspace --exclude firmware --exc
 # Prove the pinned runner can compile the current firmware independently
 # of the desktop's feature set. Product tests run in rsk-emu.
 run "firmware integration" python3 scripts/emu-cargo.py check --locked -p rsk-native --target "$HOST" --features strict-up
-# fuzz/ is also its own (nightly) workspace. rustfmt needs no toolchain, so the
-# stable gate can format-check it here. Format fuzz/ with this same stable
-# rustfmt — not the .#fuzz nightly one, which lays imports out differently.
-run "fmt (fuzz)"               cargo fmt --manifest-path fuzz/Cargo.toml --check
-# The fuzz targets call into the applet crates, so a crate signature change can
-# leave a target uncompilable — but the full `cargo fuzz build` only runs weekly
-# in .#fuzz, so that drift used to surface days later (it did: a `new()` arity
-# change silently broke three targets). This row typechecks every target's calls
-# on stable instead, on the HOST target (the fuzz workspace inherits the thumbv8m
-# default, so `--target` is required); the instrumented build stays in deep-checks.
-# It must be `--all-targets`, not `--tests`: the fuzz targets are `[[bin]]`s and
-# `--tests` compiles only test targets, so this row typechecked tests/miri.rs and
-# nothing else — the very drift it names went on unseen in `fido_vendor` and
-# `oath_otp_pin` while the row reported green. And it must be clippy, not
-# `cargo check`: `fuzz/` was the one workspace no lint row in the tree reached,
-# and five diagnostics sat in it committed and red. Clippy subsumes the check, so
-# it replaces that row rather than joining it — two rows thrash one target-dir.
-run "clippy (fuzz)"            cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --target "$HOST" -- -D warnings
-run "fuzz targets alive"       fuzz_targets_are_alive
+if [[ -z $gate_pid ]]; then fuzz_checks; fi
 # No row in this script or in any workflow had ever run rustdoc, so every
 # intra-doc link in the tree was unchecked and 19 of the units below had rotted
 # to 75 broken ones. `RUSTDOCFLAGS` is what makes these rows able to go red at
@@ -513,6 +520,7 @@ run "rustdoc (tui)"            nix develop .#tui -c env RUSTDOCFLAGS="-D warning
 # a plain `cargo doc` here documents nothing, prints no `Documenting` line and
 # exits 0 in 0.1 s — a green row over an empty set, the defect this block exists
 # to prevent. The flag overrides `doc = false`; `--all-targets` is not a `doc` flag.
+if [[ -n $gate_pid ]]; then finish_build; fi
 run "rustdoc (fuzz)"           env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path fuzz/Cargo.toml --bins --no-deps --target "$HOST"
 host_tests
 # Standalone advertisement and draft composite support are independent.
@@ -599,7 +607,18 @@ run_tests "test (display wiring)"    cargo test -p rsk-device --features display
 run "clippy (display wiring)"  cargo clippy -p rsk-device --features display --target "$HOST" --all-targets -- -D warnings
 # Read the shipping combined TrustZone ELF; NS has its own ELF/DWARF audit.
 run "build firmware (release)" bash scripts/build.sh
-run "assurance-trace image identity" assurance_trace_is_image_neutral
+trace_check() {
+  run "assurance-trace image identity" assurance_trace_is_image_neutral
+}
+trace_dir=$(mktemp -d)
+GATE_TMP+=("$trace_dir")
+if gate_overlap; then
+  # Both builds have private targets. The ELF readers below stay in order.
+  echo "Checking assurance-trace alongside firmware variants"
+  start_build trace_check
+else
+  trace_check
+fi
 run "firmware size budget"     firmware_size_budget
 run "firmware stack floor"     firmware_stack_floor
 run "no debug vendor command in the image" debug_vendor_commands_absent
@@ -682,6 +701,7 @@ run "rsk-wipe refuses an unknown flash size" sh -c '
   printf "%s\n" "$out" | grep -q "needs the target flash size" || {
     echo "FAIL: rsk-wipe failed for the wrong reason:"; printf "%s\n" "$out" | tail -5; exit 1
   }'
+if [[ -n $gate_pid ]]; then finish_build; fi
 run "flake.lock in sync"       lock_in_sync
 run "one embassy for all"      embassy_revs_match
 # The same rule one library in, and the case `embassy_revs_match` names in its

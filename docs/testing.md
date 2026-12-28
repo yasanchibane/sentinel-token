@@ -42,6 +42,26 @@ explicit pool of two to four workers the two suites can overlap if each
 worker has two CPUs and 4 GiB to share with Rust. Other configurations
 keep the original order, including `RSK_TEST_JOBS=0`.
 
+For a local trial, set `RSK_GATE_OVERLAP=1` on a machine with at least
+eight CPUs and 16 GiB. With 16 CPUs and 32 GiB the automatic pool grows
+to eight workers. An explicit `RSK_TEST_JOBS` still takes precedence.
+`check.sh` checks the fuzz workspace in `fuzz/target` alongside Clippy
+and rustdoc. Later the assurance-trace comparison builds its own copies
+while the main process checks each firmware image in order. Allow disk
+space for both builds.
+In `check-assurance.sh` pytest starts after configuration generation and
+shares the validated matrix with the registry checks. With eight workers,
+pytest gets small batches to spread out the long TLC runner tests.
+Both scripts wait for the background task and replay its log before
+reporting success.
+With at least 12 CPUs and 24 GiB, the same option runs the display unit
+tests in two groups of up to four processes each. The real inactivity
+deadlines run separately so the other cases can keep using their own
+UI globals. The runner compares every result against the test list.
+An explicit Cargo runner environment variable or a checkout path
+with spaces keeps the ordinary display harness. Unset `RSK_GATE_OVERLAP`
+to restore the usual schedule.
+
 `check.sh` uses the host reported by `rustc -vV` unless you set `HOST_TARGET`.
 Firmware builds still use the embedded target. CI can reuse downloaded
 dependencies and tools across runs. Each job builds its own project binaries.

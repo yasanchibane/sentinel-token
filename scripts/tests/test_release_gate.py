@@ -345,7 +345,7 @@ class Tree:
         self.git("add", "-A")
         self.git(
             "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-            "commit", "-q", "-m", message,
+            "-c", "commit.gpgsign=false", "commit", "-q", "-m", message,
         )
 
     def head(self):
@@ -397,6 +397,18 @@ def gone(monkeypatch, name, replacement=None):
 
 
 # --- both directions of green -------------------------------------------------
+
+
+def test_fixture_history_needs_no_signing_key(tmp_path, monkeypatch):
+    # A developer may sign every commit. Parallel fixtures must never ask
+    # their agent to sign a throwaway history, even on the first commit.
+    config = [("commit.gpgsign", "true"), ("gpg.format", "openpgp"), ("gpg.program", "false")]
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(len(config)))
+    for index, (key, value) in enumerate(config):
+        monkeypatch.setenv(f"GIT_CONFIG_KEY_{index}", key)
+        monkeypatch.setenv(f"GIT_CONFIG_VALUE_{index}", value)
+    tree = Tree(tmp_path)
+    assert tree.head()
 
 
 def test_the_fixture_is_green(tree):

@@ -178,6 +178,48 @@ def test_green_fixture_passes(tree, capsys):
     assert "kani=1" in out  # the derivation saw foo_stays_closed
 
 
+def test_one_source_walk_for_all_properties(tree, monkeypatch):
+    visits = []
+    walk = assurance_gate.production_rust
+
+    def counted(root):
+        visits.append(root)
+        return walk(root)
+
+    monkeypatch.setattr(assurance_gate, "production_rust", counted)
+    rows = assurance_gate.check_properties(tree, [])
+    assert len(rows) > 1 and visits == [tree]
+    for row in rows:
+        if row["d"] is not None:
+            assert row["d"]["rust"] == assurance_gate.grep_word(walk(tree), row["e"]["name"])
+
+
+def test_batch_lookup_matches_word_boundaries_and_path_multiplicity(tmp_path):
+    files = [tmp_path / group / "unit.rs" for group in ("one", "two", "three")]
+    for path, text in zip(files, ["Foo Foo Föö Foo_Bar", "FooBar Fooβ", "Foo Foo_Bar A-B"]):
+        path.parent.mkdir()
+        path.write_text(text)
+    names = {"Foo", "Föö", "Foo_Bar", "Bar", "FooBar", "A-B", "?"}
+    assert assurance_gate.word_files(files, names) == {
+        name: assurance_gate.grep_word(files, name) for name in names
+    }
+
+
+def test_property_sources_are_fresh_on_each_audit(tree):
+    def evidence():
+        return next(row["d"] for row in assurance_gate.check_properties(tree, [])
+                    if row["e"]["name"] == "FooStaysClosed")
+
+    before = evidence()
+    assert before["kani"] and before["fuzz"] and not before["tests"]
+    (tree / "crates/rsk-a/src/state_kani.rs").write_text("")
+    (tree / "fuzz/fuzz_targets/t.rs").write_text("FooStaysClosedAgain")
+    (tree / "tests/t.py").write_text("FooStaysClosed foo_stays_closed")
+    after = evidence()
+    assert not after["kani"] and not after["fuzz"]
+    assert after["tests"] == ["t.py", "t.py"]
+
+
 def test_real_tree_passes():
     r = subprocess.run(
         [sys.executable, str(pathlib.Path(assurance_gate.__file__))],

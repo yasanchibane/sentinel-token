@@ -422,7 +422,15 @@ def comutant_patch_files(root, name):
     return sorted(out)
 
 
-def evidence_inputs(root, name, pid, checked, module):
+def tag_owners(root):
+    owners = {}
+    for path in assurance_gate.production_rust(root):
+        for _, name, pid in assurance_gate.TAG.findall(path.read_text(errors="ignore")):
+            owners.setdefault((pid, name), set()).add(str(path.relative_to(root)))
+    return owners
+
+
+def evidence_inputs(root, name, pid, checked, module, *, owners=None, harnesses=None):
     """The files a property's recorded evidence is ABOUT, derived.
 
     Its model and the modules that model EXTENDS, every configuration checking
@@ -458,17 +466,14 @@ def evidence_inputs(root, name, pid, checked, module):
         out.update(f"formal/{cfg}" for cfg in checked[name])
     out |= set(comutant_patch_files(root, name))
     snake = assurance_gate.snake(name)
-    for path in sorted((root / "crates").glob("*/src/*kani*.rs")):
-        text = path.read_text(errors="ignore")
-        if any(snake in fn for fn in assurance_gate.FN_DEF.findall(text)):
+    if harnesses is None:
+        harnesses = assurance_gate.kani_harnesses(root)
+    for path, group in harnesses.items():
+        if any(snake in fn for fn in group):
             out.add(str(path.relative_to(root)))
-    for path in assurance_gate.production_rust(root):
-        text = path.read_text(errors="ignore")
-        if any(
-            tag_id == pid and tag_name == name
-            for _module, tag_name, tag_id in assurance_gate.TAG.findall(text)
-        ):
-            out.add(str(path.relative_to(root)))
+    if owners is None:
+        owners = tag_owners(root)
+    out.update(owners.get((pid, name), ()))
     return sorted(out)
 
 
@@ -535,13 +540,17 @@ def freshness(root, commit, inputs, memo=None):
         if not last:
             behind.append(rel)  # never committed: the recorded commit cannot cover it
             continue
-        done = subprocess.run(
-            ["git", "-C", str(root), "merge-base", "--is-ancestor", last, commit],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if done.returncode:
+        # Several inputs can have the same last edit. Coverage depends on both commits.
+        pair = (last, commit)
+        if pair not in memo:
+            done = subprocess.run(
+                ["git", "-C", str(root), "merge-base", "--is-ancestor", last, commit],
+                capture_output=True, text=True, check=False,
+            )
+            if done.returncode not in (0, 1):
+                raise RuntimeError(f"git merge-base: {done.stderr.strip()[:200]}")
+            memo[pair] = done.returncode == 0
+        if not memo[pair]:
             behind.append(rel)
     return ("fresh" if not behind else "stale"), behind
 
@@ -566,14 +575,16 @@ def vectors(root, findings):
     entries = document.get("property", [])
     checked = assurance_gate.checked_names(formal)
     modules = assurance_gate.tla_definitions(formal)
-    solo = assurance_gate.solo_target_counts(formal, findings)
+    assurance_gate.solo_target_counts(formal, findings)
+    harnesses = assurance_gate.kani_harnesses(root)
     co = assurance_gate.co_refuted(root)
     replayed = trace_configurations(root)
     asserts = expected_verdicts(root)
     placed = scope_of(root)
     bundle = bundles(root, findings)
     measured = board_backed(root, findings)
-    last_commits = {}
+    owners = tag_owners(root) if bundle else {}
+    history = {}
 
     rows = []
     for entry in entries:
@@ -586,7 +597,7 @@ def vectors(root, findings):
                 " ruling and clause_of; everything else is derived and printed"
             )
         cfgs = checked.get(name, [])
-        derived = assurance_gate.derive(root, name, solo)
+        sn = assurance_gate.snake(name)
         traced = [cfg for cfg in cfgs if cfg in replayed]
         vector = {
             "model": len(cfgs),
@@ -596,7 +607,7 @@ def vectors(root, findings):
             "co": len(co.get(name, [])),
             "trace": len(traced),
             "accepted": len([cfg for cfg in traced if asserts.get(cfg) == "GREEN"]),
-            "kani": len(derived["kani"]),
+            "kani": len(assurance_gate.matching_harnesses(harnesses, sn)),
             "hardware": len(measured.get(pid, ())),
             "scope": {
                 disposition: sorted(placed.get(pid, {}).get(disposition, ()))
@@ -608,12 +619,13 @@ def vectors(root, findings):
             vector["freshness"], vector["commit"], vector["behind"] = "unrecorded", "", []
         else:
             commit = str(doc.get("build", {}).get("commit", "")).strip()
-            inputs = evidence_inputs(root, name, pid, checked, modules.get(name))
+            inputs = evidence_inputs(root, name, pid, checked, modules.get(name),
+                                     owners=owners, harnesses=harnesses)
             if not commit:
                 findings.append(f"{pid}: its bundle records no build commit to date it")
                 verdict, behind = "unrecorded", []
             else:
-                verdict, behind = freshness(root, commit, inputs, last_commits)
+                verdict, behind = freshness(root, commit, inputs, history)
             if verdict == "unknown-commit":
                 findings.append(
                     f"{pid}: its bundle records commit {commit[:12]}, which this"

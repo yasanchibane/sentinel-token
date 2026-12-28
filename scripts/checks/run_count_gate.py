@@ -200,12 +200,16 @@ def tlc_line(root, cfg):
     if not log.is_file():
         raise RuntimeError(f"{log.relative_to(root)} is missing — record a run, do not type one")
     text = log.read_text(errors="replace")
+    return summary_line(log.relative_to(root), cfg, text), text
+
+
+def summary_line(source, cfg, text):
     finished = TLC_FINISHED.search(text)
     if not finished:
-        raise RuntimeError(f"{log.relative_to(root)}: TLC never said it finished")
+        raise RuntimeError(f"{source}: TLC never said it finished")
     banner, started = TLC_BANNER.search(text), TLC_STARTED.search(text)
     if not banner or not started:
-        raise RuntimeError(f"{log.relative_to(root)}: its log carries no TLC banner or start time")
+        raise RuntimeError(f"{source}: its log carries no TLC banner or start time")
     parts = [
         cfg,
         f"with {banner[1]} workers on {banner[2]} cores ({banner[3]})",
@@ -216,7 +220,7 @@ def tlc_line(root, cfg):
     if depth := TLC_DEPTH.findall(text):
         parts.append(f"The depth of the complete state graph search is {depth[-1]}.")
     parts.append(finished.group(0).strip())
-    return " ".join(parts), text
+    return " ".join(parts)
 
 
 def tiers(root):
@@ -256,9 +260,9 @@ def expected(rows, cfg):
     return None, None
 
 
-def load(root):
+def load(root, candidate=None):
     """The recorded runs, keyed by tier, each with its matrix parsed."""
-    path = root / RECORD
+    path = candidate or root / RECORD
     if not path.is_file():
         raise RuntimeError(f"{RECORD} is missing — no run has been recorded")
     runs = {}
@@ -274,8 +278,20 @@ def load(root):
     return runs
 
 
-def tier_start(rows, starts):
-    """The runner starts each JVM after the preceding configuration finishes."""
+def tier_start(rows, starts, shard_map=None):
+    """Within a shard each JVM starts after the preceding configuration finishes."""
+    if shard_map is not None:
+        if (not isinstance(shard_map, str) or len(shard_map) != len(rows)
+                or set(shard_map) not in (set("12"), set("123"))):
+            raise RuntimeError("invalid shard map for the recorded matrix")
+        firsts = [
+            tier_start([row for row, index in zip(rows, shard_map) if index == part], starts)
+            for part in sorted(set(shard_map))
+        ]
+        if (max(firsts) - min(firsts)).total_seconds() > CLOCK_SLACK:
+            raise RuntimeError("shards started too far apart for one tier")
+        return min(firsts)
+
     first = previous = None
     for row in rows:
         cfg = row["cfg"]
@@ -293,6 +309,16 @@ def tier_start(rows, starts):
             first = start
         previous, seconds = start, int(row["seconds"])
     return first
+
+
+PARALLEL_RUNNER = "python scripts/formal/parallel_tlc.py"
+
+
+def parallel_command(shards, workers, defer):
+    command = f"{PARALLEL_RUNNER} --safety-shards {shards} --workers {workers}"
+    if defer:
+        command += " --defer-liveness"
+    return command + " --output <directory>"
 
 
 def check_tlc(where, run, findings):
@@ -389,7 +415,13 @@ def check_tlc(where, run, findings):
         (workers, cores, _), = stamps
         if len(starts) == len(run["rows"]):
             try:
-                date = tier_start(run["rows"], starts).date().isoformat()
+                layout = run.get("shard_map")
+                date = tier_start(run["rows"], starts, layout).date().isoformat()
+                command = str(run.get("command", ""))
+                if run["tier"] == "safety" and (layout or command.startswith(PARALLEL_RUNNER)):
+                    count = len(set(layout)) if layout else 1
+                    if command not in {parallel_command(count, workers, d) for d in (False, True)}:
+                        findings.append(f"{where}: shard map and command disagree")
                 if run.get("date") != date:
                     findings.append(f"{where}: recorded date={run.get('date')!r} and TLC"
                                     f" started the tier on {date}")
@@ -524,6 +556,8 @@ def check_record(root, runs, listed, floor_rows, findings):
                     " Re-run the tier and `--record` it"
                 )
         seen = [r["cfg"] for r in run["rows"]]
+        if "shard_map" in run and (tier != "safety" or seen != listed[tier]):
+            findings.append(f"{where}: a sharded run requires the complete safety tier in order")
         for cfg in sorted({c for c in seen if seen.count(c) > 1}):
             findings.append(f"{where}: {cfg} recorded {seen.count(cfg)} times")
         for cfg in sorted(set(seen) - set(listed[tier])):
@@ -696,7 +730,7 @@ def results_table(rows, findings):
 def report(f, runs, table):
     """Show each tier's own date, host and base, even when the runs were separate."""
     lines = [
-        "| Tier | Configurations | Verdicts | Wall time | Date | Host | Workers |",
+        "| Tier | Configurations | Verdicts | Configuration time | Date | Host | Workers |",
         "|---|---:|---|---:|---|---|---:|",
     ]
     for tier, t in sorted(f["tier"].items()):
@@ -711,6 +745,8 @@ def report(f, runs, table):
             source += f" (now `{run['commit']}` after rebase)"
         if digest := run.get("inputs_sha256"):
             source += f" with input SHA-256 `{digest}`"
+        if layout := run.get("shard_map"):
+            source += f" across {len(set(layout))} shards. Configuration time sums the rows"
         lines.append(source + ".")
         if missing := f["tier"][tier]["unobserved"]:
             lines.append(f"  **{missing} configurations were unobserved.**")
@@ -743,12 +779,12 @@ def tier_mismatches(runs, listed):
     ]
 
 
-def audit(root, *, publish=False):
+def audit(root, *, publish=False, candidate=None):
     """Gate and report share the same validation, including coverage of the table."""
     root = pathlib.Path(root)
     findings = []
     try:
-        runs, listed = load(root), tiers(root)
+        runs, listed = load(root, candidate), tiers(root)
         if unmatched := tier_mismatches(runs, listed):
             return unmatched, "run-count-gate: the record and the tiers disagree"
         check_record(root, runs, listed, floors(root), findings)
@@ -801,7 +837,7 @@ def arch(text):
     return next((v for k, v in ARCH.items() if k in text), text)
 
 
-def provenance(logs, rows):
+def provenance(logs, rows, shard_map=None):
     """(date, workers, cores, earliest start) as TLC reported them, over one
     tier's logs.
 
@@ -830,7 +866,7 @@ def provenance(logs, rows):
         spread = "; ".join(f"{k} ({len(v)} row(s), e.g. {v[0]})" for k, v in sorted(seen.items()))
         raise RuntimeError(f"the logs disagree about workers/cores/arch — {spread}")
     workers, cores, _ = next(iter(seen))
-    first = tier_start(rows, starts)
+    first = tier_start(rows, starts, shard_map)
     return first.date().isoformat(), workers, cores, str(first)
 
 
@@ -847,7 +883,15 @@ def record(root, log):
     """Fold a `run-tlc.sh` capture into [`RECORD`], one `[[run]]` per whole tier."""
     root = pathlib.Path(root)
     capture = pathlib.Path(log).read_text(errors="replace")
-    rows = matrix_rows(capture)
+    covered, body = compile_record(root, {log: capture}, matrix_rows(capture))
+    (root / RECORD).write_text(body)
+    print(f"run-count-gate: recorded {', '.join(sorted(covered))} into {RECORD}")
+    return 0
+
+
+def compile_record(root, captures, rows, *, raw_logs=None, shard_map=None, command=None):
+    """Check all log stamps and provenance before the caller writes anything."""
+    log = next(iter(captures))
     if not rows:
         raise RuntimeError(f"{log}: no `<cfg> <verdict> states=… distinct=… depth=… Ns` row")
     listed = tiers(root)
@@ -885,10 +929,16 @@ def record(root, log):
         )
         summaries, logs = [], {}
         for r in mine:
-            line, text = tlc_line(root, r["cfg"])
+            cfg = r["cfg"]
+            if raw_logs is None:
+                line, text = tlc_line(root, cfg)
+            else:
+                text = raw_logs[cfg]
+                line = summary_line(cfg, cfg, text)
             summaries.append(line)
             logs[r["cfg"]] = text
-        date, workers, cores, started = provenance(logs, mine)
+        layout = shard_map if tier == "safety" else None
+        date, workers, cores, started = provenance(logs, mine, layout)
         # RE-RECORDING THE SAME RUN MOVES NOTHING. `--record` used to stamp
         # `date.today()` and HEAD on every call, so running it twice over one
         # capture republished the run as a different, later one — of a tree it had
@@ -898,7 +948,7 @@ def record(root, log):
         if digest:
             base = same.get("capture_base", same.get("commit", head.stdout.strip()))
             marker = f"run-tlc: base={base} inputs-sha256={digest}"
-            for source, output in [(log, capture), *logs.items()]:
+            for source, output in [*captures.items(), *logs.items()]:
                 stamps = [line for line in output.splitlines() if line.startswith("run-tlc: base=")]
                 if stamps != [marker]:
                     raise RuntimeError(f"{source}: expected exactly one matching base and inputs hash"
@@ -926,7 +976,8 @@ def record(root, log):
                 )
         kept[tier] = {
             "tier": tier,
-            "command": f"./formal/run-tlc.sh {tier}",
+            "command": command or f"./formal/run-tlc.sh {tier}",
+            **({"shard_map": layout} if layout else {}),
             "date": same.get("date", date),
             "commit": same.get("commit", head.stdout.strip()),
             **({"capture_base": same["capture_base"]} if "capture_base" in same else {}),
@@ -949,9 +1000,7 @@ def record(root, log):
                 body += f"{key} = '''\n{value}'''\n"
             else:
                 body += f"{key} = {quoted(value)}\n"
-    (root / RECORD).write_text(body)
-    print(f"run-count-gate: recorded {', '.join(sorted(covered))} into {RECORD}")
-    return 0
+    return covered, body
 
 
 #: What the record says about itself. Prose only: every number under it is a row

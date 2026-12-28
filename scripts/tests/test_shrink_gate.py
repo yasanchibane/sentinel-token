@@ -378,6 +378,15 @@ def test_a_shrink_inside_a_verification_file_is_not_production(tree):
     assert tree.problems() == []
 
 
+@pytest.mark.parametrize("literal", [
+    'br##"a"#b"##', 'r"//"', "b'\"'", r"'\''", r'b"\"/*"',
+    '/* outer\n/* inner */ end */', '// /*',
+])
+def test_rust_mask_preserves_offsets_and_lifetimes(literal):
+    before, after = "fn read<'a>(s: &'a str) { ", "\nunsafe { call() } }"
+    assert gate_lines.rust_code(before + literal + after) == before + " " * len(literal) + after
+
+
 def test_a_cfg_written_in_a_comment_is_not_an_item(tree):
     """The defect a guard two files over shipped with: four of twelve files
     entered an inventory because of a line saying those files have none."""

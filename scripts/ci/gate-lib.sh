@@ -35,25 +35,11 @@ GATE_PYTEST_KEEP=(-o tmp_path_retention_policy=failed)
 
 # Leave small hosts in-process. Each worker also starts subprocesses and holds
 # the collected suite in memory. RSK_TEST_JOBS=0 forces the serial path.
-slots=$(python -c '
-import os
-from pathlib import Path
-
-cpus = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
-# Linux may report host resources even when the runner has a cgroup quota.
-root = Path("/sys/fs/cgroup")
-if (root / "cpu.max").is_file():
-    quota, period = (root / "cpu.max").read_text().split()
-    if quota != "max":
-        cpus = min(cpus, int(quota) // int(period))
-if (root / "memory.max").is_file():
-    limit = (root / "memory.max").read_text().strip()
-    if limit != "max":
-        memory = min(memory, int(limit))
-print(min(cpus, memory // (2 * 1024**3)))
-')
+slots=$(python scripts/checks/gate_resources.py)
 jobs=${RSK_TEST_JOBS:-$((slots < 2 ? 0 : slots > 4 ? 4 : slots))}
+if [[ ${RSK_GATE_OVERLAP:-0} == 1 && -z ${RSK_TEST_JOBS:-} ]] && (( slots >= 16 )); then
+  jobs=8
+fi
 if ! [[ "$jobs" =~ ^[0-9]+$ ]]; then
   echo "RSK_TEST_JOBS must be a non-negative integer" >&2
   exit 2
@@ -67,4 +53,36 @@ run() {
   rc=$?
   printf 'Completed %s in %ds\n' "$name" "$((SECONDS - start))"
   return "$rc"
+}
+
+# Keep the existing worker limits on small hosts and serial runs.
+gate_overlap() {
+  [[ ${RSK_GATE_OVERLAP:-0} == 1 ]] || return 1
+  [[ $jobs =~ ^[234]$ && $slots -ge 8 || $jobs == 8 && $slots -ge 16 ]]
+}
+
+# One independent row at a time. The parent owns the log and all scratch paths.
+gate_pid=
+gate_start() {
+  gate_log=$1
+  shift
+  set -m
+  "$@" >"$gate_log" 2>&1 &
+  gate_pid=$!
+  set +m
+}
+
+gate_join() {
+  local status=0
+  wait "$gate_pid" || status=$?
+  gate_pid=
+  cat "$gate_log"
+  return "$status"
+}
+
+gate_stop() {
+  if [[ -n ${gate_pid:-} ]]; then
+    kill -TERM -- "-$gate_pid" 2>/dev/null || true
+    wait "$gate_pid" 2>/dev/null || true
+  fi
 }

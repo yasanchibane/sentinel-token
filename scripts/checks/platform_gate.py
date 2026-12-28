@@ -620,6 +620,8 @@ def unsafe_files(root):
         if rel.suffix != ".rs" or str(rel).startswith(UNSAFE_EXCLUDED):
             continue
         raw = (root / rel).read_text(errors="replace")
+        if "unsafe" not in raw:
+            continue
         code = gate_lines.rust_code(raw)
         if UNSAFE.search(code):
             out[rel] = (code, raw)

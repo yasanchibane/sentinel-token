@@ -163,8 +163,10 @@ emit() { # $1 = cfg, $2 = bug switch (""), $3 = sweep fix, $4 = ppuat fix
     if [ "$on" = BugForceChangeIgnored ] || [ "${force_ch:-}" = TRUE ]
     then echo "    ForceChangeModelled = TRUE"
     else echo "    ForceChangeModelled = FALSE"; fi
+    local companion=""
+    if [ -n "$on" ]; then companion=$(companion_bug "$on"); fi
     for b in "${BUGS[@]}"; do
-      if [ "$b" = "$on" ] || { [ -n "$on" ] && [ "$b" = "$(companion_bug "$on")" ]; }
+      if [ "$b" = "$on" ] || [ "$b" = "$companion" ]
       then echo "    $b = TRUE"; else echo "    $b = FALSE"; fi
     done
     for b in "${LIVE_BUGS[@]}" "${SHAPE_BUGS[@]}"; do
@@ -452,45 +454,68 @@ SEAM_BUGS=(BugSelectKeepsOtherApplet BugReselectResetsStatus
            BugResetKeepsOathUnlock BugWipeWithoutItsReboot
            BugCodelessOathIsAStatus)
 
+# A selector assigns the caller's local target without a subshell per file.
+# Put it first because TLC reports the first violated invariant.
+emit_invariants() {
+  local selector=$1 on=$2 solo=$3 only=$4 target="" inv
+  shift 4
+  if [ -n "$only" ]; then
+    echo "    $only"
+    return
+  fi
+  if [ -n "$on" ]; then
+    "$selector" "$on"
+    if [ -z "$target" ]; then
+      echo "gen-configs: missing target for $on" >&2
+      return 1
+    fi
+    echo "    $target"
+    if [ "$solo" = 1 ]; then return; fi
+  fi
+  for inv in "$@"; do
+    [ "$inv" = "$target" ] || echo "    $inv"
+  done
+}
+
 seam_target() {
   case "$1" in
-    BugSelectKeepsOtherApplet)  echo NoStatusOutsideItsSelection ;;
-    BugReselectResetsStatus)    echo ReselectPreservesAccessStatus ;;
+    BugSelectKeepsOtherApplet)  target=NoStatusOutsideItsSelection ;;
+    BugReselectResetsStatus)    target=ReselectPreservesAccessStatus ;;
     # The recorder's OATH exemption removed: the same invariant, reddened from
     # the other side -- by a re-lock the shipped applet performs on purpose.
-    BugOathReselectUnrecorded)  echo ReselectPreservesAccessStatus ;;
-    BugCardResetKeepsStatus)    echo NoStatusOutsideItsSelection ;;
-    BugAdminOpensKeyOps)        echo NoKeyOpOnTheAdminStatus ;;
-    BugFailedChangeKeepsStatus) echo NoStatusAfterARefusedAuth ;;
-    BugPinFreshNotSpent)        echo NoKeyOpOnTheAdminStatus ;;
-    BugPinFreshOutlivesPin)     echo NoKeyOpOnTheAdminStatus ;;
-    BugSigPinNotSpent)          echo NoKeyOpOnTheAdminStatus ;;
+    BugOathReselectUnrecorded)  target=ReselectPreservesAccessStatus ;;
+    BugCardResetKeepsStatus)    target=NoStatusOutsideItsSelection ;;
+    BugAdminOpensKeyOps)        target=NoKeyOpOnTheAdminStatus ;;
+    BugFailedChangeKeepsStatus) target=NoStatusAfterARefusedAuth ;;
+    BugPinFreshNotSpent)        target=NoKeyOpOnTheAdminStatus ;;
+    BugPinFreshOutlivesPin)     target=NoKeyOpOnTheAdminStatus ;;
+    BugSigPinNotSpent)          target=NoKeyOpOnTheAdminStatus ;;
     # The same invariant's STRUCTURAL clause `held["pw1"] = psig`, split the
     # other way: the ghost spends at the decipher reference, `held` does not.
-    BugDecipherGhostSpentLikeSig) echo NoKeyOpOnTheAdminStatus ;;
+    BugDecipherGhostSpentLikeSig) target=NoKeyOpOnTheAdminStatus ;;
     # Its mirror on the implementation half, and the ghost's two per-reference
     # answers turned: each splits `held["pw1"] = psig` from one side.
-    BugDecipherPinSpentLikeSig) echo NoKeyOpOnTheAdminStatus ;;
-    BugAnyPgpVerifyArmsSig)     echo NoKeyOpOnTheAdminStatus ;;
-    BugRefusedPw1ChangeKeepsSig) echo NoKeyOpOnTheAdminStatus ;;
-    BugUserStatusOpensAdmin)    echo NoKeyOpOnTheAdminStatus ;;
+    BugDecipherPinSpentLikeSig) target=NoKeyOpOnTheAdminStatus ;;
+    BugAnyPgpVerifyArmsSig)     target=NoKeyOpOnTheAdminStatus ;;
+    BugRefusedPw1ChangeKeepsSig) target=NoKeyOpOnTheAdminStatus ;;
+    BugUserStatusOpensAdmin)    target=NoKeyOpOnTheAdminStatus ;;
     # The requirement's per-applet dispatch collapsed: the admin recorder fires.
-    BugAdminPolicyIgnoresApplet) echo NoKeyOpOnTheAdminStatus ;;
+    BugAdminPolicyIgnoresApplet) target=NoKeyOpOnTheAdminStatus ;;
     # A refused PSO:CDS or ATTEST that keeps PW1.81 the requirement spent.
-    BugRefusedSigPinNotSpent)   echo NoKeyOpOnTheAdminStatus ;;
-    BugRefusedValidateGrants)   echo NoStatusAfterARefusedAuth ;;
-    BugPwStatusIgnoresAdmin)    echo NoKeyOpOnTheAdminStatus ;;
-    BugPivChangeResetsStatus)   echo ExemptRefusalPreservesStatus ;;
-    BugRefusedValidateDropsUnlock) echo ExemptRefusalPreservesStatus ;;
-    BugRemoveCodeUnvalidated)   echo AccessCodeRemovalNeedsTheCode ;;
+    BugRefusedSigPinNotSpent)   target=NoKeyOpOnTheAdminStatus ;;
+    BugRefusedValidateGrants)   target=NoStatusAfterARefusedAuth ;;
+    BugPwStatusIgnoresAdmin)    target=NoKeyOpOnTheAdminStatus ;;
+    BugPivChangeResetsStatus)   target=ExemptRefusalPreservesStatus ;;
+    BugRefusedValidateDropsUnlock) target=ExemptRefusalPreservesStatus ;;
+    BugRemoveCodeUnvalidated)   target=AccessCodeRemovalNeedsTheCode ;;
     # The OATH default-open family. Every one of them is a status held outside
     # the selection that bought it, which is the seam invariant itself -- none
     # of the five needs a new one.
-    BugFreshCardOpensOtpPin)    echo NoStatusOutsideItsSelection ;;
-    BugDeselectKeepsOathUnlock) echo NoStatusOutsideItsSelection ;;
-    BugResetKeepsOathUnlock)    echo NoStatusOutsideItsSelection ;;
-    BugWipeWithoutItsReboot)    echo NoStatusOutsideItsSelection ;;
-    BugCodelessOathIsAStatus)   echo NoStatusOutsideItsSelection ;;
+    BugFreshCardOpensOtpPin)    target=NoStatusOutsideItsSelection ;;
+    BugDeselectKeepsOathUnlock) target=NoStatusOutsideItsSelection ;;
+    BugResetKeepsOathUnlock)    target=NoStatusOutsideItsSelection ;;
+    BugWipeWithoutItsReboot)    target=NoStatusOutsideItsSelection ;;
+    BugCodelessOathIsAStatus)   target=NoStatusOutsideItsSelection ;;
   esac
 }
 SEAM_INV=(NoStatusOutsideItsSelection NoStatusAfterARefusedAuth
@@ -508,14 +533,7 @@ emit_seam() { # $1 = cfg, $2 = switch (""), $3 = 1 for solo
     done
     echo "INVARIANTS"
     echo "    TypeOK"
-    if [ -n "$on" ] && [ "$solo" = 1 ]; then
-      echo "    $(seam_target "$on")"
-    elif [ -n "$on" ]; then
-      local t; t=$(seam_target "$on"); echo "    $t"
-      for i in "${SEAM_INV[@]}"; do [ "$i" = "$t" ] || echo "    $i"; done
-    else
-      for i in "${SEAM_INV[@]}"; do echo "    $i"; done
-    fi
+    emit_invariants seam_target "$on" "$solo" "" "${SEAM_INV[@]}"
   } > "$out"
 }
 emit_seam Seams.cfg ""
@@ -537,15 +555,15 @@ STORE_BUGS=(BugDeleteValueBeforeMeta BugDeleteMetaOnlyUnderPresent
 
 store_target() {
   case "$1" in
-    BugDeleteValueBeforeMeta)      echo NoOrphanedMetadata ;;
-    BugDeleteMetaOnlyUnderPresent) echo NoOrphanedMetadata ;;
-    BugDeleteHidesFaultedDrop)     echo NoSilentOrphan ;;
-    BugCacheFaultAsAbsent)         echo NoFalseAbsent ;;
-    BugTruncatedScanDecidesAll)    echo NoFalseAbsent ;;
-    BugMetaAddDropsOnFault)        echo NoRecordLostToMetaWrite ;;
-    BugMetaDeleteDropsOnFault)     echo NoFalseMetaAbsent ;;
-    BugMetaWriteTearsBlob)         echo NoRecordLostToMetaWrite ;;
-    BugMetaDeleteTearsBlob)        echo NoRecordLostToMetaWrite ;;
+    BugDeleteValueBeforeMeta)      target=NoOrphanedMetadata ;;
+    BugDeleteMetaOnlyUnderPresent) target=NoOrphanedMetadata ;;
+    BugDeleteHidesFaultedDrop)     target=NoSilentOrphan ;;
+    BugCacheFaultAsAbsent)         target=NoFalseAbsent ;;
+    BugTruncatedScanDecidesAll)    target=NoFalseAbsent ;;
+    BugMetaAddDropsOnFault)        target=NoRecordLostToMetaWrite ;;
+    BugMetaDeleteDropsOnFault)     target=NoFalseMetaAbsent ;;
+    BugMetaWriteTearsBlob)         target=NoRecordLostToMetaWrite ;;
+    BugMetaDeleteTearsBlob)        target=NoRecordLostToMetaWrite ;;
   esac
 }
 STORE_INV=(NoOrphanedMetadata NoSilentOrphan NoFalseAbsent NoRecordLostToMetaWrite
@@ -566,14 +584,7 @@ emit_store() { # $1 = cfg, $2 = switch (""), $3 = 1 for solo, $4 = 1 for inducti
     done
     echo "INVARIANTS"
     echo "    TypeOK"
-    if [ -n "$on" ] && [ "$solo" = 1 ]; then
-      echo "    ${only:-$(store_target "$on")}"
-    elif [ -n "$on" ]; then
-      local t; t=$(store_target "$on"); echo "    $t"
-      for i in "${STORE_INV[@]}"; do [ "$i" = "$t" ] || echo "    $i"; done
-    else
-      for i in "${STORE_INV[@]}"; do echo "    $i"; done
-    fi
+    emit_invariants store_target "$on" "$solo" "$only" "${STORE_INV[@]}"
     # The strengthening the probe named, checked here as well as assumed there --
     # and on the REACHABLE space too, which the module's own comment claimed and
     # this generator did not do: `Store.cfg` carried five invariants and not this
@@ -617,18 +628,18 @@ LATTICE_BUGS=(BugUseWhenBlocked BugWrongDoesNotSpend BugRecoveryWithoutSecret
 
 lattice_target() {
   case "$1" in
-    BugUseWhenBlocked)        echo NoAuthWhenBlocked ;;
-    BugWrongDoesNotSpend)     echo WrongAttemptIsCharged ;;
-    BugRecoveryWithoutSecret) echo BudgetRisesOnlyWithItsSecret ;;
+    BugUseWhenBlocked)        target=NoAuthWhenBlocked ;;
+    BugWrongDoesNotSpend)     target=WrongAttemptIsCharged ;;
+    BugRecoveryWithoutSecret) target=BudgetRisesOnlyWithItsSecret ;;
     # SET PIN RETRIES raising a budget with no status, under the user's, or to a
     # count other than the maximum it sets.
-    BugSetRetriesWithoutAdmin)      echo BudgetRisesOnlyWithItsSecret ;;
-    BugSetRetriesOnUserStatus)      echo BudgetRisesOnlyWithItsSecret ;;
-    BugSetRetriesRefillsOldMaximum) echo CountWithinMaximum ;;
-    BugSetRetriesKeepsCount) echo CountWithinMaximum ;;
+    BugSetRetriesWithoutAdmin)      target=BudgetRisesOnlyWithItsSecret ;;
+    BugSetRetriesOnUserStatus)      target=BudgetRisesOnlyWithItsSecret ;;
+    BugSetRetriesRefillsOldMaximum) target=CountWithinMaximum ;;
+    BugSetRetriesKeepsCount) target=CountWithinMaximum ;;
     BugPivSetRetriesWithoutMgm|BugPivSetRetriesWithoutPin|BugResetRetryWithoutAdmin|\
     BugResetCodeWithoutAdmin|BugKdfWithoutAdmin|BugKdfWithKeys)
-        echo BudgetRisesOnlyWithItsSecret ;;
+        target=BudgetRisesOnlyWithItsSecret ;;
   esac
 }
 LATTICE_INV=(NoAuthWhenBlocked WrongAttemptIsCharged BudgetRisesOnlyWithItsSecret CountWithinMaximum)
@@ -648,14 +659,7 @@ emit_lattice() { # $1 = cfg, $2 = switch (""), $3 = 1 for solo, $4 = 1 for induc
     done
     echo "INVARIANTS"
     echo "    TypeOK"
-    if [ -n "$on" ] && [ "$solo" = 1 ]; then
-      echo "    $(lattice_target "$on")"
-    elif [ -n "$on" ]; then
-      local t; t=$(lattice_target "$on"); echo "    $t"
-      for i in "${LATTICE_INV[@]}"; do [ "$i" = "$t" ] || echo "    $i"; done
-    else
-      for i in "${LATTICE_INV[@]}"; do echo "    $i"; done
-    fi
+    emit_invariants lattice_target "$on" "$solo" "" "${LATTICE_INV[@]}"
   } > "$out"
 }
 emit_lattice Lattice.cfg ""
@@ -682,17 +686,17 @@ POLICY_BUGS=(BugPivPolicyIgnored BugPivAlwaysDoesNotSpend
 
 policy_target() {
   case "$1" in
-    BugPivPolicyIgnored)          echo PivOperationNeedsSlotPolicy ;;
-    BugPivAlwaysDoesNotSpend)     echo PivAlwaysSpendsFreshness ;;
-    BugPgpAttributeKeepsKey)      echo AttributeChangeInvalidatesTheKey ;;
-    BugOathCodeIgnored)           echo OathCredentialNeedsItsGates ;;
-    BugOathTouchIgnored)          echo OathCredentialNeedsItsGates ;;
-    BugOtpCodeIgnored)            echo OtpSlotMutationNeedsItsCode ;;
-    BugOtpCounterRepeats)         echo OtpCounterNeverRepeats ;;
-    BugOtpPressTypesUnpersisted)  echo OtpCounterNeverRepeats ;;
-    BugOtpBootKeepsPosition)      echo OtpCounterNeverRepeats ;;
-    BugOtpSwapKeepsSession)       echo OtpCounterNeverRepeats ;;
-    BugNeverSlotOwesASpend)       echo PivAlwaysSpendsFreshness ;;
+    BugPivPolicyIgnored)          target=PivOperationNeedsSlotPolicy ;;
+    BugPivAlwaysDoesNotSpend)     target=PivAlwaysSpendsFreshness ;;
+    BugPgpAttributeKeepsKey)      target=AttributeChangeInvalidatesTheKey ;;
+    BugOathCodeIgnored)           target=OathCredentialNeedsItsGates ;;
+    BugOathTouchIgnored)          target=OathCredentialNeedsItsGates ;;
+    BugOtpCodeIgnored)            target=OtpSlotMutationNeedsItsCode ;;
+    BugOtpCounterRepeats)         target=OtpCounterNeverRepeats ;;
+    BugOtpPressTypesUnpersisted)  target=OtpCounterNeverRepeats ;;
+    BugOtpBootKeepsPosition)      target=OtpCounterNeverRepeats ;;
+    BugOtpSwapKeepsSession)       target=OtpCounterNeverRepeats ;;
+    BugNeverSlotOwesASpend)       target=PivAlwaysSpendsFreshness ;;
   esac
 }
 POLICY_INV=(PivOperationNeedsSlotPolicy PivAlwaysSpendsFreshness
@@ -718,14 +722,7 @@ emit_policy() { # $1 = cfg, $2 = switch (""), $3 = 1 for solo
     done
     echo "INVARIANTS"
     echo "    TypeOK"
-    if [ -n "$on" ] && [ "$solo" = 1 ]; then
-      echo "    $(policy_target "$on")"
-    elif [ -n "$on" ]; then
-      local t; t=$(policy_target "$on"); echo "    $t"
-      for i in "${POLICY_INV[@]}"; do [ "$i" = "$t" ] || echo "    $i"; done
-    else
-      for i in "${POLICY_INV[@]}"; do echo "    $i"; done
-    fi
+    emit_invariants policy_target "$on" "$solo" "" "${POLICY_INV[@]}"
   } > "$out"
 }
 emit_policy Policies.cfg ""
@@ -744,10 +741,10 @@ ADMIN_BUGS=(BugAdminGateable BugPrivilegedOpUngated BugLockWriteResetsCaps
 
 admin_target() {
   case "$1" in
-    BugAdminGateable)        echo AdminSurfaceAlwaysReachable ;;
-    BugPrivilegedOpUngated)  echo PrivilegedOpNeedsPresence ;;
-    BugLockWriteResetsCaps)  echo DisableSetSurvivesLockWrite ;;
-    BugMaskIsCosmetic)       echo DisabledAppletNeverDispatches ;;
+    BugAdminGateable)        target=AdminSurfaceAlwaysReachable ;;
+    BugPrivilegedOpUngated)  target=PrivilegedOpNeedsPresence ;;
+    BugLockWriteResetsCaps)  target=DisableSetSurvivesLockWrite ;;
+    BugMaskIsCosmetic)       target=DisabledAppletNeverDispatches ;;
   esac
 }
 ADMIN_INV=(AdminSurfaceAlwaysReachable PrivilegedOpNeedsPresence
@@ -765,14 +762,7 @@ emit_admin() { # $1 = cfg, $2 = switch (""), $3 = 1 for solo
     done
     echo "INVARIANTS"
     echo "    TypeOK"
-    if [ -n "$on" ] && [ "$solo" = 1 ]; then
-      echo "    $(admin_target "$on")"
-    elif [ -n "$on" ]; then
-      local t; t=$(admin_target "$on"); echo "    $t"
-      for i in "${ADMIN_INV[@]}"; do [ "$i" = "$t" ] || echo "    $i"; done
-    else
-      for i in "${ADMIN_INV[@]}"; do echo "    $i"; done
-    fi
+    emit_invariants admin_target "$on" "$solo" "" "${ADMIN_INV[@]}"
   } > "$out"
 }
 emit_admin Admin.cfg ""
@@ -789,9 +779,9 @@ DISP_BUGS=(BugPadSubstitutesForCard BugPreScreenTouchApproves BugAnyTapApproves)
 
 disp_target() {
   case "$1" in
-    BugPadSubstitutesForCard)  echo ConfirmNamesTheOperation ;;
-    BugPreScreenTouchApproves) echo StaleTouchApprovesNothing ;;
-    BugAnyTapApproves)         echo OnlyAllowConfirms ;;
+    BugPadSubstitutesForCard)  target=ConfirmNamesTheOperation ;;
+    BugPreScreenTouchApproves) target=StaleTouchApprovesNothing ;;
+    BugAnyTapApproves)         target=OnlyAllowConfirms ;;
   esac
 }
 DISP_INV=(ConfirmNamesTheOperation StaleTouchApprovesNothing OnlyAllowConfirms)
@@ -807,14 +797,7 @@ emit_disp() { # $1 = cfg, $2 = switch (""), $3 = 1 for solo
     done
     echo "INVARIANTS"
     echo "    TypeOK"
-    if [ -n "$on" ] && [ "$solo" = 1 ]; then
-      echo "    $(disp_target "$on")"
-    elif [ -n "$on" ]; then
-      local t; t=$(disp_target "$on"); echo "    $t"
-      for i in "${DISP_INV[@]}"; do [ "$i" = "$t" ] || echo "    $i"; done
-    else
-      for i in "${DISP_INV[@]}"; do echo "    $i"; done
-    fi
+    emit_invariants disp_target "$on" "$solo" "" "${DISP_INV[@]}"
   } > "$out"
 }
 emit_disp Display.cfg ""
@@ -830,9 +813,9 @@ BOOT_BUGS=(BugRekeyKeepsTheMarker BugMarkerBeforeScrub BugPartialLockCarry)
 
 boot_target() {
   case "$1" in
-    BugRekeyKeepsTheMarker) echo MarkerNeverLies ;;
-    BugMarkerBeforeScrub)   echo MarkerNeverLies ;;
-    BugPartialLockCarry)    echo TheWholeLockRides ;;
+    BugRekeyKeepsTheMarker) target=MarkerNeverLies ;;
+    BugMarkerBeforeScrub)   target=MarkerNeverLies ;;
+    BugPartialLockCarry)    target=TheWholeLockRides ;;
   esac
 }
 BOOT_INV=(MarkerNeverLies TheWholeLockRides)
@@ -842,7 +825,7 @@ emit_boot() { # cfg, switch (""), 1 for solo, scratch2 (TRUE), 1 for induction
   # The write/re-arm ORDER arm, off unless the caller asks for it: `order` splits
   # the lazy re-key into two steps and `wfirst` picks which half lands first.
   # `only` names the one invariant such a row checks -- it arms no BOOT_BUGS
-  # switch, so neither branch below has a target to derive for it.
+  # switch, so the selector cannot derive a target for it.
   local order=${order:-FALSE} wfirst=${wfirst:-FALSE} only=${only:-}
   {
     echo "\\* Generated by formal/gen-configs.sh -- do not edit by hand."
@@ -858,16 +841,7 @@ emit_boot() { # cfg, switch (""), 1 for solo, scratch2 (TRUE), 1 for induction
     done
     echo "INVARIANTS"
     echo "    TypeOK"
-    if [ -n "$only" ]; then
-      echo "    $only"
-    elif [ -n "$on" ] && [ "$solo" = 1 ]; then
-      echo "    $(boot_target "$on")"
-    elif [ -n "$on" ]; then
-      local t; t=$(boot_target "$on"); echo "    $t"
-      for i in "${BOOT_INV[@]}"; do [ "$i" = "$t" ] || echo "    $i"; done
-    else
-      for i in "${BOOT_INV[@]}"; do echo "    $i"; done
-    fi
+    emit_invariants boot_target "$on" "$solo" "$only" "${BOOT_INV[@]}"
   } > "$out"
 }
 emit_boot Boot.cfg ""
@@ -903,9 +877,9 @@ TRANS_BUGS=(BugContIgnoresChannel BugContIgnoresSeq BugInitLenUnchecked)
 
 trans_target() {
   case "$1" in
-    BugContIgnoresChannel) echo NoCrossChannelSplice ;;
-    BugContIgnoresSeq)     echo NoSequenceGap ;;
-    BugInitLenUnchecked)   echo NoBufferOverrun ;;
+    BugContIgnoresChannel) target=NoCrossChannelSplice ;;
+    BugContIgnoresSeq)     target=NoSequenceGap ;;
+    BugInitLenUnchecked)   target=NoBufferOverrun ;;
   esac
 }
 TRANS_INV=(NoCrossChannelSplice NoSequenceGap NoBufferOverrun)
@@ -938,14 +912,7 @@ emit_trans() { # $1 = cfg, $2 = switch (""), $3 = 1 for solo
     done
     echo "INVARIANTS"
     echo "    TypeOK"
-    if [ -n "$on" ] && [ "$solo" = 1 ]; then
-      echo "    $(trans_target "$on")"
-    elif [ -n "$on" ]; then
-      local t; t=$(trans_target "$on"); echo "    $t"
-      for i in "${TRANS_INV[@]}"; do [ "$i" = "$t" ] || echo "    $i"; done
-    else
-      for i in "${TRANS_INV[@]}"; do echo "    $i"; done
-    fi
+    emit_invariants trans_target "$on" "$solo" "" "${TRANS_INV[@]}"
   } > "$out"
 }
 emit_trans Transport.cfg ""

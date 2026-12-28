@@ -123,6 +123,46 @@ both the original ID and the equivalent revision in the current history.
 The SHA-256 digest covers the prepared model inputs, including local edits.
 Changing those inputs requires fresh records for both tiers.
 
+### Parallel runs
+
+From the repository root in `nix develop`, choose a new output directory
+for each trial. The plan uses the last recorded times. Its estimate assumes
+the searches keep the same speed when they share the machine.
+
+```sh
+python scripts/formal/parallel_tlc.py --plan --safety-shards 2
+python scripts/formal/parallel_tlc.py --output target/tlc-trial --safety-shards 2
+```
+
+The runner starts one, two or three safety processes and one liveness
+process. It uses four workers per JVM if the machine can spare four slots
+per concurrent JVM plus two extra, with at least ten slots in total.
+Each slot needs one CPU and 2 GiB of memory within the cgroup limits.
+Smaller hosts use two workers per JVM. Set `--workers 2`, `--workers 4` or
+`--workers 6` to pin the count. The plan reports this choice and keeps
+the original timings for the estimate.
+
+With the usual heap limits, two safety processes and liveness can use
+20 GiB of Java heap in total. Three plus liveness can use 24 GiB.
+Leave room for the rest of the JVMs, the OS and the state files on disk.
+Use `--defer-liveness` to run liveness after safety or use the sequential
+commands above. Keep the checkout and toolchain unchanged during a trial.
+
+Each process has its own output, state files and log. If a process fails,
+the runner stops its peers and keeps the logs. On success, review
+`target/tlc-trial/report.md` for elapsed time including validation,
+individual process times and the sum of configuration times. Keep
+`session.json` and the logs together. The session records the original
+schedule even after the recorded times change.
+
+To replace both tiers, run the following command before changing commits.
+It checks the session and logs again, rebuilds the record and verifies it
+before replacing `formal/runs.toml`. A partial run cannot be recorded.
+
+```sh
+python scripts/formal/parallel_tlc.py --record target/tlc-trial
+```
+
 ## Recorded runs
 
 The [run records](https://github.com/RS-Key/RS-Key/blob/main/formal/runs.toml)

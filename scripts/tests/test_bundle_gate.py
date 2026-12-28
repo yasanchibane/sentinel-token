@@ -2,6 +2,7 @@
 # Copyright (C) 2026 RS-Key contributors
 """Check bundle claims, artifact identity and mutation evidence on the shipped roster."""
 
+import functools
 import json
 import os
 import pathlib
@@ -67,7 +68,8 @@ def method_targets(doc):
                     yield found, found.relative_to(ROOT)
 
 
-def tree(tmp_path):
+@functools.cache
+def fixture_files():
     """A checkout carrying EVERY real bundle, the registry, every artifact and
     every file a method row's `artifact` names.
 
@@ -80,19 +82,23 @@ def tree(tmp_path):
     fixture without it would report a missing page in every case here — the
     fixture asserted instead of the rule.
     """
-    for fixed in (bundle_gate.REGISTRY, bundle_gate.SLICE):
-        (tmp_path / fixed).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / fixed, tmp_path / fixed)
+    paths = {name: ROOT / name for name in (bundle_gate.REGISTRY, bundle_gate.SLICE)}
     for relative in bundle_gate.bundles(ROOT):
-        (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / relative, tmp_path / relative)
+        paths[relative] = ROOT / relative
         doc = tomllib.loads((ROOT / relative).read_text())
-        artifacts = [(ROOT / row["path"], row["path"]) for row in doc["artifact"]]
-        for source, name in artifacts + list(method_targets(doc)):
-            target = tmp_path / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            # Method targets are evidence bytes. This slice cannot run the generator.
-            shutil.copyfile(source, target)
+        for row in doc["artifact"]:
+            paths[pathlib.Path(row["path"])] = ROOT / row["path"]
+        for source, name in method_targets(doc):
+            paths[name] = source
+    return tuple((name, path.read_bytes()) for name, path in paths.items())
+
+
+def tree(tmp_path):
+    # Share only the immutable input bytes. Each mutation needs its own files.
+    for name, contents in fixture_files():
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(contents)
     return tmp_path
 
 
@@ -113,6 +119,44 @@ def edit(root, old, new, count=1):
 
 def findings(root):
     return bundle_gate.audit(root)[0]
+
+
+def test_each_audit_reads_its_own_bundle_and_registry_once(tmp_path, monkeypatch):
+    root = tree(tmp_path)
+    seen = []
+    read = pathlib.Path.read_text
+
+    def observe(path, *args, **kwargs):
+        if path in (root / bundle_gate.BUNDLE, root / bundle_gate.REGISTRY):
+            seen.append(path)
+        return read(path, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "read_text", observe)
+    assert findings(root) == []
+    assert seen.count(root / bundle_gate.REGISTRY) == seen.count(root / bundle_gate.BUNDLE) == 1
+    (root / bundle_gate.BUNDLE).write_text("=[")
+    assert any("not readable as TOML" in p for p in findings(root))
+
+
+def test_declaration_cache_tracks_text_and_owns_no_mutable_answers(tmp_path, monkeypatch):
+    source = tmp_path / "source.rs"
+    text = "#[test]\nfn first_probe() {}\n"
+    source.write_text(text)
+    lex = bundle_gate.gate_lines.rust_code
+    seen = []
+
+    def observe(code):
+        seen.append(code)
+        return lex(code)
+
+    monkeypatch.setattr(bundle_gate.gate_lines, "rust_code", observe)
+    items, _, tests = bundle_gate.declarations(source)
+    items.clear()
+    tests.clear()
+    assert bundle_gate.declarations(source) == (["first_probe"], set(), {"first_probe"})
+    source.write_text(text.replace("first", "other"))
+    assert bundle_gate.declarations(source) == (["other_probe"], set(), {"other_probe"})
+    assert len(seen) == 2
 
 
 def test_the_real_bundle_is_green():

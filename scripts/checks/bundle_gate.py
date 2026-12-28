@@ -600,7 +600,15 @@ def declarations(target: pathlib.Path) -> tuple[list[str], set[str], set[str]]:
     and `crates/rsk-mldsa/src/testvectors.rs::KeyGenKat` is the struct they sit
     in. A table of inputs is the input, not the check.
     """
-    code = gate_lines.rust_code(target.read_text(encoding="utf-8", errors="replace"))
+    names, proofs, tests = rust_items(target.read_text(encoding="utf-8", errors="replace"))
+    return list(names), set(proofs), set(tests)
+
+
+# Multiple rows can name the same file. Key on the source itself so an edit
+# between audits, including a same-size rewrite, always gets a fresh parse.
+@functools.lru_cache(maxsize=128)
+def rust_items(source):
+    code = gate_lines.rust_code(source)
     lines = code.splitlines()
     names, proofs, tests = [], set(), set()
     for match in DECLARED.finditer(code):
@@ -613,7 +621,7 @@ def declarations(target: pathlib.Path) -> tuple[list[str], set[str], set[str]]:
             if UNIT_TEST.search(lines[above]):
                 tests.add(name)
             above -= 1
-    return names, proofs, tests
+    return tuple(names), frozenset(proofs), frozenset(tests)
 
 
 def definitions(target: pathlib.Path) -> set[str]:
@@ -1347,20 +1355,26 @@ def log_integers(root: pathlib.Path, target: str, cache: dict) -> frozenset[str]
     return cache[target]
 
 
-def parsed(root: pathlib.Path, bundle: pathlib.Path) -> dict | None:
-    """The bundle, or `None` if TOML cannot read it.
-
-    Both passes below walk EVERY bundle, and a file the glob found and tomllib
-    cannot parse must not take the row down with a traceback: `audit_one` already
-    reports it as a finding, and this pass has nothing to add.
-    """
+def parsed(root: pathlib.Path, bundle: pathlib.Path, findings=None) -> dict | None:
+    """Standalone log readers skip corrupt bundles. The audit reports each once."""
+    path = root / bundle
+    if not path.is_file():
+        if findings is not None:
+            findings.append(f"{bundle}: no such bundle")
+        return None
     try:
-        return tomllib.loads((root / bundle).read_text(encoding="utf-8"))
-    except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError):
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError) as broken:
+        if findings is not None:
+            findings.append(f"{bundle}: is not readable as TOML — {broken}")
         return None
 
 
-def log_corpus(root: pathlib.Path) -> tuple[set[str], dict[str, set[str]], dict[str, set[str]]]:
+def documents(root):
+    return {path: doc for path in bundles(root) if (doc := parsed(root, path)) is not None}
+
+
+def log_corpus(root: pathlib.Path, *, docs=None) -> tuple[set[str], dict[str, set[str]], dict[str, set[str]]]:
     """The bundled logs, indexed the three ways a leaf can name one.
 
     Tree-wide and not per bundle: `SEC-FIDO-006B` quotes a log `SEC-FIDO-001`
@@ -1371,9 +1385,10 @@ def log_corpus(root: pathlib.Path) -> tuple[set[str], dict[str, set[str]], dict[
     paths: set[str] = set()
     by_name: dict[str, set[str]] = {}
     by_configuration: dict[str, set[str]] = {}
-    for bundle in bundles(root):
-        doc = parsed(root, bundle)
-        for row in (doc or {}).get("artifact", []):
+    if docs is None:
+        docs = documents(root)
+    for doc in docs.values():
+        for row in doc.get("artifact", []):
             if not isinstance(row, dict):
                 continue
             target = str(row.get("path", ""))
@@ -1425,7 +1440,7 @@ def quoted_join(doc: dict, bundle: pathlib.Path, key: str, value: str, corpus) -
     return set(), {}
 
 
-def quoted_numbers(root: pathlib.Path, findings: list[str]) -> tuple[int, int]:
+def quoted_numbers(root: pathlib.Path, findings: list[str], *, docs=None) -> tuple[int, int]:
     """A number printed next to a log must occur in that log.
 
     The narrow, measured version of that sentence. `assurance/configurations.toml`
@@ -1439,13 +1454,12 @@ def quoted_numbers(root: pathlib.Path, findings: list[str]) -> tuple[int, int]:
     holds; or that an unjoined number is right. 198 of the tree's 492
     measurement-shaped numbers reach a log, and the rest name no artifact at all.
     """
-    corpus = log_corpus(root)
+    if docs is None:
+        docs = documents(root)
+    corpus = log_corpus(root, docs=docs)
     cache: dict[str, frozenset[str]] = {}
     checked, joins = 0, set()
-    for bundle in bundles(root):
-        doc = parsed(root, bundle)
-        if doc is None:
-            continue
+    for bundle, doc in docs.items():
         for key, value in walk(doc):
             if not isinstance(value, str):
                 continue
@@ -1488,7 +1502,7 @@ def bundles(root: pathlib.Path) -> list[pathlib.Path]:
 
 
 def orphan_evidence(
-    root: pathlib.Path, findings: list[str], store_floor: int = STORE_FLOOR
+    root: pathlib.Path, findings: list[str], store_floor: int = STORE_FLOOR, *, docs=None
 ) -> int:
     """Every file under [`STORE`] is the `path` of some `[[artifact]]` row.
 
@@ -1518,10 +1532,12 @@ def orphan_evidence(
     [`quoted_join`] already had to un-widen for its own reason.
     """
     store = root / STORE
+    if docs is None:
+        docs = documents(root)
     cited = {
         str(row.get("path", ""))
-        for bundle in bundles(root)
-        for row in (parsed(root, bundle) or {}).get("artifact", [])
+        for doc in docs.values()
+        for row in doc.get("artifact", [])
         if isinstance(row, dict)
     }
     # Directories are not walked as evidence and are not exempted either: the
@@ -1572,13 +1588,22 @@ def audit(
             " that unclosed itself with this row green"
         )
     summaries = []
+    docs = {}
+    known = None
     for bundle in roster:
-        one, summary = audit_one(root, bundle)
+        doc = parsed(root, bundle, findings)
+        if doc is None:
+            continue
+        docs[bundle] = doc
+        if known is None:
+            registry = tomllib.loads((root / REGISTRY).read_text(encoding="utf-8"))
+            known = {entry["id"] for entry in registry.get("property", [])}
+        one, summary = audit_one(root, bundle, doc, known)
         findings.extend(one)
         if summary:
             summaries.append(summary)
-    stored = orphan_evidence(root, findings, store_floor)
-    quoted, joins = quoted_numbers(root, findings)
+    stored = orphan_evidence(root, findings, store_floor, docs=docs)
+    quoted, joins = quoted_numbers(root, findings, docs=docs)
     # The floor is the rule's own non-degeneracy row. Every clause of
     # [`quoted_join`] can stop matching without a single finding being lost —
     # the numbers simply stop being read — and the summary line would say the
@@ -1595,21 +1620,8 @@ def audit(
     return findings, "bundle-gate: ok — " + "; ".join(summaries)
 
 
-def audit_one(root: pathlib.Path, bundle: pathlib.Path) -> tuple[list[str], str]:
-    root = pathlib.Path(root)
+def audit_one(root: pathlib.Path, bundle: pathlib.Path, doc: dict, known: set[str]) -> tuple[list[str], str]:
     findings: list[str] = []
-    path = root / bundle
-    if not path.is_file():
-        return [f"{bundle}: no such bundle"], ""
-    try:
-        doc = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as broken:
-        # A file the glob found and TOML cannot read is a finding and not a
-        # crash: the roster is the directory, so anything dropped in is audited,
-        # and an unreadable one must say so rather than take the row down with a
-        # traceback nobody attributes to a bundle.
-        return [f"{bundle}: is not readable as TOML — {broken}"], ""
-
     for group in GROUPS:
         if group not in doc:
             findings.append(f"{bundle}: group `{group}` is missing")
@@ -1635,8 +1647,6 @@ def audit_one(root: pathlib.Path, bundle: pathlib.Path) -> tuple[list[str], str]
                 if not (any(k.startswith(stem) for k in row) if stem else field in row):
                     findings.append(f"{where}: no `{field}` — the contract names it")
 
-    registry = tomllib.loads((root / REGISTRY).read_text(encoding="utf-8"))
-    known = {entry["id"] for entry in registry.get("property", [])}
     subject = doc.get("property", {}).get("id")
     if subject not in known:
         findings.append(f"{bundle}: property `{subject}` is in no row of {REGISTRY}")

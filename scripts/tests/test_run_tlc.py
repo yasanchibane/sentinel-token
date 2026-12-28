@@ -29,6 +29,8 @@ import tomllib
 
 import pytest
 
+import parallel_tlc
+
 pytestmark = pytest.mark.assurance
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -1145,7 +1147,7 @@ def rows_of(result) -> list[str]:
     ]
 
 
-def test_the_shards_of_the_safety_tier_are_a_partition_of_it(fake_tlc):
+def test_the_shards_of_the_safety_tier_are_a_partition_of_it(fake_tlc, monkeypatch):
     """The property sharding silently breaks: a configuration no shard runs is a
     row nobody watches, and a matrix of green shards says nothing about it.
 
@@ -1153,6 +1155,7 @@ def test_the_shards_of_the_safety_tier_are_a_partition_of_it(fake_tlc):
     that is the tier it shards. The roster comes from `--tiers`, so this cannot
     drift from the runner's own answer.
     """
+    monkeypatch.setenv("LC_ALL", "C")
     tiers = subprocess.run(
         [str(RUNNER), "--tiers"], cwd=RUNNER.parent, capture_output=True, text=True
     )
@@ -1162,7 +1165,10 @@ def test_the_shards_of_the_safety_tier_are_a_partition_of_it(fake_tlc):
         if line.startswith("safety:")
     )
     shards = [rows_of(run(fake_tlc, "safety", GREEN, shard=f"{i}/3")) for i in (1, 2, 3)]
+    listed = {line.split(":")[0]: line.split()[1:] for line in tiers.stdout.splitlines()}
+    plan = parallel_tlc.schedule(listed, parallel_tlc.costs(ROOT), 3)
     for i, mine in enumerate(shards, 1):
+        assert mine == plan[f"safety-{i}"]
         assert mine, f"shard {i}/3 ran nothing"
         assert len(set(mine)) == len(mine), f"shard {i}/3 ran a configuration twice"
     ran = [cfg for mine in shards for cfg in mine]

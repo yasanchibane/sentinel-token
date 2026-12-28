@@ -54,6 +54,7 @@ import pytest
 
 import conftest
 import gate_lines
+import gate_resources
 from gate_tables import BOARD_TABLES, GATES, NAMED, tables
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -413,6 +414,207 @@ def test_the_mutation_tables_are_collected():
         runs = [m.group(1) for line in code for m in COLLECTS.finditer(line)]
         assert any("scripts" in words and select in words and "-o gate_suite=true" in words
                    for words in runs), (runner, runs)
+
+
+@pytest.mark.parametrize("runner", RUNNERS)
+def test_overlap_preserves_every_invocation(tmp_path, runner):
+    probe = r"""
+slots=16
+export RSK_CLI_SOURCE=cli RSK_TUI_SOURCE=tui
+run_tests() { run "$@"; }
+run() {
+  local row
+  if [[ $1 == 'generated TLC configs' ]]; then
+    [[ $# == 5 && $5 == "$matrix" && -d $matrix ]]
+    set -- "$1" "$2" "$3" "$4" '<matrix>'
+  fi
+  printf -v row "%q " "$@"
+  printf '%s\n' "$row" >> "$TMPDIR/events"
+}
+"""
+    marker = 'run "workflow lint"' if runner == "check.sh" else 'run "toolchain TCB registry"'
+    script = runner_sh(runner).replace(marker, probe + marker, 1)
+    events = tmp_path / "events"
+
+    def commands(overlap, jobs):
+        events.unlink(missing_ok=True)
+        env = dict(os.environ, RSK_TEST_JOBS=jobs, RSK_GATE_OVERLAP=overlap,
+                   TMPDIR=str(tmp_path), HOST_TARGET="local-test")
+        subprocess.run(["bash", "-c", script, str(HERE / runner)], env=env,
+                       text=True, capture_output=True, timeout=12, check=True)
+        return sorted(events.read_text().splitlines())
+
+    for jobs in ("4", "8"):
+        fast = commands("1", jobs)
+        chunk = " --maxschedchunk=1"
+        tuned = [line for line in fast if chunk in line]
+        if runner == "check-assurance.sh" and jobs == "8":
+            assert len(tuned) == 1 and "-m assurance " in tuned[0]
+        else:
+            assert not tuned
+        assert [line.replace(chunk, "") for line in fast] == commands("0", jobs)
+
+
+@pytest.mark.parametrize("runner,background,foreground", [
+    ("check.sh", "assurance-trace image identity", "build firmware (2M)"),
+    ("check.sh", "fuzz targets alive", "clippy (host tests)"),
+    ("check-assurance.sh", "pytest (assurance scripts)", "assurance registry"),
+])
+@pytest.mark.parametrize("fault,status", [
+    ("none", 0), ("worker", 47), ("main", 42), ("cancel", 143),
+    ("serial", 0), ("small", 0), ("disabled", 0),
+])
+def test_optional_overlap(tmp_path, runner, background, foreground, fault, status):
+    probe = r"""
+slots=12
+if [[ $FAULT == small ]]; then slots=2; fi
+export RSK_CLI_SOURCE=cli RSK_TUI_SOURCE=tui
+await_file() {
+  for i in {1..200}; do
+    if [[ -f $1 ]]; then return 0; fi
+    sleep .01
+  done
+  echo "timeout: $1" >&2
+  exit 91
+}
+run_tests() { :; }
+run() {
+  if [[ $1 == "$BACKGROUND" ]]; then
+    echo "$1" >> "$TMPDIR/events"
+    if [[ $1 == pytest* ]]; then test -d "$RSK_TLC_MATRIX"; fi
+    if [[ $1 == 'fuzz targets alive' ]]; then test -d "$fuzz_dir"; fi
+    if [[ $1 == 'assurance-trace image identity' ]]; then test -d "$trace_dir"; fi
+    if [[ $FAULT == serial || $FAULT == small || $FAULT == disabled ]]; then
+      test "$BASHPID" = "$$"
+      return
+    fi
+    trap 'touch "$TMPDIR/stopped"; exit 143' TERM
+    touch "$TMPDIR/started"
+    await_file "$TMPDIR/foreground"
+    if [[ $FAULT == worker ]]; then return 47; fi
+    if [[ $FAULT == main || $FAULT == cancel ]]; then
+      while true; do sleep .05; done
+    fi
+  elif [[ $1 == "$FOREGROUND" ]]; then
+    echo "$1" >> "$TMPDIR/events"
+    if [[ $FAULT == serial || $FAULT == small || $FAULT == disabled ]]; then return 0; fi
+    await_file "$TMPDIR/started"
+    touch "$TMPDIR/foreground"
+    if [[ $FAULT == main ]]; then return 42; fi
+    if [[ $FAULT == cancel ]]; then kill -TERM "$$"; fi
+  fi
+}
+"""
+    marker = 'run "workflow lint"' if runner == "check.sh" else 'run "toolchain TCB registry"'
+    script = runner_sh(runner).replace(marker, probe + marker, 1)
+    env = dict(os.environ, RSK_TEST_JOBS="0" if fault == "serial" else "4",
+               RSK_GATE_OVERLAP="0" if fault == "disabled" else "1",
+               FAULT=fault, TMPDIR=str(tmp_path), HOST_TARGET="local-test",
+               FOREGROUND=foreground, BACKGROUND=background)
+    result = subprocess.run(["bash", "-c", script, str(HERE / runner)], env=env,
+                            text=True, capture_output=True, timeout=12)
+    assert result.returncode == status, result.stdout + result.stderr
+    assert sorted((tmp_path / "events").read_text().splitlines()) == sorted([foreground, background])
+    assert ("CHECKS PASSED" in result.stdout) == (status == 0)
+    if fault in {"main", "cancel"}:
+        assert (tmp_path / "stopped").is_file()
+
+
+@pytest.mark.parametrize("quota,memory,slots", [
+    ("max", "max", 18), ("1750000", "max", 17), ("max", str(31 * 1024**3), 15),
+    ("50000", "max", 0), ("1600000", str(16 * 1024**3), 8),
+])
+def test_gate_slots_respect_cgroups(tmp_path, monkeypatch, quota, memory, slots):
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 18, raising=False)
+    monkeypatch.setattr(os, "sysconf", {"SC_PHYS_PAGES": 12 * 1024**2, "SC_PAGE_SIZE": 4096}.__getitem__)
+    (tmp_path / "cpu.max").write_text(f"{quota} 100000")
+    (tmp_path / "memory.max").write_text(memory)
+    assert gate_resources.slots(tmp_path) == slots
+
+
+@pytest.mark.parametrize("slots,configured,fast,expected,shared", [
+    (16, "", "1", 8, True), (15, "", "1", 4, True), (16, "", "0", 4, False),
+    (16, "4", "1", 4, True), (16, "0", "1", 0, False),
+    (15, "8", "1", 8, False), (16, "8", "1", 8, True),
+])
+def test_overlap_worker_budget(slots, configured, fast, expected, shared):
+    script = (HERE / "ci/gate-lib.sh").read_text()
+    script = script[:script.index("slots=$(")] + f"slots={slots}\n" + script[script.index("jobs="):]
+    probe = 'printf "%s " "${GATE_PYTEST_POOL[@]}"; gate_overlap'
+    env = dict(os.environ, RSK_TEST_JOBS=configured, RSK_GATE_OVERLAP=fast)
+    result = subprocess.run(["bash", "-eu", "-c", script + "\n" + probe],
+                            env=env, cwd=ROOT, text=True, capture_output=True)
+    assert result.stdout.split() == ["-n", str(expected), "--max-worker-restart=0"]
+    assert result.returncode == (0 if shared else 1)
+
+
+@pytest.mark.parametrize("fault,status,reason", [
+    ("none", 0, "Checked 8 display cases"),
+    ("deadline", 0, "Checked 8 display cases across 5 processes"),
+    ("duplicate", 1, "incomplete or duplicate"),
+    ("missing", 1, "do not match"),
+    ("fail", 42, "failed case"),
+    ("counts", 1, "totals disagree"),
+    ("custom", 0, "custom runner"),
+    ("small", 0, "ordinary runner"),
+    ("other", 0, "other binary"),
+])
+def test_host_display_runner(tmp_path, fault, status, reason):
+    binary = tmp_path / ("rsk_store-abcd" if fault == "other" else "rsk_display-abcd")
+    binary.write_text("""#!/usr/bin/env python3
+import os, sys
+fault = os.environ["FAULT"]
+if fault == "other":
+    print("other binary")
+elif "--list" in sys.argv:
+    for i in range(8):
+        name = f"case_{0 if fault == 'duplicate' else i}"
+        print("real_inactivity_deadline: test" if fault == "deadline" and i == 0 else name + ": test")
+    print("8 tests, 0 benchmarks")
+else:
+    names = sys.argv[sys.argv.index("--exact")+1:]
+    if "real_inactivity_deadline" in names and len(names) != 1:
+        sys.exit("deadline sharing UI globals")
+    if "case_2" in names and fault == "fail":
+        print("failed case")
+        sys.exit(42)
+    for name in names:
+        if fault != "missing" or name != "case_3":
+            tag = " - should panic" if name == "case_1" else ""
+            print(f"test {name}{tag} ... ok")
+    print(f"test result: ok. {len(names) + (fault == 'counts')} passed; 0 failed; 0 ignored;")
+""")
+    binary.chmod(0o755)
+    probe = r"""
+slots=16
+# The stub executes from the root, even if its absolute path contains spaces.
+PWD=.
+unset CARGO_TARGET_LOCAL_TEST_RUNNER
+if [[ $FAULT == small ]]; then slots=8; fi
+if [[ $FAULT == custom ]]; then export CARGO_TARGET_LOCAL_TEST_RUNNER=custom; fi
+export RSK_CLI_SOURCE=cli RSK_TUI_SOURCE=tui
+run() { :; }
+run_tests() {
+  if [[ $1 != 'test (host)' ]]; then return; fi
+  case $FAULT in
+    custom) test "$CARGO_TARGET_LOCAL_TEST_RUNNER" = custom; echo 'custom runner' ;;
+    small) test -z "${CARGO_TARGET_LOCAL_TEST_RUNNER:-}"; echo 'ordinary runner' ;;
+    *) $CARGO_TARGET_LOCAL_TEST_RUNNER "$BINARY" ;;
+  esac
+}
+"""
+    marker = 'run "workflow lint"'
+    script = runner_sh("check.sh").replace(marker, probe + marker, 1)
+    env = dict(os.environ, RSK_TEST_JOBS="4", RSK_GATE_OVERLAP="1", FAULT=fault,
+               TMPDIR=str(tmp_path), HOST_TARGET="local-test", BINARY=str(binary))
+    result = subprocess.run(["bash", "-c", script, str(HERE / "check.sh")], env=env,
+                            text=True, capture_output=True, timeout=15)
+    assert result.returncode == status, result.stdout + result.stderr
+    assert reason in result.stdout + result.stderr
+    if fault == "none":
+        assert sorted(re.findall(r"^test (case_\d+)(?: - should panic)? \.\.\. ok", result.stdout, re.M)) == [
+            f"case_{i}" for i in range(8)
+        ]
 
 
 @pytest.mark.parametrize("slots,workers,fault,expected", [

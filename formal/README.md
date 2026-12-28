@@ -60,6 +60,12 @@ explains how to record complete tiers. A RED negative control must
 exhibit the intended defect. An unexpected invariant, timeout or tool
 failure cannot count as success.
 
+For a parallel run of both tiers, use the
+[parallel runner](../scripts/formal/parallel_tlc.py) from the repository root.
+Start with `python scripts/formal/parallel_tlc.py --plan --safety-shards 2`.
+The [model guide](../docs/formal.md#parallel-runs) covers resource limits,
+reviewing the trial and recording both tiers together.
+
 ## Interpreting a result
 
 - **Safety.** The flash claims apply at quiescent states. `PowerCut`
