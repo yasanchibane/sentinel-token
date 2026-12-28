@@ -139,14 +139,13 @@ const fn scaled_coverage(bitmap: &Bitmap, x: i32, y: i32, size: i32) -> u8 {
 // These are all fixed sizes painted by the UI, including the four success-pop
 // frames. One byte stores a coverage and a run of up to 16 pixels.
 const FIXED_SIZES: [u16; 14] = [12, 13, 14, 16, 18, 20, 22, 28, 29, 32, 34, 36, 40, 44];
-const MARK: u32 = 1 << Glyph::Mark as usize;
 const FIXED_GLYPHS: [u32; FIXED_SIZES.len()] = [
     0x000100,
     0x010002,
-    0xffffff | MARK,
+    0x01ff_ffff,
     0xffffff,
     0xffffff,
-    0x000806 | (1 << Glyph::Back as usize),
+    0x000a06,
     0xffffff,
     0xffffff,
     0x010002,

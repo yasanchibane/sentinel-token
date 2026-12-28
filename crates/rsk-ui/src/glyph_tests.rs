@@ -425,10 +425,14 @@ fn runtime_bitmap_selection_prefers_the_larger_tie_in_either_table_order() {
 
 #[test]
 fn status_bar_and_keypad_icons_have_precomputed_runs() {
-    assert!(fixed_coverage(Glyph::Mark, 14).is_some());
-    assert!(fixed_coverage(Glyph::Check, 20).is_some());
-    assert!(fixed_coverage(Glyph::Backspace, 20).is_some());
-    assert!(fixed_coverage(Glyph::Back, 20).is_some());
+    for glyph in ALL {
+        assert!(fixed_coverage(glyph, 14).is_some(), "{glyph:?}");
+        let keypad = matches!(
+            glyph,
+            Glyph::Check | Glyph::Backspace | Glyph::Back | Glyph::Globe
+        );
+        assert_eq!(fixed_coverage(glyph, 20).is_some(), keypad, "{glyph:?}");
+    }
 }
 
 #[test]
