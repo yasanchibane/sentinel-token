@@ -115,6 +115,47 @@ fn dismissed_setup_never_asks_for_a_card_pin_or_prepares_the_card() {
 }
 
 #[test]
+fn each_recovery_row_requests_the_right_code_before_any_write() {
+    use Reference::{Admin, Reset, User};
+    let env = Env::new();
+    let cancel = center(rsk_ui::PIN_CANCEL_RECT);
+    for (index, current, next) in [
+        (0, User, Some(User)),
+        (1, Admin, Some(Admin)),
+        (2, Admin, Some(Reset)),
+        (3, Admin, None),
+        (4, Admin, Some(User)),
+        (5, Reset, Some(User)),
+    ] {
+        let mut points = vec![row(index)];
+        let digits = if index == 0 { PW1_DEFAULT } else { PW3_DEFAULT };
+        points.extend(pin_entry(digits));
+        points.push(if next.is_some() { cancel } else { back() });
+        let mut ui = env.ui(taps(&points));
+        env.local(&mut ui).pgp_pins();
+        assert!(ui.touch.0.is_empty(), "row {index}");
+        assert_eq!(ui.hooks.card_changed, 0);
+
+        let mut expected = env.ui(taps(&[cancel, cancel]));
+        assert!(env.local(&mut expected).pgp_code(current).is_none());
+        assert!(
+            ui.panel
+                .frame_hashes
+                .contains(&expected.panel.raster_hash()),
+            "current code, row {index}"
+        );
+        if let Some(new) = next {
+            assert!(env.local(&mut expected).pgp_new(new).is_none());
+            assert_eq!(
+                ui.panel.raster_hash(),
+                expected.panel.raster_hash(),
+                "new code, row {index}"
+            );
+        }
+    }
+}
+
+#[test]
 fn recovery_rows_require_the_right_reference_and_commit_only_the_confirmed_value() {
     let env = Env::new();
     let user = b"135791";
