@@ -53,6 +53,44 @@ fn parse(der: &[u8]) -> X509Certificate<'_> {
 }
 
 #[test]
+fn self_signed_leaf_carries_the_exported_key_serial_and_signer_response() {
+    let (signer, point) = key(Curve::Ed25519, 11);
+    let spki = Spki::Rfc8410 {
+        curve: Curve::Ed25519,
+        point: &point,
+    };
+    let mut exported = [0; MAX_CERT];
+    let size = public_key_der(&spki, &mut exported).unwrap();
+    let mut out = [0; MAX_CERT];
+    let serial = [0x42; 20];
+    let mut signed = Vec::new();
+    let count = self_signed_leaf(
+        b"Test leaf",
+        spki,
+        Signature::Ed25519,
+        &serial,
+        |tbs, buf| {
+            signed.extend_from_slice(tbs);
+            Ok(signer.sign(tbs, buf).unwrap())
+        },
+        &mut out,
+    )
+    .unwrap();
+    let leaf = parse(&out[..count]);
+    assert_eq!(leaf.public_key().raw, &exported[..size]);
+    assert_eq!(leaf.raw_serial(), serial);
+    assert_eq!(leaf.subject(), leaf.issuer());
+    assert_eq!(leaf.tbs_certificate.as_ref(), signed);
+    assert_eq!(
+        leaf.signature_algorithm.algorithm.to_id_string(),
+        "1.3.101.112"
+    );
+    let mut signature = [0; 64];
+    let n = signer.sign(&signed, &mut signature).unwrap();
+    assert_eq!(leaf.signature_value.data.as_ref(), &signature[..n]);
+}
+
+#[test]
 fn statement_builder_refuses_ca_or_sha384_before_calling_the_signer() {
     let (_, point) = key(Curve::P256, 2);
     let issuer = Issuer {
