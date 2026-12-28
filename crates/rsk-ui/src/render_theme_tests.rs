@@ -56,6 +56,20 @@ fn primary_and_secondary_buttons_keep_their_own_caption_colors() {
 }
 
 #[test]
+fn theme_picker_clamps_a_stale_page_to_the_last_available_choices() {
+    let mut last = Rec::new();
+    let mut stale = Rec::new();
+    render(&mut last, &Screen::Settings(view(SettingsPage::Themes(1)))).unwrap();
+    render(
+        &mut stale,
+        &Screen::Settings(view(SettingsPage::Themes(u16::MAX))),
+    )
+    .unwrap();
+    assert_eq!(last.px, stale.px);
+    assert!(!last.oob && !stale.oob);
+}
+
+#[test]
 fn theme_picker_marks_only_the_selected_row_and_keeps_swatches_in_their_own_colors() {
     assert_eq!(Theme::on_page(0).next(), Some(Theme::Dark));
     assert_eq!(Theme::on_page(0).nth(1), Some(Theme::Light));
@@ -79,6 +93,13 @@ fn theme_picker_marks_only_the_selected_row_and_keeps_swatches_in_their_own_colo
                         active == choice
                     );
                     let y = r.y + r.h / 2;
+                    let label = Rect::new(38, y - 10, 90, 20);
+                    let ink = if active == choice {
+                        theme::ACCENT_TEXT
+                    } else {
+                        theme::TEXT
+                    };
+                    assert!(has_color(&panel, label, active.color(ink)), "{choice:?}");
                     let x = r.x + r.w - 69;
                     assert_eq!(panel.at(x, y), choice.color(theme::BG));
                     assert_eq!(panel.at(x + 34, y), choice.color(theme::ACCENT));

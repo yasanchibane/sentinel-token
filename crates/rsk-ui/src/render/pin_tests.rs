@@ -84,6 +84,7 @@ fn pin_caption_text_names_every_variant_and_clamps_the_counter() {
 /// A title that fits is centred in the band (its literal centre), not offset.
 #[test]
 fn a_fitting_pin_title_is_centred_in_the_band() {
+    assert_eq!(PIN_TITLE_BAND, Rect::new(52, 9, 158, 28));
     let title = "PIN";
     assert!(!pin_title_overflows(title), "fixture must not overflow");
     let mut actual = Rec::new();
