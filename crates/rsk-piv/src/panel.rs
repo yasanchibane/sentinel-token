@@ -203,11 +203,14 @@ fn self_sign<S: Storage>(
             rsk_x509::build(&c, &key, rng, &mut der).map_err(|e| e.sw(ec_sw))?
         }
     };
-    let mut object = [0; rsk_x509::MAX_CERT + 9];
+    let mut object = [0; CERT_OBJECT_CAPACITY];
     let n = wrap_cert_object(der.get(..len).ok_or(Sw::WRONG_LENGTH)?, &mut object);
     fs.put(cert, object.get(..n).ok_or(Sw::WRONG_LENGTH)?)
         .map_err(|_| Sw::MEMORY_FAILURE)
 }
+
+// Tag 70 and its longest length take four bytes, the 71 and FE trailers five.
+const CERT_OBJECT_CAPACITY: usize = rsk_x509::MAX_CERT + 9;
 
 /// Copy the certificate as stored, without the PIV TLV envelope.
 pub fn certificate<'a, S: Storage>(
