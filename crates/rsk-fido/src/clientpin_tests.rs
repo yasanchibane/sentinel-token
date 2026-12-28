@@ -2509,6 +2509,74 @@ fn every_ef_pin_verifier_write_revokes_the_persistent_token() {
 }
 
 #[test]
+fn combining_overlapping_grants_keeps_the_shared_bits() {
+    assert_eq!(grant_mask(&[]), 0);
+    for grant in 0..=u8::MAX {
+        assert_eq!(grant_mask(&[grant, PERM_MC, grant]), grant | PERM_MC);
+    }
+}
+
+#[test]
+fn combined_permission_cards_show_every_grant_and_unknown_bit() {
+    let (mut fs, mut rng) = setup();
+    let mut state = FidoState::default();
+    for mask in 0..=u8::MAX {
+        let mut pad = UvPad::typing(PIN);
+        let mut ctx = Ctx {
+            presence: &mut pad,
+            dev: dev(),
+            fs: &mut fs,
+            rng: &mut rng,
+            state: &mut state,
+            now_ms: 0,
+        };
+        consent_for_permissions(&mut ctx, mask, Some("rp.test")).unwrap();
+        let [grant] = pad.grants.as_slice() else {
+            panic!("expected exactly one prompt for {mask:#04x}");
+        };
+        assert_eq!(grant.tap, mask == PERM_GA);
+        let signs = mask & PERM_GA != 0;
+        let creates = mask & PERM_MC != 0;
+        let rp = if signs || creates || mask & PERM_CM != 0 {
+            "rp.test"
+        } else {
+            ""
+        };
+        assert_eq!(grant.rp, rp.as_bytes(), "mask {mask:#04x}");
+        // Single grants and the legacy pair have dedicated cards checked below.
+        if matches!(
+            mask,
+            PERM_MC | PERM_GA | PERM_CM | PERM_LBW | PERM_ACFG | PERM_PCMR
+        ) || mask == PERM_MC | PERM_GA
+        {
+            assert_ne!(pad.titles, ["Allow FIDO access?"]);
+            continue;
+        }
+        assert_eq!(pad.titles, ["Allow FIDO access?"]);
+        let mut expected = std::vec::Vec::new();
+        match (creates, signs) {
+            (true, false) => expected.push("Create passkeys"),
+            (false, true) => expected.push("Sign in with passkeys"),
+            (true, true) => expected.push("Create and use passkeys"),
+            (false, false) => {}
+        }
+        for (bit, text) in [
+            (PERM_CM, "Manage saved passkeys"),
+            (PERM_ACFG, "Change security settings"),
+            (PERM_LBW, "Write associated data"),
+        ] {
+            if mask & bit != 0 {
+                expected.push(text);
+            }
+        }
+        if mask == 0 || mask & (PERM_BE | PERM_PCMR | 0x80) != 0 {
+            expected.push("Unknown permission");
+        }
+        assert_eq!(grant.lines, expected, "mask {mask:#04x}");
+    }
+}
+
+#[test]
 fn the_permission_card_names_the_grant_before_either_pin_path() {
     let (mut fs, mut rng, mut state, plat) = setup_with_pin(PIN);
     let mut pad = UvPad::typing(PIN);

@@ -27,6 +27,29 @@ impl UserPresence for Panel {
 }
 
 #[test]
+fn theme_accepts_inclusive_channel_limits_and_rejects_the_next_step() {
+    let mut block = VALID;
+    block[1..10].fill(63);
+    block[10..13].fill(176);
+    block[13..].copy_from_slice(&[166; 3]);
+    assert_eq!(
+        display_theme::decode(&block),
+        Some([[63; 3], [63; 3], [63; 3], [176; 3], [166; 3]])
+    );
+    for i in 1..block.len() {
+        let mut bad = block;
+        if i < 10 {
+            bad[i] += 1;
+        } else {
+            bad[i] -= 1;
+        }
+        assert_eq!(display_theme::decode(&bad), None, "byte {i}");
+    }
+    block[13] += 1;
+    assert_eq!(display_theme::decode(&block), None);
+}
+
+#[test]
 fn theme_requires_the_panel_and_confirmation_and_round_trips() {
     let (mut fs, mut rng, mut st) = setup();
     let mut panel = Panel {

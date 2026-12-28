@@ -644,6 +644,19 @@ fn builtin_uv_ready<S: Storage, R: Rng>(ctx: &mut Ctx<S, R>) -> Result<(), CtapE
     Ok(())
 }
 
+const fn grant_mask(mut groups: &[u8]) -> u8 {
+    let mut mask = 0;
+    while let Some((&group, rest)) = groups.split_first() {
+        mask |= group;
+        groups = rest;
+    }
+    mask
+}
+
+const PASSKEY_GRANT: u8 = grant_mask(&[PERM_MC, PERM_GA]);
+const RP_GRANTS: u8 = grant_mask(&[PASSKEY_GRANT, PERM_CM]);
+const COMBINED_GRANTS: u8 = grant_mask(&[RP_GRANTS, PERM_ACFG, PERM_LBW]);
+
 /// CTAP §6.5.5.7 requires consent before the PIN check on a display.
 /// A persistent listing grant has no RP binding, even if a host supplies an rpId.
 fn consent_for_permissions<S: Storage, R: Rng>(
@@ -654,12 +667,11 @@ fn consent_for_permissions<S: Storage, R: Rng>(
     if !ctx.presence.shows_confirm() {
         return Ok(());
     }
-    const BOTH: u8 = PERM_MC | PERM_GA;
     let combined = [
-        match permissions & BOTH {
+        match permissions & PASSKEY_GRANT {
             PERM_MC => "Create passkeys",
             PERM_GA => "Sign in with passkeys",
-            BOTH => "Create and use passkeys",
+            PASSKEY_GRANT => "Create and use passkeys",
             _ => "",
         },
         if permissions & PERM_CM != 0 {
@@ -677,7 +689,7 @@ fn consent_for_permissions<S: Storage, R: Rng>(
         } else {
             ""
         },
-        if permissions == 0 || permissions & !(BOTH | PERM_CM | PERM_ACFG | PERM_LBW) != 0 {
+        if permissions == 0 || permissions & !COMBINED_GRANTS != 0 {
             "Unknown permission"
         } else {
             ""
@@ -695,7 +707,7 @@ fn consent_for_permissions<S: Storage, R: Rng>(
             "Allow registration?",
             &["Create a new passkey", "on this key."],
         ),
-        BOTH => (
+        PASSKEY_GRANT => (
             "Allow passkey access?",
             &["Create passkeys or use", "them to sign in."],
         ),
@@ -721,7 +733,7 @@ fn consent_for_permissions<S: Storage, R: Rng>(
         ),
         _ => ("Allow FIDO access?", &combined),
     };
-    let rp = if permissions & (BOTH | PERM_CM) != 0 {
+    let rp = if permissions & RP_GRANTS != 0 {
         rp_id.unwrap_or_default()
     } else {
         ""
