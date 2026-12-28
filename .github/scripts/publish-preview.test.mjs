@@ -36,19 +36,19 @@ function artifact(name, id) {
 
 test("the publisher selects all safe variants and never selects no-touch", () => {
   const sha = "a".repeat(40);
-  const artifacts = SAFE_VARIANTS.map((variant, index) => artifact(`firmware-${variant}-${sha}`, index + 1));
-  artifacts.push(artifact(`firmware-no-touch-${sha}`, 100));
-  artifacts.push(artifact(`firmware-no-touch-pqc-${sha}`, 101));
+  const artifacts = SAFE_VARIANTS.map((variant, index) => artifact(`preview-firmware-${variant}-${sha}`, index + 1));
+  artifacts.push(artifact(`preview-firmware-no-touch-${sha}`, 100));
+  artifacts.push(artifact(`preview-firmware-no-touch-pqc-${sha}`, 101));
 
   const selected = selectArtifacts(artifacts);
-  assert.equal(selected.size, 20);
+  assert.equal(selected.size, 8);
   assert.equal([...selected.keys()].some((variant) => variant.startsWith("no-touch")), false);
 });
 
 test("a skipped firmware scope is a no-op and a partial set fails", () => {
   assert.equal(selectArtifacts([]), null);
   assert.throws(
-    () => selectArtifacts([artifact(`firmware-default-${"a".repeat(40)}`, 1)]),
+    () => selectArtifacts([artifact(`preview-firmware-default-${"a".repeat(40)}`, 1)]),
     /incomplete preview set/,
   );
 });
@@ -232,14 +232,40 @@ test("the preview workflow grants OIDC and PR comment access with no upload secr
   assert.doesNotMatch(publisher, /RS_KEY_FLASHER_UPLOAD_TOKEN/);
 });
 
+test("regular CI builds eight variants and the nightly build covers every board and preview", async () => {
+  const { firmwareMatrix } = await import("./firmware-matrix.mjs");
+  const regular = firmwareMatrix("regular");
+  const nightly = firmwareMatrix("nightly");
+  assert.equal(regular.length, 8);
+  assert.equal(new Set(regular.map((row) => row.name)).size, 8);
+  assert.equal(nightly.length, 30);
+  assert.equal(new Set(nightly.map((row) => row.name)).size, 30);
+  for (const row of regular) {
+    assert.deepEqual(row, nightly.find(({ name }) => name === row.name));
+  }
+  assert.deepEqual(regular.map((row) => row.package ?? row.name).sort(), [...SAFE_VARIANTS].sort());
+  assert.ok(regular.every((row) => !row.args?.includes("no-touch")));
+  for (const name of ["board-token2-pico", "board-romu"]) {
+    assert.ok(regular.some((row) => row.name === name && row.env === `BOARD=${name.slice(6)}`), name);
+  }
+  assert.throws(() => firmwareMatrix("typo"));
+});
+
 test("CI adds the partition table before UF2 conversion", async () => {
-  const workflow = await readFile(new URL("../workflows/ci.yml", import.meta.url), "utf8");
+  const ci = await readFile(new URL("../workflows/ci.yml", import.meta.url), "utf8");
+  assert.match(ci, /flavors:[\s\S]*uses: \.\/\.github\/workflows\/firmware\.yml/);
+  const workflow = await readFile(new URL("../workflows/firmware.yml", import.meta.url), "utf8");
+  assert.match(workflow, /schedule:\s+- cron:/);
+  assert.match(workflow, /github.event_name == 'schedule' && 'nightly' \|\| 'regular'/);
+  assert.match(workflow, /matrix: \$\{\{ fromJSON\(needs.plan.outputs.matrix\) \}\}/);
+  assert.ok(workflow.includes("name: preview-firmware-${{ env.VARIANT }}-${{ github.sha }}"));
   const builder = await readFile(new URL("../../scripts/build.sh", import.meta.url), "utf8");
   const buildStep = workflow.slice(workflow.indexOf("- name: build (${{ matrix.name }})"), workflow.indexOf("- name: package firmware-"));
   const packageStep = workflow.slice(workflow.indexOf("- name: package firmware-"), workflow.indexOf("- uses: actions/upload-artifact", workflow.indexOf("- name: package firmware-")));
   assert.match(buildStep, /bash scripts\/build\.sh/);
   assert.doesNotMatch(buildStep, /--no-partition-table/);
-  assert.match(packageStep, /cp target\/trustzone\/combined\.uf2 firmware-\$\{\{ matrix\.name \}\}\.uf2/);
+  assert.ok(packageStep.includes('cp target/trustzone/combined.uf2 "firmware-$VARIANT.uf2"'));
+  assert.ok(packageStep.includes('cp "product/firmware-$VARIANT.uf2" .'));
   assert.match(builder, /^partition_table=1$/m);
   const host = await readFile(new URL("../../scripts/build/host.rs", import.meta.url), "utf8");
   const composer = await readFile(new URL("../../scripts/build/compose.rs", import.meta.url), "utf8");

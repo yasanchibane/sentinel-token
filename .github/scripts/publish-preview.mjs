@@ -12,24 +12,12 @@ const MARKER = "<!-- rs-key-flasher-preview -->";
 export const SAFE_VARIANTS = [
   "default",
   "pqc",
-  "fips",
   "fips-pqc",
-  "strong-pin",
-  "strong-pin-pqc",
-  "always-uv",
-  "always-uv-pqc",
-  "strict-up",
-  "strict-up-pqc",
   "display",
   "2mb",
   "16mb",
-  "board-waveshare-one",
-  "board-tenstar-usb",
-  "board-seeed-xiao",
-  "board-waveshare-touch-lcd",
-  "board-abrobot-4m",
-  "board-abrobot-16m",
-  "strict-config",
+  "romu",
+  "token2-pico",
 ];
 
 const githubApi = "https://api.github.com";
@@ -105,7 +93,7 @@ export async function relatedPullRequests(repository, workflowRun) {
 export function selectArtifacts(artifacts) {
   const selected = new Map();
   for (const variant of SAFE_VARIANTS) {
-    const prefix = `firmware-${variant}-`;
+    const prefix = `preview-firmware-${variant}-`;
     const matches = artifacts.filter((artifact) =>
       !artifact.expired && artifact.name.startsWith(prefix) && /^[0-9a-f]{40}$/.test(artifact.name.slice(prefix.length)),
     );

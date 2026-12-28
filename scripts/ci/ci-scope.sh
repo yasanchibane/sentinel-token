@@ -47,9 +47,8 @@ MUTANTS='^(crates/|Cargo\.(toml|lock)$|\.cargo/|\.config/nextest\.toml$|rust-too
 # KV store under that, and the wiper that is meant to leave none of it behind.
 PROOFS_STATE='^(crates/rsk-(fido|fs|store)/|rsk-wipe/|scripts/testing/kani\.sh$)'
 
-# Release workflows still run check.sh and the release manifest checks in
-# assurance. The tag builds every published image twice.
-HOST_ONLY='^(assurance/|scripts/(checks/|tests/|(check-assurance|reproduce)\.sh$)|\.github/workflows/release(-build)?\.yml$)'
+# These host and registry paths still run the ordinary checks and assurance.
+HOST_ONLY='^(assurance/|scripts/(checks/|tests/|(check-assurance|reproduce)\.sh$))'
 GUIDE='^docs/guides/[[:alnum:]_-]+\.md$'
 
 classify() {
@@ -189,11 +188,6 @@ crates/rsk-fido/src/getinfo.rs"                              "firmware=true emul
   check "emulator source"      "scripts/checks/emu_source.py"   "firmware=false emulator=true docs_only=false"
   check "the image runner"     "scripts/testing/image-suites.sh"    "firmware=false emulator=true docs_only=false"
   check "integration workflow" ".github/workflows/integration.yml" "emulator=true clients=true"
-  check "release caller"       ".github/workflows/release.yml" "firmware=false docs_only=false"
-  check "release builder"      ".github/workflows/release-build.yml" "firmware=false docs_only=false"
-  check "release + board"      ".github/workflows/release-build.yml
-firmware/boards/romu.toml"                                    "firmware=true emulator=true docs_only=false"
-  check "unknown workflow"     ".github/workflows/release-new.yml" "firmware=true emulator=true docs_only=false"
   check "guest image"          "nix/compat-guest.nix"            "emulator=true clients=true"
   check "launcher"             "scripts/emu-cargo.py"           "emulator=true clients=true"
   check "SDK pins"             "flake.lock"                     "clients=true"

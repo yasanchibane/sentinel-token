@@ -8,11 +8,8 @@
 # without these a wrong value in the docs — the value a user gets by following
 # them — reaches that user uncaught.
 #
-# One group per invocation so CI can run them as a matrix: they are independent
-# builds, and in sequence they are the slowest job in the workflow. Grouped
-# rather than one-per-preset because a hosted public repo gets 20 concurrent
-# runners and the flavour matrix already wants 24 — past that, more rows buy
-# queue time, not wall-clock.
+# Group presets so the five jobs can share the 20 hosted runners with the
+# firmware matrix and the other checks.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

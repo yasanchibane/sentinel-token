@@ -141,7 +141,7 @@ CLAIM_JOBS=(
   "ci:docs|docs|"
   "ci:check|gate|"
   "ci:proofs|proofs|"
-  "ci:flavors|-|builds the fourteen published image flavours; the gate phase builds four of them and scripts/checks/matrix_gate.py holds the matrix"
+  "ci:flavors|-|builds eight preview images and uses the same builder for all thirty nightly variants"
   "ci:knob-builds|-|the same build matrix under the board and feature knobs, held by scripts/ci/ci-knobs.sh --self-test in the gate phase"
   "ci:knobs|-|the same, sharded; the self-test row is what says the shards cover the matrix"
   "ci:assurance|assurance|"
