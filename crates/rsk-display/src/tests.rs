@@ -312,6 +312,11 @@ impl Pad {
         pad
     }
 
+    pub fn then_taps(mut self, points: &[rsk_ui::Point]) -> Self {
+        self.script.extend(Self::taps(points).script);
+        self
+    }
+
     /// The exact sample sequence, for a case the shapes above do not describe.
     pub fn script(samples: &[Option<rsk_ui::Point>]) -> Self {
         Self::from(samples.to_vec(), None)

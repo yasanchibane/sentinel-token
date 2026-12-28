@@ -309,6 +309,24 @@ fn certificate_cancellation_and_each_binding_follow_the_owner_decision() {
 }
 
 #[test]
+fn after_generating_three_keys_only_the_first_row_opens_certificate_setup() {
+    let mut points = vec![row(0), row(0)];
+    points.extend(pin_entry(b"20240229"));
+    points.extend(pin_entry(PW3_DEFAULT));
+    for (choice, result) in [(0, None), (1, Some(()))] {
+        let env = Env::new();
+        let pad = Pad::taps_then_hold(&points, center(rsk_ui::DEL_HOLD_RECT))
+            .then_taps(&[row(choice), back()]);
+        let mut ui = env.ui(pad);
+        assert_eq!(env.local(&mut ui).pgp_generate(None), result);
+        assert_eq!(ui.hooks.card_changed, 1);
+        let mut fs = env.fs.borrow_mut();
+        assert!(fs.has_key(EF_PK_SIG) && fs.has_key(EF_PK_DEC) && fs.has_key(EF_PK_AUT));
+        assert!(!fs.has_data(EF_CH_1));
+    }
+}
+
+#[test]
 fn each_algorithm_reaches_confirmation_before_generating_any_key() {
     let env = Env::new();
     for (index, label) in [

@@ -117,4 +117,6 @@ fn offline_qr_keeps_one_armor_envelope_across_pages() {
     );
     let len = encode(Format::OpenPgp, &[0xff], false, true, &mut temp).unwrap();
     assert_eq!(&temp[..len], b"/w==\n-----END PGP PUBLIC KEY BLOCK-----\n");
+    let len = encode(Format::Body, &[0xfb, 0xff], true, true, &mut temp).unwrap();
+    assert_eq!(&temp[..len], b"+/8=\n");
 }
