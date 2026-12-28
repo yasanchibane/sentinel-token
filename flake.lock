@@ -133,11 +133,11 @@
     "rsk-emu": {
       "flake": false,
       "locked": {
-        "lastModified": 1798407225,
-        "narHash": "sha256-LwDj4ljuqzCGC5aB95B6ddQEyq025fxjoJJVmSx2yz0=",
+        "lastModified": 1798429509,
+        "narHash": "sha256-Q1ADhGTF6Ey6QPGw3z6mI+SinWa+gDmNvmWcODzyAbk=",
         "owner": "RS-Key",
         "repo": "rsk-emu",
-        "rev": "706b1b2d084cbdd64c15a4ee1732b4029bc8a90c",
+        "rev": "a1429a9f143fdd76d6a7613d3ef75a5b447496bf",
         "type": "github"
       },
       "original": {

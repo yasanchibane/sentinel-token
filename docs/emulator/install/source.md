@@ -158,7 +158,7 @@ Use its `rev` for the second command if it differs from this example.
 
 ```sh
 git clone --no-checkout https://github.com/RS-Key/picoem.git target/picoem
-git -C target/picoem checkout --detach bf7a66e6ed2ae3bc04dd06aaa8acdb40505bf6ed
+git -C target/picoem checkout --detach 90c04abc47e711d646774cc2ec1f08a881be026a
 ```
 
 Compare the calculated SHA-256 with the value in the sibling

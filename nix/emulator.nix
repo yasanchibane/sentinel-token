@@ -19,7 +19,7 @@ let
   picoem = pkgs.fetchgit {
     url = emu.workspace.dependencies.rp2350-emu.git;
     inherit (emu.workspace.dependencies.rp2350-emu) rev;
-    hash = "sha256-b3kHFZgFBqP+jqCDan/Km+So4rGaLyEOaQv2ZA5nEUM=";
+    hash = "sha256-pu3j/6RN5iYqqfg8r6nRn6ymfXK0G6F0Xfxy1zXWNrE=";
   };
   # Path overrides have no source field. Keep the rest of the locked graph intact.
   localLock = lib.concatStringsSep "\n" (
