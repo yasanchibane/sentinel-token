@@ -157,13 +157,13 @@ The closed vocabulary the `Subject` column below is drawn from. Printed here bec
 | 2 | DeterminateSystems/nix-installer-action | `none` | Installs Nix. Nix verifies signed substitutes from its binary caches and provides the build sandbox. |
 | 3 | actions/cache | `none` | The cargo registry cache. Outside the Nix sandbox, so it feeds no shipped byte — `nix build` vendors from `Cargo.lock`. |
 | 4 | resolve tag | `admission` | Protected tag, verified tag object, commit, the run's own ref and an ancestor-of-`main` test. The ref test makes the published identity the release's: a run anywhere but at the tag it releases stops here. The rest is defence in depth: an actor who can push a tag also controls this file at that ref, so the primary control is a repository tag ruleset. |
-| 5 | build the 16 reproducible firmware flavors | `none` | Produces the images. A build alone establishes nothing — it is the rebuild below that turns it into evidence. |
+| 5 | build the 16 reproducible firmware flavors | `none` | Each runner builds its share of the firmware list and repeats those builds in the same Nix store. |
 | 6 | reproducibility gate — rebuild all 16, require bit-identical | `bit-for-bit` | Recompiles every flavor already in the store and fails on a hash mismatch, so a non-reproducible image is never published. Says the BUILD is a function of its inputs; says nothing about what the machine code means. |
-| 7 | generate the CycloneDX SBOM | `inventory` | Records the Secure and Non-secure dependencies and hashes the firmware inventory. |
-| 8 | transfer firmware | `none` | Uploads the firmware and its build record for this run attempt. |
+| 7 | generate the CycloneDX SBOM | `inventory` | The first runner generates both dependency reports. Each runner records the hashes of its own files. |
+| 8 | transfer firmware | `none` | Each runner uploads a separate archive named for this attempt and its position in the matrix. |
 | 9 | fetch inventory source | `none` | Checks out the tagged tree for the read-only inventory job. |
-| 10 | Fetch this attempt's unsigned inputs | `none` | Downloads the firmware artifact from this run attempt. |
-| 11 | Verify build records | `integrity` | Checks the downloaded build record against the digest from the build job. |
+| 10 | Fetch this attempt's unsigned inputs | `none` | Downloads the firmware archives from this run attempt. |
+| 11 | Verify build records | `integrity` | Requires every archive and checks each build record against the digest from the corresponding runner. |
 | 12 | Reject a partial or mixed release | `integrity` | Checks the release inventory for this version and revision, verifies every checksum and passes the digest of SHA256SUMS to signing and publication. |
 | 13 | transfer unsigned inventory | `none` | Uploads the checked files and SHA256SUMS for the signer. |
 | 14 | fetch signer source | `none` | Checks out the same commit for validation before signing. |
@@ -223,7 +223,9 @@ echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 # 5. build the 16 reproducible firmware flavors
 tag="${{ steps.tag.outputs.tag }}"
 mkdir -p dist
+index=0
 for pkg in firmware firmware-pqc firmware-fips firmware-fips-pqc firmware-strong-pin firmware-strong-pin-pqc firmware-always-uv firmware-always-uv-pqc firmware-strict-up firmware-strict-up-pqc firmware-display firmware-2mb firmware-16mb firmware-strict-config firmware-romu firmware-token2-pico; do
+if (( index++ % SHARDS != SHARD )); then continue; fi
 echo "::group::nix build .#$pkg"
 out="$(nix build ".#$pkg" --no-link --print-out-paths)"
 label="${pkg#firmware}"; label="${label#-}"
@@ -233,14 +235,22 @@ echo "::endgroup::"
 done
 ls -l dist
 # 6. reproducibility gate — rebuild all 16, require bit-identical
+index=0
 for pkg in firmware firmware-pqc firmware-fips firmware-fips-pqc firmware-strong-pin firmware-strong-pin-pqc firmware-always-uv firmware-always-uv-pqc firmware-strict-up firmware-strict-up-pqc firmware-display firmware-2mb firmware-16mb firmware-strict-config firmware-romu firmware-token2-pico; do
+if (( index++ % SHARDS != SHARD )); then continue; fi
 echo "::group::nix build .#$pkg --rebuild"
 nix build ".#$pkg" --rebuild --no-link
 echo "::endgroup::"
 done
-echo "all 16 flavors rebuilt bit-identical"
+echo "All firmware in shard $SHARD rebuilt bit-identically"
 # 7. generate the CycloneDX SBOM
 tag="${{ steps.tag.outputs.tag }}"
+if [[ "$SHARD" == 0 ]]; then
+{
+echo "version=${tag#v}"
+echo "object=${{ steps.tag.outputs.object }}"
+echo "shards=$SHARDS"
+} >> "$GITHUB_OUTPUT"
 nix develop -c cargo cyclonedx --manifest-path firmware/Cargo.toml --target thumbv8m.main-none-eabihf --format json
 sbom="firmware/firmware.cdx.json"
 if [ ! -f "$sbom" ]; then
@@ -254,14 +264,22 @@ if [ ! -f "$sbom" ]; then echo "no SBOM produced" >&2; exit 1; fi
 cp "$sbom" "dist/rs-key-${tag}-sbom.cdx.json"
 nix develop -c cargo cyclonedx --manifest-path firmware/trustzone/nonsecure/Cargo.toml --target thumbv8m.main-none-eabihf --format json
 cp firmware/trustzone/nonsecure/firmware-ns.cdx.json "dist/rs-key-${tag}-sbom-nonsecure.cdx.json"
+fi
 python3 scripts/release.py --version "${tag#v}" --revision "$GITHUB_SHA" record dist
-echo "digest=$(sha256sum dist/build-record.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+echo "digest_${SHARD}=$(sha256sum dist/build-record.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 # 8. uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
 # 9. uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 # 10. Fetch this attempt's unsigned inputs
-gh run download "$GITHUB_RUN_ID" --dir inputs --pattern "firmware-$GITHUB_RUN_ATTEMPT"
+gh run download "$GITHUB_RUN_ID" --dir inputs --pattern "firmware-$GITHUB_RUN_ATTEMPT-*"
 # 11. Verify build records
-printf '%s  %s\n' "$FIRMWARE" "inputs/firmware-$GITHUB_RUN_ATTEMPT/build-record.json" | sha256sum --strict --check -
+mapfile -t digests <<< "$DIGESTS"
+folders=(inputs/*)
+test "${#folders[@]}" -eq "$SHARDS"
+test "${#digests[@]}" -eq "$SHARDS"
+for i in "${!digests[@]}"; do
+[[ "${digests[i]}" =~ ^[0-9a-f]{64}$ ]]
+printf '%s  %s\n' "${digests[i]}" "inputs/firmware-$GITHUB_RUN_ATTEMPT-$i/build-record.json" | sha256sum --strict --check -
+done
 # 12. Reject a partial or mixed release
 python3 scripts/release.py --version "$RSK_RELEASE_VERSION" --revision "$GITHUB_SHA" assemble --out unsigned inputs/*
 cd unsigned
@@ -397,7 +415,7 @@ The files that decide what a release is. A digest here covers the parts the tabl
 | File | sha256 |
 |---|---|
 | `.github/workflows/release.yml` | `7e6b55fc483e5c4b15ad1a28bcfadb217b844267f2b6084c202deb34a31801ca` |
-| `.github/workflows/release-build.yml` | `d33e5f11c2cdcfad22ce92c40bfd0457dc1197056c3a517feaa7e0b98a208af8` |
+| `.github/workflows/release-build.yml` | `9b9595e65944ec31fe4232696058eedd4f166efeebd7bd5b255e6bd24d4272e7` |
 | `scripts/release.py` | `8f375b77842c77d8864692bdbe75f29f2cb585f2413d88ca64de15ec381e41e6` |
 | `nix/firmware.nix` | `5a01748dd388a9f2b7aaab20da75adf22776d42dafb399765c48356fe1b4e070` |
 | `scripts/build.sh` | `1886f1d7db3123518eb5e46a6336e29c93b54ac599e8863f0d9e68b2db926a64` |

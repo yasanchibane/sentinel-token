@@ -255,7 +255,7 @@ A configuration lock blocks host changes. You can still change it on the panel.
 
 #### Upload a custom theme
 
-Use `rsk` 0.3.64 or later with display firmware from 0.5.1. Save the output
+Use `rsk` 0.3.64 or later with display firmware from 0.5.2. Save the output
 of `rsk theme example` as `theme.json` and edit the five colors. The first
 command checks the file offline. For the other two, connect one display key.
 

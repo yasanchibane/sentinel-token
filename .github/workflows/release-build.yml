@@ -46,12 +46,26 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ strategy.job-total }}
     permissions:
       contents: read
     outputs:
-      version: ${{ steps.tag.outputs.version }}
-      object: ${{ steps.tag.outputs.object }}
-      digest: ${{ steps.firmware.outputs.digest }}
+      version: ${{ steps.firmware.outputs.version }}
+      object: ${{ steps.firmware.outputs.object }}
+      shards: ${{ steps.firmware.outputs.shards }}
+      digest_0: ${{ steps.firmware.outputs.digest_0 }}
+      digest_1: ${{ steps.firmware.outputs.digest_1 }}
+      digest_2: ${{ steps.firmware.outputs.digest_2 }}
+      digest_3: ${{ steps.firmware.outputs.digest_3 }}
+      digest_4: ${{ steps.firmware.outputs.digest_4 }}
+      digest_5: ${{ steps.firmware.outputs.digest_5 }}
+      digest_6: ${{ steps.firmware.outputs.digest_6 }}
+      digest_7: ${{ steps.firmware.outputs.digest_7 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,7 +146,9 @@ jobs:
           mkdir -p dist
           # Only ship images with physical confirmation (button, sensor or display).
           # The test-only no-touch builds auto-confirm requests.
+          index=0
           for pkg in firmware firmware-pqc firmware-fips firmware-fips-pqc firmware-strong-pin firmware-strong-pin-pqc firmware-always-uv firmware-always-uv-pqc firmware-strict-up firmware-strict-up-pqc firmware-display firmware-2mb firmware-16mb firmware-strict-config firmware-romu firmware-token2-pico; do
+            if (( index++ % SHARDS != SHARD )); then continue; fi
             echo "::group::nix build .#$pkg"
             out="$(nix build ".#$pkg" --no-link --print-out-paths)"
             label="${pkg#firmware}"; label="${label#-}"
@@ -147,48 +163,58 @@ jobs:
           # `nix build --rebuild` recompiles the derivation already in the store
           # and fails with a hash mismatch if the output is not bit-identical.
           # A non-reproducible flavor fails here, before the release is created.
+          index=0
           for pkg in firmware firmware-pqc firmware-fips firmware-fips-pqc firmware-strong-pin firmware-strong-pin-pqc firmware-always-uv firmware-always-uv-pqc firmware-strict-up firmware-strict-up-pqc firmware-display firmware-2mb firmware-16mb firmware-strict-config firmware-romu firmware-token2-pico; do
+            if (( index++ % SHARDS != SHARD )); then continue; fi
             echo "::group::nix build .#$pkg --rebuild"
             nix build ".#$pkg" --rebuild --no-link
             echo "::endgroup::"
           done
-          echo "all 16 flavors rebuilt bit-identical"
+          echo "All firmware in shard $SHARD rebuilt bit-identically"
 
       - name: generate the CycloneDX SBOM
         id: firmware
         run: |
           tag="${{ steps.tag.outputs.tag }}"
-          # Scoped to the firmware crate (the shipped artifact) and its build
-          # target; cargo-cyclonedx writes firmware/firmware.cdx.json (plus a
-          # per-crate file for every workspace member, which we ignore).
-          nix develop -c cargo cyclonedx \
-            --manifest-path firmware/Cargo.toml \
-            --target thumbv8m.main-none-eabihf \
-            --format json
-          sbom="firmware/firmware.cdx.json"
-          if [ ! -f "$sbom" ]; then
-            # fall back to the first per-crate file cargo-cyclonedx emitted
-            for f in firmware/*.cdx.json; do
-              [ -e "$f" ] || continue
-              sbom="$f"
-              break
-            done
+          # One producer owns both SBOMs and the metadata shared by all shards.
+          if [[ "$SHARD" == 0 ]]; then
+            {
+              echo "version=${tag#v}"
+              echo "object=${{ steps.tag.outputs.object }}"
+              echo "shards=$SHARDS"
+            } >> "$GITHUB_OUTPUT"
+            # Scoped to the firmware crate (the shipped artifact) and its build
+            # target; cargo-cyclonedx writes firmware/firmware.cdx.json (plus a
+            # per-crate file for every workspace member, which we ignore).
+            nix develop -c cargo cyclonedx \
+              --manifest-path firmware/Cargo.toml \
+              --target thumbv8m.main-none-eabihf \
+              --format json
+            sbom="firmware/firmware.cdx.json"
+            if [ ! -f "$sbom" ]; then
+              # fall back to the first per-crate file cargo-cyclonedx emitted
+              for f in firmware/*.cdx.json; do
+                [ -e "$f" ] || continue
+                sbom="$f"
+                break
+              done
+            fi
+            if [ ! -f "$sbom" ]; then echo "no SBOM produced" >&2; exit 1; fi
+            cp "$sbom" "dist/rs-key-${tag}-sbom.cdx.json"
+            # The combined image also executes the independently linked NS graph.
+            nix develop -c cargo cyclonedx \
+              --manifest-path firmware/trustzone/nonsecure/Cargo.toml \
+              --target thumbv8m.main-none-eabihf --format json
+            cp firmware/trustzone/nonsecure/firmware-ns.cdx.json \
+              "dist/rs-key-${tag}-sbom-nonsecure.cdx.json"
           fi
-          if [ ! -f "$sbom" ]; then echo "no SBOM produced" >&2; exit 1; fi
-          cp "$sbom" "dist/rs-key-${tag}-sbom.cdx.json"
-          # The combined image also executes the independently linked NS graph.
-          nix develop -c cargo cyclonedx \
-            --manifest-path firmware/trustzone/nonsecure/Cargo.toml \
-            --target thumbv8m.main-none-eabihf --format json
-          cp firmware/trustzone/nonsecure/firmware-ns.cdx.json \
-            "dist/rs-key-${tag}-sbom-nonsecure.cdx.json"
           python3 scripts/release.py --version "${tag#v}" --revision "$GITHUB_SHA" record dist
-          echo "digest=$(sha256sum dist/build-record.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "digest_${SHARD}=$(sha256sum dist/build-record.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: transfer firmware
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: firmware-${{ github.run_attempt }}
+          name: firmware-${{ github.run_attempt }}-${{ matrix.shard }}
           path: dist
           if-no-files-found: error
           retention-days: 1
@@ -211,14 +237,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --dir inputs --pattern "firmware-$GITHUB_RUN_ATTEMPT"
+          gh run download "$GITHUB_RUN_ID" --dir inputs --pattern "firmware-$GITHUB_RUN_ATTEMPT-*"
       - name: Verify build records
         env:
-          FIRMWARE: ${{ needs.build.outputs.digest }}
+          SHARDS: ${{ needs.build.outputs.shards }}
+          DIGESTS: |-
+            ${{ needs.build.outputs.digest_0 }}
+            ${{ needs.build.outputs.digest_1 }}
+            ${{ needs.build.outputs.digest_2 }}
+            ${{ needs.build.outputs.digest_3 }}
+            ${{ needs.build.outputs.digest_4 }}
+            ${{ needs.build.outputs.digest_5 }}
+            ${{ needs.build.outputs.digest_6 }}
+            ${{ needs.build.outputs.digest_7 }}
         run: |
-          printf '%s  %s\n' \
-            "$FIRMWARE" "inputs/firmware-$GITHUB_RUN_ATTEMPT/build-record.json" \
-            | sha256sum --strict --check -
+          mapfile -t digests <<< "$DIGESTS"
+          folders=(inputs/*)
+          test "${#folders[@]}" -eq "$SHARDS"
+          test "${#digests[@]}" -eq "$SHARDS"
+          for i in "${!digests[@]}"; do
+            [[ "${digests[i]}" =~ ^[0-9a-f]{64}$ ]]
+            printf '%s  %s\n' \
+              "${digests[i]}" "inputs/firmware-$GITHUB_RUN_ATTEMPT-$i/build-record.json" \
+              | sha256sum --strict --check -
+          done
       - name: Reject a partial or mixed release
         id: catalog
         env:

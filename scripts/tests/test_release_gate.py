@@ -1957,13 +1957,70 @@ gh() {
 def test_both_privileged_jobs_use_the_verified_inventory():
     workflow = (ROOT / WORKFLOW).read_text()
     inventory, downstream = workflow.split("\n  inventory:\n")[1].split("\n  sign:\n")
-    assert "FIRMWARE: ${{ needs.build.outputs.digest }}" in inventory
+    assert "SHARDS: ${{ needs.build.outputs.shards }}" in inventory
     assert "RSK_RELEASE_VERSION: ${{ needs.build.outputs.version }}" in inventory
     assert "digest: ${{ steps.catalog.outputs.digest }}" in inventory
     assert 'echo "digest=$(sha256sum SHA256SUMS' in inventory
     for job in downstream.split("\n  publish:\n"):
         assert "EXPECTED: ${{ needs.inventory.outputs.digest }}" in job
         assert '"$EXPECTED"' in job
+
+
+@pytest.mark.parametrize(("field", "replacement"), [
+    ("6, 7]", "6, 6]"),
+    ("matrix.shard", "strategy.job-index"),
+    ("strategy.job-total", "4"),
+    ("    strategy:", "    strategy:\n      continue-on-error: true"),
+    ("    env:", "    env:\n      BASH_ENV: ./startup"),
+])
+def test_only_the_firmware_partition_can_extend_the_job(tree, field, replacement):
+    tree.edit(WORKFLOW, "    runs-on: ubuntu-latest\n",
+              "    runs-on: ubuntu-latest\n" + release_gate.BUILD_MATRIX)
+    tree.regenerate()
+    assert not tree.problems()
+    tree.edit(WORKFLOW, field, replacement)
+    tree.regenerate()
+    assert only(tree.problems(), "build job carries")
+
+
+def test_matrix_builds_and_rebuilds_every_package_on_the_same_runner(tmp_path):
+    import os
+
+    workflow = (ROOT / WORKFLOW).read_text()
+    assert "shard: [0, 1, 2, 3, 4, 5, 6, 7]" in workflow
+    steps = release_gate.steps(workflow)
+    loops = release_gate.flavor_loops(steps)
+    packages = loops[0][1]
+    assert len(set(packages)) == len(packages) == 16
+    blocks = [next(s["block"] for s in steps if s["title"] == title) for title, _ in loops]
+    fake = """
+nix() {
+    local pkg=${2#.#}
+    if [[ $3 == --rebuild ]]; then
+        [[ -s "$pkg.uf2" ]] || return 7
+        echo "$pkg" >> rebuilt
+        [[ $pkg != "$REJECT" ]]
+    else
+        echo "$pkg" >> built
+        echo "$pkg" > "$pkg.uf2"
+        echo "$PWD"
+    fi
+}
+"""
+    for shard in range(8):
+        directory = tmp_path / str(shard)
+        directory.mkdir()
+        env = dict(os.environ, SHARD=str(shard), SHARDS="8", REJECT="")
+        build, rebuild = [fake + block.replace("${{ steps.tag.outputs.tag }}", "v1.2.3")
+                          for block in blocks]
+        for cmd in (build, rebuild):
+            subprocess.run(["bash", "-eu", "-c", cmd], cwd=directory, env=env, check=True)
+        for log in ("built", "rebuilt"):
+            assert (directory / log).read_text().splitlines() == packages[shard::8]
+        assert len(list((directory / "dist").glob("*.uf2"))) == 2
+        env["REJECT"] = packages[shard]
+        failed = subprocess.run(["bash", "-eu", "-c", rebuild], cwd=directory, env=env)
+        assert failed.returncode == 1
 
 
 def test_every_producer_pins_its_inventory_separately(tmp_path):
@@ -1973,22 +2030,32 @@ def test_every_producer_pins_its_inventory_separately(tmp_path):
     workflow = (ROOT / WORKFLOW).read_text()
     block = next(step["block"] for step in release_gate.steps(workflow)
                  if step["title"] == "Verify build records")
-    producers = {"FIRMWARE": "firmware"}
-    env = dict(os.environ, GITHUB_RUN_ATTEMPT="2")
-    for key, name in producers.items():
-        record = tmp_path / "inputs" / (name + "-2") / "build-record.json"
+    digests = []
+    for shard in range(8):
+        key = f"digest_{shard}"
+        assert key + ": ${{ steps.firmware.outputs." + key + " }}" in workflow
+        assert "${{ needs.build.outputs." + key + " }}" in workflow
+        record = tmp_path / "inputs" / f"firmware-2-{shard}" / "build-record.json"
         record.parent.mkdir(parents=True)
-        record.write_text(name)
-        env[key] = hashlib.sha256(record.read_bytes()).hexdigest()
+        record.write_text(str(shard))
+        digests.append(hashlib.sha256(record.read_bytes()).hexdigest())
 
-    def verify(values):
-        return subprocess.run(["bash", "-eu", "-c", block], cwd=tmp_path, env=values,
+    def verify(values, attempt="2"):
+        env = dict(os.environ, GITHUB_RUN_ATTEMPT=attempt, SHARDS="8", DIGESTS="\n".join(values))
+        return subprocess.run(["bash", "-eu", "-c", block], cwd=tmp_path, env=env,
                               capture_output=True, text=True)
 
-    valid = verify(env)
+    valid = verify(digests)
     assert valid.returncode == 0, valid.stderr
-    for key, name in producers.items():
-        changed = verify({**env, key: "f" * 64})
-        assert changed.returncode != 0
-        assert name + "-2/build-record.json: FAILED" in changed.stdout
-        assert verify({**env, key: ""}).returncode != 0
+    for i in range(len(digests)):
+        changed = digests.copy()
+        changed[i] = "f" * 64
+        result = verify(changed)
+        assert result.returncode != 0
+        assert f"firmware-2-{i}/build-record.json: FAILED" in result.stdout
+        changed[i] = ""
+        assert verify(changed).returncode != 0
+    assert verify(digests, attempt="3").returncode != 0
+    assert verify(digests[:-1]).returncode != 0
+    (tmp_path / "inputs" / "firmware-2-extra").mkdir()
+    assert verify(digests).returncode != 0

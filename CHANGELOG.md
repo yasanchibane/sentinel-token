@@ -40,12 +40,12 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 <!-- Add changes for the next release here. -->
 
-## [0.5.1] - 2026-12-28
+## [0.5.2] - 2026-12-28
 
 > **Upgrading a 16 MB key provisioned before 0.4.8 wipes its credentials.**
 > The storage location changed in 0.4.8. Before upgrading, register a
-> [second key](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/guides/backup-key.md)
-> and check your [FIDO seed backup](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/guides/seed-backup.md).
+> [second key](https://github.com/RS-Key/RS-Key/blob/v0.5.2/docs/guides/backup-key.md)
+> and check your [FIDO seed backup](https://github.com/RS-Key/RS-Key/blob/v0.5.2/docs/guides/seed-backup.md).
 > The seed cannot restore resident passkeys, PIV or OpenPGP keys, OATH
 > accounts or OTP slots. This layout change does not affect 2 MB or 4 MB keys.
 
@@ -56,7 +56,7 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   to unlock the database ([#175](https://github.com/RS-Key/RS-Key/issues/175)).
 - **Touchscreen owners** can set up PIV and OpenPGP on USB power alone.
   The key remembers the theme you pick under **Settings → Display → Theme**.
-- **Token2 Pico** has its own image, `rs-key-v0.5.1-token2-pico.uf2`,
+- **Token2 Pico** has its own image, `rs-key-v0.5.2-token2-pico.uf2`,
   with PIN+ rules, the white status LED and BOOTSEL for confirmation.
 - **FIDO registrations** now use the credential key for most packed
   attestations. Enterprise attestation and U2F keep their previous behavior.
@@ -65,10 +65,14 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   handing the key to another user.
 - **Downloads** include 16 firmware images and their verification files.
   Get the desktop app from [RS-Key Emulator releases](https://github.com/RS-Key/rsk-emu/releases).
-  The [emulator manual](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/emulator/overview.md)
+  The [emulator manual](https://github.com/RS-Key/RS-Key/blob/v0.5.2/docs/emulator/overview.md)
   stays with the firmware documentation.
 
 ### Firmware
+
+- The `v0.5.1` build ran out of time before publication. This release
+  ships the same firmware. Eight runners now split the builds and
+  compare each image with a second build before the checksum file is signed.
 
 - **bcdDevice → 0x0C12.** This build refactors display actions, theme
   loading, FIDO permission masks and certificate handling without changing
@@ -151,7 +155,7 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   ML-DSA/ECDSA and ML-DSA/Ed25519 algorithms. Released `-pqc` builds exclude them.
   Builds without the feature keep composite credentials in storage and skip
   them during sign-in and per-RP credential enumeration. **bcdDevice → 0x0BFF**.
-- **[PIV attestation provisioning](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/guides/piv.md#attestation).**
+- **[PIV attestation provisioning](https://github.com/RS-Key/RS-Key/blob/v0.5.2/docs/guides/piv.md#attestation).**
   Management authentication now allows importing or generating F9 and
   replacing its certificate independently. ATTEST uses the current issuer,
   including corporate chains, and encodes the device serial as a DER INTEGER.
@@ -162,7 +166,7 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 #### Token2 Pico and PIN policy
 
-- **Token2 Pico release image.** `rs-key-v0.5.1-token2-pico.uf2` combines
+- **Token2 Pico release image.** `rs-key-v0.5.2-token2-pico.uf2` combines
   the 16 MiB board preset with `pinplus`. It keeps the RS-Key AAGUID and
   USB identity. `strict-up` and `advertise-pqc` stay off.
 - **Token2 Pico board preset.** `BOARD=token2-pico` selects 16 MiB flash
@@ -224,7 +228,7 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
   firmware and emulator.
 - Updated the TUI's test-only `serde_json` dependency to 1.0.157 to resolve three
   RustSec advisories.
-- Repository scripts are [grouped by task](https://github.com/RS-Key/RS-Key/blob/v0.5.1/scripts/README.md).
+- Repository scripts are [grouped by task](https://github.com/RS-Key/RS-Key/blob/v0.5.2/scripts/README.md).
   The five top-level commands keep their paths. Emulator utilities moved
   to [rsk-emu](https://github.com/RS-Key/rsk-emu). The firmware compatibility
   suite stays in `tests/compat/`.
@@ -238,7 +242,7 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ### Emulator
 
-- [RS-Key Emulator](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/emulator/overview.md) now uses one Rust
+- [RS-Key Emulator](https://github.com/RS-Key/RS-Key/blob/v0.5.2/docs/emulator/overview.md) now uses one Rust
   executable for the desktop and command line. A new key uses manual
   presence. Choose native or picoem, save a profile, reconnect a key or
   restore an independent snapshot. Protocol scripts now use `rsk-emu raw`.
@@ -362,11 +366,11 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 #### Recordings and SDKs
 
-- [Device recordings](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/emulator/recordings.md)
+- [Device recordings](https://github.com/RS-Key/RS-Key/blob/v0.5.2/docs/emulator/recordings.md)
   include a local timeline, JSON statistics and a portable archive.
   Recordings omit credentials and snapshots. Reproduction requires the
   original inputs and starts a separate disposable key.
-- The [RS-Key SDK](https://github.com/RS-Key/RS-Key/blob/v0.5.1/docs/emulator/sdk.md) exposes `Emulator` and `Device`
+- The [RS-Key SDK](https://github.com/RS-Key/RS-Key/blob/v0.5.2/docs/emulator/sdk.md) exposes `Emulator` and `Device`
   in Python and TypeScript. The optional pytest and Playwright fixtures
   link event intervals to each attempt and retain device reports on
   unexpected failures, including failed cleanup. Application processes
@@ -17196,8 +17200,8 @@ family that keeps the "enterprise" features in the open tree.
   signature of it, and a CycloneDX SBOM. See
   [docs/releases.md](docs/releases.md) to verify a download.
 
-[Unreleased]: https://github.com/RS-Key/RS-Key/compare/v0.5.1...HEAD
-[0.5.1]: https://github.com/RS-Key/RS-Key/compare/v0.5.0...v0.5.1
+[Unreleased]: https://github.com/RS-Key/RS-Key/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/RS-Key/RS-Key/compare/v0.5.0...v0.5.2
 [0.5.0]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.11...v0.5.0
 [0.4.11]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.10...v0.4.11
 [0.4.10]: https://github.com/TheMaxMur/RS-Key/compare/v0.4.9...v0.4.10

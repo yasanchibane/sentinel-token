@@ -245,7 +245,7 @@ ENTRIES = (
     {
         "step": "build the",
         "subject": "none",
-        "statement": "Produces the images. A build alone establishes nothing — it is the rebuild below that turns it into evidence.",
+        "statement": "Each runner builds its share of the firmware list and repeats those builds in the same Nix store.",
     },
     {
         "step": "reproducibility gate",
@@ -255,12 +255,12 @@ ENTRIES = (
     {
         "step": "CycloneDX SBOM",
         "subject": "inventory",
-        "statement": "Records the Secure and Non-secure dependencies and hashes the firmware inventory.",
+        "statement": "The first runner generates both dependency reports. Each runner records the hashes of its own files.",
     },
     {
         "step": "transfer firmware",
         "subject": "none",
-        "statement": "Uploads the firmware and its build record for this run attempt.",
+        "statement": "Each runner uploads a separate archive named for this attempt and its position in the matrix.",
     },
     {
         "step": "fetch inventory source",
@@ -270,12 +270,12 @@ ENTRIES = (
     {
         "step": "Fetch this attempt's unsigned inputs",
         "subject": "none",
-        "statement": "Downloads the firmware artifact from this run attempt.",
+        "statement": "Downloads the firmware archives from this run attempt.",
     },
     {
         "step": "Verify build records",
         "subject": "integrity",
-        "statement": "Checks the downloaded build record against the digest from the build job.",
+        "statement": "Requires every archive and checks each build record against the digest from the corresponding runner.",
     },
     {
         "step": "Reject a partial or mixed release",
@@ -514,6 +514,13 @@ DISARM_SET = re.compile(r"^set\s+(?:\+[A-Za-z]*e|\+o\s+errexit\b)")
 #: `test_regenerating_launders_no_clause` exists to refuse. A refusal cannot be
 #: regenerated away.
 JOB_KEYS = {"runs-on", "timeout-minutes", "permissions", "steps"}
+BUILD_MATRIX = """    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ strategy.job-total }}
+"""
 # Compilation, inventory, signing and publication must not share credentials.
 JOBS = {
     "build": ("ubuntu-latest", None, {"contents": "read"}),
@@ -921,6 +928,12 @@ def check_job(root: pathlib.Path, findings: list[str]) -> None:
         block = text.partition(f"\n  {name}:")[2]
         _, keys, scopes = job_block(f"jobs:\n  {name}:" + block)
         allowed = JOB_KEYS | ({"needs"} if needs else set())
+        if name == "build" and "strategy" in keys:
+            header = block.partition("\n    steps:")[0]
+            matrix = re.search(r"^    strategy:.*?(?=^    \w|\Z)", header, re.M | re.S)
+            env = re.search(r"^    env:.*?(?=^    \w|\Z)", header, re.M | re.S)
+            if matrix and env and matrix[0] + env[0] == BUILD_MATRIX:
+                allowed |= {"strategy", "env"}
         if name in ("build", "inventory"):
             allowed = allowed | {"outputs"}
         extra = sorted(set(keys) - allowed)
@@ -1271,6 +1284,7 @@ def check_counts(job, loops, findings: list[str]) -> None:
         typed = [
             (int(value), where)
             for where in [step["title"] or "", *step["code"]]
+            if where != "index=0"  # The matrix counter starts at zero on every runner.
             for value in COUNT.findall(where)
         ]
         for value, where in typed:
