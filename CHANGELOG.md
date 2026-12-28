@@ -70,6 +70,9 @@ tag: the USB `bcdDevice` build counter (bumped on every behavior change), and
 
 ### Firmware
 
+- **bcdDevice → 0x0C12.** This build refactors display actions, theme
+  loading, FIDO permission masks and certificate handling without changing
+  device behavior.
 - Use the YubiKey NEO or 5 USB strings during discovery if the saved
   profile still has the stock RS-Key name. Custom labels and stored
   profiles stay intact (#175, bcdDevice 0x0C0E).
