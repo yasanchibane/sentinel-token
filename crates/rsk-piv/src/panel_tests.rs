@@ -22,6 +22,12 @@ fn generate(algo: u8, replace: bool) -> Action<'static> {
 }
 #[test]
 fn local_slot_edits_need_escrow_pin_and_explicit_replacement() {
+    struct Serial(u8);
+    impl Rng for Serial {
+        fn fill(&mut self, out: &mut [u8]) {
+            out.fill(self.0);
+        }
+    }
     let mut fs = Fs::new(RamStorage::new());
     let dev = Device {
         serial_hash: &[1; 32],
@@ -104,10 +110,12 @@ fn local_slot_edits_need_escrow_pin_and_explicit_replacement() {
         let mut spki = [0; MAX_OBJECT];
         let n = public_key(&dev, &mut fs, slot, &mut spki).unwrap();
         assert!(n > 32);
+        // Exercise both setting the positive serial prefix and retaining an existing one.
+        let seed = if algo == ALGO_ED25519 { 0xff } else { 0x05 };
         let result = apply(
             &dev,
             &mut fs,
-            &mut rng,
+            &mut Serial(seed),
             slot,
             &DEFAULT_PIN,
             Action::SelfSign,
@@ -121,6 +129,9 @@ fn local_slot_edits_need_escrow_pin_and_explicit_replacement() {
         let der = certificate(&mut fs, slot, &mut buf).unwrap();
         let (rest, cert) = x509_parser::parse_x509_certificate(der).unwrap();
         assert!(rest.is_empty());
+        let mut serial = [seed; 20];
+        serial[0] = if seed == 0xff { 0x7f } else { 0x45 };
+        assert_eq!(cert.raw_serial(), serial);
         assert_eq!(cert.public_key().raw, spki.get(..n).unwrap());
         assert_eq!(cert.issuer(), cert.subject());
         assert!(!cert.is_ca());
